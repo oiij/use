@@ -1,5 +1,5 @@
 import type { MenuOption } from 'naive-ui'
-import type { MaybeRefOrGetter, VNodeChild } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, VNodeChild } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import { computed, toValue } from 'vue'
 
@@ -273,7 +273,7 @@ export function flattenTree<T extends Record<string, any>>(array: TreeNode<T>[],
  * })
  * ```
  */
-export function useNaiveMenu(routes: MaybeRefOrGetter<RouteRecordRaw[]>, options?: UseNaiveMenuOptions) {
+export function useNaiveMenu(routes: MaybeRefOrGetter<RouteRecordRaw[]>, options?: UseNaiveMenuOptions): UseNaiveMenuReturns {
   const resolvedOptions = resolveOptions(options)
 
   const menuOptions = computed(() => {
@@ -293,4 +293,7 @@ export function useNaiveMenu(routes: MaybeRefOrGetter<RouteRecordRaw[]>, options
 /**
  * useNaiveMenu 返回类型
  */
-export type UseNaiveMenuReturns = ReturnType<typeof useNaiveMenu>
+export type UseNaiveMenuReturns = {
+  menuOptions: ComputedRef<MenuOption[]>
+  flattenedMenuOptions: ComputedRef<MenuOption[]>
+}

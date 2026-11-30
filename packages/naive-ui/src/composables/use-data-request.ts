@@ -1,9 +1,10 @@
-import type { MaybeRefOrGetter } from 'vue'
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 /**
  * 用于处理数据请求的组合式 API
  * 基于 vue-hooks-plus 的 useRequest，提供分页管理、响应式参数、点路径字段解析等能力
  */
-import type { UseRequestOptions, UseRequestPlugin } from 'vue-hooks-plus/es/useRequest/types'
+import type { UseRequestOptions, UseRequestPlugin, useRequestResult } from 'vue-hooks-plus/es/useRequest/types'
 import { createEventHook } from '@vueuse/core'
 import { computed, reactive, ref, toValue } from 'vue'
 import useRequest from 'vue-hooks-plus/es/useRequest'
@@ -122,7 +123,10 @@ function parsePagination<P extends DataObject, D extends DataObject>(
  * runParams({ page: 2 })
  * ```
  */
-export function useDataRequest<P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject>(api: (...args: P[]) => Promise<D>, options?: UseDataRequestOptions<P, D>) {
+export function useDataRequest<P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject>(
+  api: (...args: P[]) => Promise<D>,
+  options?: UseDataRequestOptions<P, D>,
+): UseDataRequestReturns<P, D, R> {
   const { defaultParams, manual, fields, requestOptions, requestPlugins } = options ?? {}
 
   // 字段配置默认值；page / pageSize 用于 params，list / count 支持点路径
@@ -228,7 +232,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
    * runParams({ page: 1 })
    * ```
    */
-  function setParams(next: Partial<P>) {
+  function setParams(next: Partial<P>): void {
     if (params.value?.[0]) {
       Object.assign(params.value[0], next)
     }
@@ -244,7 +248,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
    * runParams({ page: 2 })
    * ```
    */
-  function runParams(next: Partial<P>) {
+  function runParams(next: Partial<P>): void {
     return run({ ...getQuery(), ...next } as P)
   }
 
@@ -257,7 +261,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
    * const result = await runParamsAsync({ page: 2 })
    * ```
    */
-  function runParamsAsync(next: Partial<P>) {
+  function runParamsAsync(next: Partial<P>): Promise<D> {
     return runAsync({ ...getQuery(), ...next } as P)
   }
 
@@ -293,4 +297,23 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
  * @template D 响应数据类型
  * @template R 列表项类型
  */
-export type UseDataRequestReturns<P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject> = ReturnType<typeof useDataRequest<P, D, R>>
+export type UseDataRequestReturns<P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject> = useRequestResult<D, P[], false, false> & {
+  list: ComputedRef<R[]>
+  pagination: Ref<UseDataRequestPagination>
+  paginationProps: ComputedRef<{
+    page: number
+    pageSize: number
+    itemCount: number
+    showSizePicker: boolean
+    pageSizes: number[]
+  }>
+  getQuery: () => P
+  setParams: (next: Partial<P>) => void
+  runParams: (next: Partial<P>) => void
+  runParamsAsync: (next: Partial<P>) => Promise<D>
+  onBefore: EventHookOn<[P[]]>
+  onSuccess: EventHookOn<[D, P[]]>
+  onError: EventHookOn<[Error, P[]]>
+  onFinally: EventHookOn<[P[], D | undefined, Error | undefined]>
+  onPaginationChange: EventHookOn<[UseDataRequestPagination]>
+}

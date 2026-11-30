@@ -34,7 +34,7 @@ export type RemoteRequestEmitFn<P extends DataObject = DataObject, D extends Dat
 export function bindRemoteRequestEmits<P extends DataObject, D extends DataObject, R extends DataObject>(
   request: UseDataRequestReturns<P, D, R>,
   emit: RemoteRequestEmitFn<P, D>,
-) {
+): void {
   request.onBefore(params => emit('before', params))
   request.onSuccess((data, params) => emit('success', data, params))
   request.onError((err, params) => emit('error', err, params))

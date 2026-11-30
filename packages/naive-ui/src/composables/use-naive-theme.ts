@@ -2,7 +2,7 @@
  * 用于处理 Naive UI 主题的组合式 API
  * 提供主题切换、语言设置、颜色管理等功能
  */
-import type { GlobalThemeOverrides, NDateLocale } from 'naive-ui'
+import type { GlobalTheme, GlobalThemeOverrides, NDateLocale } from 'naive-ui'
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { Colors } from './_helper'
 import { darkTheme, dateEnUS, dateZhCN, enUS, zhCN } from 'naive-ui'
@@ -128,7 +128,7 @@ function createWritableRef<T>(source: MaybeRefOrGetter<T> | undefined, fallback:
  * })
  * ```
  */
-export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T>) {
+export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T>): UseNaiveThemeReturns<T> {
   const { language, darkMode, colors, globalThemeOverrides, locales, darkColors } = options ?? {}
 
   const languageRef = createWritableRef<T>(language, 'zh-CN' as T)
@@ -156,7 +156,7 @@ export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T
    * setColor({ primary: '#1890ff' })
    * ```
    */
-  function setColor(v: Partial<Colors>) {
+  function setColor(v: Partial<Colors>): void {
     colorsRef.value = { ...colorsRef.value, ...v }
   }
 
@@ -222,4 +222,14 @@ type LoadableLocales = Record<string, Locales[string]>
 /**
  * useNaiveTheme 返回类型
  */
-export type UseNaiveThemeReturns = ReturnType<typeof useNaiveTheme>
+export type UseNaiveThemeReturns<T extends string = string> = {
+  language: Ref<T>
+  darkMode: Ref<boolean>
+  theme: ComputedRef<GlobalTheme | undefined>
+  colors: Ref<Colors>
+  themeColors: ComputedRef<Colors>
+  themeOverrides: ComputedRef<GlobalThemeOverrides>
+  locales: Locales<T>
+  locale: ComputedRef<Locales<T>[T]>
+  setColor: (v: Partial<Colors>) => void
+}

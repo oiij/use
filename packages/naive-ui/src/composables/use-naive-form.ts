@@ -1,6 +1,7 @@
+import type { EventHookOn } from '@vueuse/core'
 import type { ValidateError } from 'async-validator'
 import type { FormInst, FormItemRule, FormRules } from 'naive-ui'
-import type { MaybeRefOrGetter, Ref, TemplateRef } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, Ref, TemplateRef } from 'vue'
 import type { DataObject } from './use-data-request'
 import { createEventHook } from '@vueuse/core'
 import { cloneDeep } from 'es-toolkit/object'
@@ -159,7 +160,7 @@ export type UseNaiveFormOptions<T extends DataObject> = {
  * })
  * ```
  */
-export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: TemplateRef<FormInst>, options?: UseNaiveFormOptions<T>) {
+export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: TemplateRef<FormInst>, options?: UseNaiveFormOptions<T>): UseNaiveFormReturns<T> {
   const { values, rules, clearRules } = options ?? {}
 
   let cacheValue = normalizeUndefined(cloneDeep(toValue(values) ?? {})) as T
@@ -191,7 +192,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * setValue({ name: '张三' })
    * ```
    */
-  function setValue(value: Partial<T>) {
+  function setValue(value: Partial<T>): void {
     Object.assign(formValuesRef.value, normalizeUndefined(cloneDeep(value)))
   }
 
@@ -243,7 +244,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * resetValidation()
    * ```
    */
-  function resetValidation() {
+  function resetValidation(): void {
     formInstRef.value?.restoreValidation()
   }
 
@@ -255,7 +256,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * clear()
    * ```
    */
-  function clear() {
+  function clear(): void {
     clearObjectValues(formValuesRef.value, toValue(clearRules))
   }
 
@@ -272,7 +273,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * // 之后 resetForm 会恢复 { name: '张三', age: 0 }
    * ```
    */
-  function updateCache() {
+  function updateCache(): void {
     cacheValue = normalizeUndefined(cloneDeep(formValuesRef.value))
   }
 
@@ -285,7 +286,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * resetForm()
    * ```
    */
-  function resetForm() {
+  function resetForm(): void {
     clearObjectValues(formValuesRef.value, toValue(clearRules))
     assignDeep(formValuesRef.value, cloneDeep(cacheValue) as Record<string, unknown>)
     normalizeUndefined(formValuesRef.value)
@@ -298,7 +299,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * reset()
    * ```
    */
-  function reset() {
+  function reset(): void {
     resetValidation()
     resetForm()
   }
@@ -328,4 +329,23 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
  * useNaiveForm 返回类型
  * @template T 表单值类型
  */
-export type UseNaiveFormReturns<T extends DataObject = DataObject> = ReturnType<typeof useNaiveForm<T>>
+export type UseNaiveFormReturns<T extends DataObject = DataObject> = {
+  formInst: TemplateRef<FormInst>
+  formValues: Ref<T>
+  formRules: Ref<UseNaiveFormRules<T>>
+  formProps: ComputedRef<{
+    model: T
+    rules: UseNaiveFormRules<T>
+  }>
+  dirty: ComputedRef<boolean>
+  setValue: (value: Partial<T>) => void
+  validate: () => Promise<{ warnings?: ValidateError[][] }>
+  validateField: (path: string | string[]) => Promise<{ warnings?: ValidateError[][] }>
+  updateCache: () => void
+  resetValidation: () => void
+  resetForm: () => void
+  reset: () => void
+  clear: () => void
+  onValidated: EventHookOn<[T]>
+  onUpdateValue: EventHookOn<[T]>
+}

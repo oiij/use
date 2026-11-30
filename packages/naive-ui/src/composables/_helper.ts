@@ -40,7 +40,7 @@ export type StatusColor = {
  * // 返回变亮后的颜色值
  * ```
  */
-export function getDarkColor(color?: string) {
+export function getDarkColor(color?: string): string | undefined {
   if (!color)
     return undefined
   const colorInst = colord(color)
@@ -61,7 +61,7 @@ export function getDarkColor(color?: string) {
  * })
  * ```
  */
-export function getDarkColors(colors: Colors) {
+export function getDarkColors(colors: Colors): Record<keyof Colors, string | undefined> {
   return {
     primary: getDarkColor(colors.primary),
     info: getDarkColor(colors.info),
@@ -112,7 +112,7 @@ export function getStatusColor(color?: string): StatusColor | undefined {
  * })
  * ```
  */
-export function getColors(colors?: Colors) {
+export function getColors(colors?: Colors): Record<keyof Colors, StatusColor | undefined> {
   const { primary, info, success, warning, error } = colors ?? {}
   return {
     primary: getStatusColor(primary),

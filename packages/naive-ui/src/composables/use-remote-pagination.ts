@@ -1,5 +1,5 @@
 import type { PaginationProps } from 'naive-ui'
-import type { MaybeRefOrGetter } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter } from 'vue'
 import type { DataObject, DataRequestFields, UseDataRequestReturns } from './use-data-request'
 import { computed, toValue } from 'vue'
 
@@ -23,7 +23,13 @@ export function useRemotePagination<P extends DataObject, D extends DataObject, 
   request: UseDataRequestReturns<P, D, R>,
   fields: Pick<Required<DataRequestFields>, 'page' | 'pageSize'>,
   pagination?: MaybeRefOrGetter<PaginationProps | boolean | undefined>,
-) {
+): {
+  handlers: {
+    onUpdatePage: (page: number) => void
+    onUpdatePageSize: (pageSize: number) => void
+  }
+  bindings: ComputedRef<PaginationProps>
+} {
   const handlers = {
     /**
      * 切换页码
@@ -33,7 +39,7 @@ export function useRemotePagination<P extends DataObject, D extends DataObject, 
      * handlers.onUpdatePage(2)
      * ```
      */
-    onUpdatePage: (page: number) => {
+    onUpdatePage: (page: number): void => {
       request.runParams({ [fields.page]: page } as P)
     },
     /**
@@ -44,7 +50,7 @@ export function useRemotePagination<P extends DataObject, D extends DataObject, 
      * handlers.onUpdatePageSize(20)
      * ```
      */
-    onUpdatePageSize: (pageSize: number) => {
+    onUpdatePageSize: (pageSize: number): void => {
       request.runParams({ [fields.page]: 1, [fields.pageSize]: pageSize } as P)
     },
   }
