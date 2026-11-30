@@ -34,11 +34,11 @@ yarn add @oiij/use
 
 #### 返回值
 
-| 属性               | 类型                     | 说明         |
-| ------------------ | ------------------------ | ------------ |
-| `value`            | `Readonly<Ref<string>>`  | 扫码结果     |
-| `pending`          | `Readonly<Ref<boolean>>` | 是否等待扫码 |
-| `onScan(callback)` | `Function`               | 扫码完成事件 |
+| 属性               | 类型                     | 说明             |
+| ------------------ | ------------------------ | ---------------- |
+| `code`             | `Readonly<Ref<string>>`  | 扫码结果         |
+| `scanning`         | `Readonly<Ref<boolean>>` | 是否正在接收扫码 |
+| `onScan(callback)` | `Function`               | 扫码完成事件     |
 
 ## 类型定义
 
@@ -47,18 +47,18 @@ export type UseScanCodeReturns = {
   /**
    * 扫码结果
    */
-  value: Readonly<Ref<string>>
+  code: Readonly<Ref<string>>
   /**
-   * 是否等待扫码
+   * 是否正在接收扫码输入
    */
-  pending: Readonly<Ref<boolean>>
+  scanning: Readonly<Ref<boolean>>
   /**
-   * 扫码完成事件
+   * 扫码完成事件，返回取消监听的函数
    */
-  onScan: (callback: (code: string) => void) => void
+  onScan: (callback: (code: string) => void) => () => void
 }
 
-export declare function useScanCode(): UseScanCodeReturns
+export declare function useScanCode(options?: UseScanCodeOptions): UseScanCodeReturns
 ```
 
 ## 使用示例
@@ -69,16 +69,16 @@ export declare function useScanCode(): UseScanCodeReturns
 <script setup>
 import { useScanCode } from '@oiij/use'
 
-const { value, pending, onScan } = useScanCode()
+const { code, scanning, onScan } = useScanCode()
 
-onScan((code) => {
-  console.log('扫码结果:', code)
+onScan((value) => {
+  console.log('扫码结果:', value)
 })
 </script>
 
 <template>
-  <p>扫码结果: {{ value }}</p>
-  <p>等待扫码: {{ pending }}</p>
+  <p>扫码结果: {{ code }}</p>
+  <p>是否正在扫码: {{ scanning }}</p>
 </template>
 ```
 
@@ -88,12 +88,12 @@ onScan((code) => {
 <script setup>
 import { useScanCode } from '@oiij/use'
 
-const { value, onScan } = useScanCode()
+const { code, onScan } = useScanCode()
 
-onScan(async (code) => {
-  console.log('扫码结果:', code)
+onScan(async (value) => {
+  console.log('扫码结果:', value)
   // 处理扫码结果
-  await handleBarcode(code)
+  await handleBarcode(value)
 })
 
 async function handleBarcode(code) {
@@ -104,7 +104,7 @@ async function handleBarcode(code) {
 </script>
 
 <template>
-  <p>最近扫码: {{ value }}</p>
+  <p>最近扫码: {{ code }}</p>
 </template>
 ```
 

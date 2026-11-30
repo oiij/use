@@ -1,3 +1,5 @@
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref, shallowRef, watchEffect } from 'vue'
 import {
@@ -83,7 +85,7 @@ export type AudioContextBufferOptions = {
  * }
  * ```
  */
-export function useAudioContextBuffer(options?: AudioContextBufferOptions) {
+export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseAudioContextBufferReturns {
   const { analyser = false, volume: defaultVolume = 80, playbackRate: defaultPlaybackRate = 1, fadeOptions } = options ?? {}
 
   const defaultFadeOptions = typeof fadeOptions === 'boolean' ? { fade: true, duration: DEFAULT_FADE_DURATION } : fadeOptions ?? {}
@@ -605,5 +607,111 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions) {
 
 /**
  * useAudioContextBuffer 函数的返回类型
+ * 包含音频上下文、音频缓冲、节点、状态、方法和事件钩子
+ * @example
+ * const audio: UseAudioContextBufferReturns = useAudioContextBuffer()
  */
-export type UseAudioContextBufferReturns = ReturnType<typeof useAudioContextBuffer>
+export type UseAudioContextBufferReturns = {
+  /** 均衡器频率点（Hz） */
+  eqFrequencies: typeof EQ_FREQUENCIES
+  /** 音频上下文 */
+  audioContext: AudioContext
+  /** 解码后的音频缓冲区 */
+  audioBuffer: ShallowRef<AudioBuffer | undefined>
+  /** 音频缓冲区源节点 */
+  bufferSource: ShallowRef<AudioBufferSourceNode | null>
+  /** 增益节点 */
+  gainNode: GainNode
+  /** 分析器节点 */
+  analyserNode: AnalyserNode
+  /** 均衡器滤波器数组 */
+  filters: BiquadFilterNode[]
+  /** 均衡器链末端节点 */
+  filterNode: BiquadFilterNode
+  /** 音频上下文状态 */
+  status: Ref<AudioContextState>
+  /** 音量（0-100） */
+  volume: Ref<number>
+  /** 设置音量（0-100） */
+  setVolume: (volume: number) => void
+  /** 播放速率 */
+  playbackRate: Ref<number>
+  /** 设置播放速率 */
+  setPlaybackRate: (playbackRate: number) => void
+  /** 音高偏移（音分） */
+  detune: Ref<number>
+  /** 是否正在播放 */
+  playing: Ref<boolean>
+  /** 是否已暂停 */
+  paused: Ref<boolean>
+  /** 是否已结束 */
+  ended: Ref<boolean>
+  /** 播放开始时间戳 */
+  startFlag: Ref<number>
+  /** 暂停时间戳 */
+  pauseFlag: Ref<number>
+  /** 当前播放时间原始值（秒） */
+  currentTimeRaw: Ref<number>
+  /** 当前播放时间文本（mm:ss） */
+  currentTime: ComputedRef<string>
+  /** 当前播放时间文本（mm:ss） */
+  currentTimeText: ComputedRef<string>
+  /** 设置当前播放时间（秒） */
+  setCurrentTime: (time: number) => void
+  /** 音频总时长原始值（秒） */
+  durationRaw: Ref<number>
+  /** 音频总时长文本（mm:ss） */
+  duration: ComputedRef<string>
+  /** 音频总时长文本（mm:ss） */
+  durationText: ComputedRef<string>
+  /** 播放进度原始值（0-100） */
+  progressRaw: Ref<number>
+  /** 播放进度（0-100，取整） */
+  progress: ComputedRef<number>
+  /** 设置播放进度（0-100） */
+  setProgress: (val: number) => void
+  /** 已缓存时长（秒） */
+  cachedDuration: Ref<number>
+  /** 已缓存时长文本（mm:ss） */
+  cachedDurationText: ComputedRef<string>
+  /** 已缓存进度（0-100） */
+  cachedProgress: Ref<number>
+  /** 解码并播放音频缓冲区 */
+  playBuffer: (arrayBuffer: Uint8Array) => Promise<void>
+  /** 开始播放 */
+  play: () => void
+  /** 暂停播放，支持淡入淡出 */
+  pause: (options?: AudioContextBufferFadeOptions) => void
+  /** 恢复播放，支持淡入淡出 */
+  resume: (options?: AudioContextBufferFadeOptions) => void
+  /** 停止播放并重置进度 */
+  stop: () => void
+  /** 切换播放/暂停状态 */
+  toggle: () => void
+  /** 获取频率数据（0-255） */
+  getFrequencyData: () => Uint8Array
+  /** 设置均衡器频率增益 */
+  setEQFrequency: (index: number, value: number) => void
+  /** 获取均衡器频率增益 */
+  getEQFrequency: (index: number) => number
+  /** 获取所有均衡器频率和增益 */
+  getEQFrequencies: () => { frequency: number, gain: number }[]
+  /** 销毁音频上下文和相关资源 */
+  destroy: () => void
+  /** 音量变化事件 */
+  onVolumeUpdate: EventHookOn<void>
+  /** 播放速率变化事件 */
+  onRateUpdate: EventHookOn<void>
+  /** 播放进度更新事件 */
+  onTimeUpdate: EventHookOn<void>
+  /** 总时长变化事件 */
+  onDurationUpdate: EventHookOn<void>
+  /** 开始播放事件 */
+  onPlaying: EventHookOn<void>
+  /** 暂停事件 */
+  onPaused: EventHookOn<void>
+  /** 播放结束事件 */
+  onEnded: EventHookOn<void>
+  /** 时域数据更新事件 */
+  onByteTimeDomainData: EventHookOn<Uint8Array>
+}

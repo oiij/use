@@ -1,134 +1,103 @@
-import type { TemplateRef } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
+import type { CharacterConfig, OperationConfig } from './_image-verify'
 import { useEventListener } from '@vueuse/core'
-import { computed, onMounted, readonly, ref, shallowRef } from 'vue'
+import { computed, readonly, ref, shallowRef, toValue, watchPostEffect } from 'vue'
+import { generateCharacterCode, generateOperationCode, matchCode, renderImageVerify } from './_image-verify'
+
+export type { CharacterConfig, OperationConfig } from './_image-verify'
 
 /**
- * 算术运算验证码配置
+ * 图片验证码通用配置选项
  */
-type OperationConfig = {
-  /** 运算数字范围（0到figure-1），默认值为 10 */
-  figure?: number
-  /** 运算符类型，不指定则随机选择，可选值为 '+' | '-' | '*' */
-  arith?: '+' | '-' | '*'
-}
-
-/**
- * 字符验证码配置
- */
-type CharacterConfig = {
-  /** 验证码长度，默认值为 4 */
-  length?: number
-  /** 字符池，从中随机选择字符，默认值为 '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' */
-  characterPool?: string
-}
-
-/**
- * 图片验证码基础配置选项
- */
-export type ImageVerifyOptions = {
-  /** 画布宽度（像素），默认值为 120 */
+type ImageVerifyBaseOptions = {
+  /**
+   * 画布宽度（像素）
+   * @default 120
+   */
   width?: number
-  /** 画布高度（像素），默认值为 40 */
+  /**
+   * 画布高度（像素）
+   * @default 40
+   */
   height?: number
-  /** 点击画布时是否刷新验证码，默认值为 true */
+  /**
+   * 点击画布时是否刷新验证码
+   * @default true
+   */
   refreshOnClick?: boolean
-  /** 干扰线数量，默认值为 10 */
+  /**
+   * 干扰线数量
+   * @default 10
+   */
   disturbLine?: number
-  /** 干扰点数量，默认值为 40 */
+  /**
+   * 干扰点数量
+   * @default 40
+   */
   disturbPoint?: number
-  type: 'operation' | 'character'
-  operationOptions?: OperationConfig
-  characterOptions?: CharacterConfig
 }
 
-function randomNum(min: number, max: number) {
-  const num = Math.floor(Math.random() * (max - min) + min)
-  return num
-}
-
-function randomColor(min: number, max: number) {
-  const r = randomNum(min, max)
-  const g = randomNum(min, max)
-  const b = randomNum(min, max)
-  return `rgb(${r},${g},${b})`
-}
-
-function drawLine(ctx: CanvasRenderingContext2D, width: number, height: number, length: number) {
-  for (let i = 0; i < length; i += 1) {
-    ctx.beginPath()
-    ctx.moveTo(randomNum(0, width), randomNum(0, height))
-    ctx.lineTo(randomNum(0, width), randomNum(0, height))
-    ctx.strokeStyle = randomColor(180, 230)
-    ctx.closePath()
-    ctx.stroke()
+/**
+ * 图片验证码配置选项
+ *
+ * 通过 `type` 区分字符验证码与算术运算验证码，两者的专属配置互斥
+ */
+export type ImageVerifyOptions = ImageVerifyBaseOptions & (
+  | {
+    /**
+     * 验证码类型
+     * @default 'character'
+     */
+    type?: 'character'
+    /**
+     * 字符验证码配置
+     */
+    characterOptions?: CharacterConfig
   }
-}
-
-function drawPoint(ctx: CanvasRenderingContext2D, width: number, height: number, length: number) {
-  for (let i = 0; i < length; i += 1) {
-    ctx.beginPath()
-    ctx.arc(randomNum(0, width), randomNum(0, height), 1, 0, 2 * Math.PI)
-    ctx.closePath()
-    ctx.fillStyle = randomColor(150, 200)
-    ctx.fill()
+  | {
+    /**
+     * 验证码类型，固定为算术运算
+     */
+    type: 'operation'
+    /**
+     * 算术运算验证码配置
+     */
+    operationOptions?: OperationConfig
   }
-}
+)
 
-function drawCharacter(ctx: CanvasRenderingContext2D, text: string, index: number, total: number, width: number, height: number) {
-  ctx.fillStyle = randomColor(50, 160)
-  ctx.font = `${randomNum((height * 2) / 4, (height * 3) / 4)}px SimHei`
-  ctx.textBaseline = 'top'
-  const x = index * ((width - 10) / total)
-  const y = randomNum(5, height / 4)
-  ctx.fillText(text, x + 5, y)
-}
-
-function generateOperationCode(config: OperationConfig) {
-  const { figure = 10, arith } = config
-  let num1 = Math.floor(Math.random() * figure)
-  let num2 = Math.floor(Math.random() * figure)
-  let answer = ''
-  let display = ''
-
-  const _arith = arith ?? ['+', '-', '*'][Math.floor(Math.random() * 3)]
-
-  switch (_arith) {
-    case '+':
-      answer = (num1 + num2).toString()
-      display = `${num1} + ${num2} = ?`
-      break
-    case '-':
-      if (num1 < num2) {
-        const tempNum = num1
-        num1 = num2
-        num2 = tempNum
-      }
-      answer = (num1 - num2).toString()
-      display = `${num1} - ${num2} = ?`
-      break
-    case '*':
-      answer = (num1 * num2).toString()
-      display = `${num1} × ${num2} = ?`
-      break
-  }
-
-  return { answer, display }
-}
-
-function generateCharacterCode(config: CharacterConfig) {
-  const { length = 4, characterPool = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ' } = config
-  let answer = ''
-  const display: string[] = []
-
-  for (let i = 0; i < length; i += 1) {
-    const char = characterPool[randomNum(0, characterPool.length)]
-    if (char) {
-      answer += char
-      display.push(char)
-    }
-  }
-
-  return { answer, display: display.join('') }
+/**
+ * useImageVerify 返回类型
+ */
+export type UseImageVerifyReturns = {
+  /**
+   * Canvas 元素引用
+   */
+  templateRef: MaybeRefOrGetter<HTMLCanvasElement | null | undefined>
+  /**
+   * 用户输入的值
+   */
+  value: Ref<string>
+  /**
+   * 验证码答案
+   */
+  code: Readonly<Ref<string>>
+  /**
+   * 是否验证通过
+   */
+  passed: ComputedRef<boolean>
+  /**
+   * 验证用户输入，通过 resolve true，失败 reject 错误
+   */
+  validate: () => Promise<true>
+  /**
+   * 重置用户输入
+   */
+  reset: () => void
+  /**
+   * 刷新验证码，返回新的验证码答案
+   */
+  refresh: () => string
 }
 
 /**
@@ -136,8 +105,8 @@ function generateCharacterCode(config: CharacterConfig) {
  *
  * 用于创建和管理图片验证码，支持字符验证码和算术运算验证码两种类型
  *
- * @param templateRef Canvas 元素的模板引用
- * @param options 验证码配置选项
+ * @param templateRef Canvas 元素的模板引用，支持普通元素、Ref 或 Getter
+ * @param options 验证码配置选项，支持响应式配置
  * @returns 验证码相关的响应式数据和方法
  *
  * @example
@@ -154,15 +123,6 @@ function generateCharacterCode(config: CharacterConfig) {
  *   }
  * })
  *
- * // 算术运算验证码
- * const { value, code, passed, validate } = useImageVerify(canvasRef, {
- *   type: 'operation',
- *   operationOptions: {
- *     figure: 10,
- *     arith: '+'
- *   }
- * })
- *
  * // 验证
  * value.value = '1234'
  * await validate() // 验证通过
@@ -170,20 +130,78 @@ function generateCharacterCode(config: CharacterConfig) {
  * // 重置
  * reset()
  *
- * // 刷新
+ * // 刷新（会同时清空用户输入）
  * refresh()
  * ```
+ *
+ * @example
+ * ```ts
+ * // 算术运算验证码
+ * const { value, validate } = useImageVerify(canvasRef, {
+ *   type: 'operation',
+ *   operationOptions: {
+ *     figure: 10,
+ *     arith: '+'
+ *   }
+ * })
+ * ```
+ *
+ * @example
+ * ```ts
+ * // 响应式配置：配置变化时自动重新生成
+ * const width = ref(120)
+ * useImageVerify(canvasRef, () => ({
+ *   type: 'character',
+ *   width: width.value
+ * }))
+ * ```
  */
-export function useImageVerify(templateRef: TemplateRef<HTMLCanvasElement>, options?: ImageVerifyOptions) {
-  const { width = 120, height = 40, refreshOnClick = true, disturbLine = 10, disturbPoint = 40, type = 'character', operationOptions = {}, characterOptions = {} } = options ?? {}
+export function useImageVerify(
+  templateRef: MaybeRefOrGetter<HTMLCanvasElement | null | undefined>,
+  options?: MaybeRefOrGetter<ImageVerifyOptions>,
+): UseImageVerifyReturns {
+  const optionsValue = computed<ImageVerifyOptions>(() => options ? toValue(options) : { type: 'character' })
+
+  const resolvedOptions = computed(() => {
+    const opts = optionsValue.value
+    const { width = 120, height = 40, refreshOnClick = true, disturbLine = 10, disturbPoint = 40 } = opts
+
+    if (opts.type === 'operation') {
+      return {
+        type: 'operation' as const,
+        width,
+        height,
+        refreshOnClick,
+        disturbLine,
+        disturbPoint,
+        operationOptions: opts.operationOptions ?? {},
+        characterOptions: undefined,
+      }
+    }
+
+    return {
+      type: 'character' as const,
+      width,
+      height,
+      refreshOnClick,
+      disturbLine,
+      disturbPoint,
+      characterOptions: opts.characterOptions ?? {},
+      operationOptions: undefined,
+    }
+  })
+
+  const canvas = computed(() => toValue(templateRef) ?? null)
 
   const valueRef = ref('')
   const codeRef = shallowRef('')
+  const code = readonly(codeRef)
 
-  const passed = computed(() => valueRef.value.toUpperCase() === codeRef.value.toUpperCase())
+  const passed = computed(() => matchCode(valueRef.value, codeRef.value))
 
   /**
    * 验证用户输入
+   *
    * @returns Promise，验证通过 resolve true，失败 reject 错误
    *
    * @example
@@ -196,8 +214,10 @@ export function useImageVerify(templateRef: TemplateRef<HTMLCanvasElement>, opti
    * }
    * ```
    */
-  function validate() {
-    return new Promise((resolve, reject) => passed.value ? resolve(true) : reject(new Error('Failed to verify.')))
+  function validate(): Promise<true> {
+    return passed.value
+      ? Promise.resolve(true)
+      : Promise.reject(new Error('Failed to verify.'))
   }
 
   /**
@@ -208,96 +228,80 @@ export function useImageVerify(templateRef: TemplateRef<HTMLCanvasElement>, opti
    * reset()
    * ```
    */
-  function reset() {
+  function reset(): void {
     valueRef.value = ''
   }
 
   /**
    * 刷新验证码
    *
+   * 会清空用户输入并重新生成验证码
+   *
+   * @returns 新的验证码答案
+   *
    * @example
    * ```ts
-   * refresh()
+   * const answer = refresh()
    * ```
    */
-  function refresh() {
-    generate()
+  function refresh(): string {
+    reset()
+    return generate()
   }
 
   function generate() {
-    const _code = _draw()
-    codeRef.value = _code
-    return _code
-  }
-
-  function _draw() {
-    let answer = ''
-
-    const ctx = templateRef.value?.getContext('2d')
+    const ctx = canvas.value?.getContext('2d')
     if (!ctx)
-      return answer
+      return ''
 
-    ctx.fillStyle = randomColor(180, 230)
-    ctx.fillRect(0, 0, width, height)
+    const opts = resolvedOptions.value
+    const { answer, display } = opts.type === 'operation'
+      ? generateOperationCode(opts.operationOptions)
+      : generateCharacterCode(opts.characterOptions)
 
-    if (type === 'character') {
-      const { answer: charAnswer, display } = generateCharacterCode(characterOptions)
-      answer = charAnswer
-
-      for (let i = 0; i < display.length; i += 1) {
-        const di = display[i]
-        if (di) {
-          drawCharacter(ctx, di, i, display.length, width, height)
-        }
-      }
-    }
-
-    if (type === 'operation') {
-      const { answer: opAnswer, display } = generateOperationCode(operationOptions)
-      answer = opAnswer
-
-      for (let i = 0; i < display.length; i += 1) {
-        const di = display[i]
-        if (di) {
-          drawCharacter(ctx, di, i, display.length, width, height)
-        }
-      }
-    }
-
-    drawLine(ctx, width, height, disturbLine)
-    drawPoint(ctx, width, height, disturbPoint)
-
+    renderImageVerify(ctx, {
+      width: opts.width,
+      height: opts.height,
+      display,
+      disturbLine: opts.disturbLine,
+      disturbPoint: opts.disturbPoint,
+    })
+    codeRef.value = answer
     return answer
   }
 
-  useEventListener(templateRef, 'click', () => {
-    if (refreshOnClick) {
-      generate()
-    }
+  function syncSize(el: HTMLCanvasElement) {
+    const { width, height } = resolvedOptions.value
+    const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+
+    el.width = Math.round(width * dpr)
+    el.height = Math.round(height * dpr)
+    el.style.width = `${width}px`
+    el.style.height = `${height}px`
+    el.getContext('2d')?.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+
+  watchPostEffect(() => {
+    const el = canvas.value
+    if (!el)
+      return
+
+    syncSize(el)
+    generate()
   })
 
-  onMounted(() => {
-    if (templateRef.value) {
-      templateRef.value.width = width
-      templateRef.value.height = height
-      templateRef.value.style.width = `${width}px`
-      templateRef.value.style.height = `${height}px`
-      generate()
-    }
+  useEventListener(templateRef, 'click', () => {
+    if (resolvedOptions.value.refreshOnClick)
+      refresh()
   })
 
   return {
     templateRef,
     value: valueRef,
-    code: readonly(codeRef),
+    code,
     passed,
     validate,
     reset,
     refresh,
   }
 }
-
-/**
- * useImageVerify 返回类型
- */
-export type UseImageVerifyReturns = ReturnType<typeof useImageVerify>

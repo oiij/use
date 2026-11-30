@@ -25,7 +25,7 @@ function mock() {
   })
   window.dispatchEvent(keydownEvent)
 }
-const { value, pending } = useScanCode()
+const { code, scanning } = useScanCode()
 </script>
 
 <template>
@@ -38,8 +38,8 @@ const { value, pending } = useScanCode()
     </NInputGroup>
   </NFlex>
   <NCard>
-    <pre>code:{{ value }}</pre>
-    <pre>pending:{{ pending }}</pre>
+    <pre>code:{{ code }}</pre>
+    <pre>scanning:{{ scanning }}</pre>
   </NCard>
 </template>
 

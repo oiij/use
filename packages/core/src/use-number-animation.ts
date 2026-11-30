@@ -1,29 +1,46 @@
-import type { MaybeRefOrGetter } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 import { createEventHook, useRafFn } from '@vueuse/core'
-import { computed, readonly, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { watchRefOrGetter } from './_utils'
 
 /**
- * 缓动函数类型
- * - linear: 线性动画
- * - easeIn: 加速动画
- * - easeOut: 减速动画
- * - easeInOut: 先加速后减速动画
- * - 自定义函数: (t: number) => number，t 为 0-1 之间的进度值
+ * 缓动函数名称
+ * - linear: 线性
+ * - easeIn: 加速
+ * - easeOut: 减速
+ * - easeInOut: 先加速后减速
  */
-type EasingFunction = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | ((t: number) => number)
+type EasingName = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut'
+
+/**
+ * 缓动函数类型
+ * 可以是内置名称，也可以是自定义函数，`t` 为 0-1 之间的进度值
+ *
+ * @example
+ * const easing: EasingFunction = (t) => t * t
+ */
+export type EasingFunction = EasingName | ((t: number) => number)
 
 /**
  * 数字动画配置选项
+ *
+ * @example
+ * const options: NumberAnimationOptions = {
+ *   from: 0,
+ *   duration: 2000,
+ *   precision: 0,
+ *   easing: 'easeInOut',
+ *   manual: false
+ * }
  */
-type NumberAnimationOptions = {
+export type NumberAnimationOptions = {
   /**
    * 起始值
    * @default 0
    */
   from?: number
   /**
-   * 是否手动控制动画
+   * 是否手动控制动画，为 true 时不自动开始
    * @default false
    */
   manual?: boolean
@@ -44,7 +61,7 @@ type NumberAnimationOptions = {
   easing?: EasingFunction
 }
 
-const easingFns: Record<'linear' | 'easeIn' | 'easeOut' | 'easeInOut', (t: number) => number> = {
+const easingFns: Record<EasingName, (t: number) => number> = {
   linear: t => t,
   easeIn: t => t * t,
   easeOut: t => 1 - (1 - t) ** 2,
@@ -87,45 +104,48 @@ const easingFns: Record<'linear' | 'easeIn' | 'easeOut' | 'easeInOut', (t: numbe
  * stop()
  * ```
  */
-export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: NumberAnimationOptions) {
-  const { from = 0, manual = false, duration = 1 * 1000, precision = 2, easing = 'linear' } = options ?? {}
+export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: NumberAnimationOptions): UseNumberAnimationReturns {
+  const { from = 0, manual = false, duration = 1000, precision = 2, easing = 'linear' } = options ?? {}
 
-  const easingFn = typeof easing === 'function'
-    ? easing
-    : easingFns[easing] ?? easingFns.linear
+  const easingFn = typeof easing === 'function' ? easing : easingFns[easing]
 
-  const currentValueRef = ref(from)
-
-  const targetValueRef = watchRefOrGetter(to, () => !manual && run())
+  const currentValue = ref(from)
+  const targetValue = watchRefOrGetter(to, () => {
+    if (!manual) {
+      run()
+    }
+  })
 
   const startTime = ref(0)
-  const isFirst = ref(true)
+  let animationFrom = from
+  let firstFrame = true
+  let pausedAt = 0
 
-  const onStartEvent = createEventHook<[]>()
-  const onEndEvent = createEventHook<[]>()
-  const onProgressEvent = createEventHook<[number]>()
+  const onStartEvent = createEventHook<void>()
+  const onEndEvent = createEventHook<void>()
+  const onProgressEvent = createEventHook<number>()
 
-  const { pause, resume, isActive } = useRafFn(() => {
-    const elapsed = performance.now() - startTime.value
-
-    if (isFirst.value) {
-      isFirst.value = false
+  const { pause: pauseRaf, resume: resumeRaf, isActive } = useRafFn(() => {
+    if (firstFrame) {
+      firstFrame = false
       onStartEvent.trigger()
     }
 
+    const elapsed = performance.now() - startTime.value
     const progress = Math.min(elapsed / duration, 1)
-    const easedProgress = easingFn(progress)
-    currentValueRef.value = from + (targetValueRef.value - from) * easedProgress
+    currentValue.value = animationFrom + (targetValue.value - animationFrom) * easingFn(progress)
 
     if (progress >= 1) {
-      currentValueRef.value = targetValueRef.value
-      pause()
+      currentValue.value = targetValue.value
+      pauseRaf()
       onEndEvent.trigger()
       return
     }
 
-    onProgressEvent.trigger(currentValueRef.value)
+    onProgressEvent.trigger(currentValue.value)
   }, { immediate: false })
+
+  const value = computed(() => currentValue.value.toFixed(precision))
 
   /**
    * 运行动画
@@ -138,13 +158,15 @@ export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: Numbe
    * run(50)
    * ```
    */
-  function run(value?: number) {
+  function run(value?: number): void {
     if (value !== undefined) {
-      targetValueRef.value = value
+      targetValue.value = value
     }
+    animationFrom = currentValue.value
     startTime.value = performance.now()
-    isFirst.value = true
-    resume()
+    pausedAt = 0
+    firstFrame = true
+    resumeRaf()
   }
 
   /**
@@ -157,30 +179,135 @@ export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: Numbe
    * stop()
    * ```
    */
-  function stop() {
-    pause()
+  function stop(): void {
+    if (!isActive.value) {
+      return
+    }
+    pauseRaf()
+    pausedAt = 0
+    currentValue.value = targetValue.value
     onEndEvent.trigger()
-    currentValueRef.value = targetValueRef.value
   }
 
-  if (!manual)
+  /**
+   * 暂停动画
+   * 保留当前进度，可通过 `resume` 继续
+   *
+   * @example
+   * ```ts
+   * const { pause } = useNumberAnimation(100)
+   * pause()
+   * ```
+   */
+  function pause(): void {
+    if (!isActive.value) {
+      return
+    }
+    pausedAt = performance.now()
+    pauseRaf()
+  }
+
+  /**
+   * 恢复动画
+   * 从暂停处继续，不会重置起始值
+   *
+   * @example
+   * ```ts
+   * const { resume } = useNumberAnimation(100)
+   * resume()
+   * ```
+   */
+  function resume(): void {
+    if (isActive.value) {
+      return
+    }
+    if (pausedAt) {
+      startTime.value += performance.now() - pausedAt
+      pausedAt = 0
+    }
+    resumeRaf()
+  }
+
+  /**
+   * 监听动画开始事件
+   * @param fn 动画开始时的回调
+   * @returns 取消监听的函数
+   * @example
+   * const off = onStart(() => console.log('动画开始'))
+   */
+  function onStart(fn: () => void): () => void {
+    const { off } = onStartEvent.on(fn)
+    return off
+  }
+
+  /**
+   * 监听动画结束事件
+   * @param fn 动画结束时的回调
+   * @returns 取消监听的函数
+   * @example
+   * const off = onEnd(() => console.log('动画结束'))
+   */
+  function onEnd(fn: () => void): () => void {
+    const { off } = onEndEvent.on(fn)
+    return off
+  }
+
+  /**
+   * 监听动画进度事件
+   * @param fn 每一帧更新时的回调，参数为当前值
+   * @returns 取消监听的函数
+   * @example
+   * const off = onProgress((value) => console.log(value))
+   */
+  function onProgress(fn: (value: number) => void): () => void {
+    const { off } = onProgressEvent.on(fn)
+    return off
+  }
+
+  if (!manual) {
     run()
+  }
 
   return {
-    value: readonly(computed(() => currentValueRef.value.toFixed(precision))),
-    targetValue: targetValueRef,
+    value,
+    targetValue,
     isActive,
     run,
     stop,
     pause,
     resume,
-    onStart: onStartEvent.on,
-    onEnd: onEndEvent.on,
-    onProgress: onProgressEvent.on,
+    onStart,
+    onEnd,
+    onProgress,
   }
 }
 
 /**
  * useNumberAnimation 函数的返回类型
+ * 包含动画状态、控制方法与事件监听
+ *
+ * @example
+ * const animation: UseNumberAnimationReturns = useNumberAnimation(100)
  */
-export type UseNumberAnimationReturns = ReturnType<typeof useNumberAnimation>
+export type UseNumberAnimationReturns = {
+  /** 当前值（按 precision 格式化后的字符串） */
+  value: ComputedRef<string>
+  /** 目标值 */
+  targetValue: Ref<number>
+  /** 动画是否进行中 */
+  isActive: Readonly<Ref<boolean>>
+  /** 运行（或重新运行）动画 */
+  run: (value?: number) => void
+  /** 停止动画并直接跳到目标值 */
+  stop: () => void
+  /** 暂停动画，保留当前进度 */
+  pause: () => void
+  /** 恢复动画，从暂停处继续 */
+  resume: () => void
+  /** 监听动画开始事件，返回取消监听函数 */
+  onStart: (fn: () => void) => () => void
+  /** 监听动画结束事件，返回取消监听函数 */
+  onEnd: (fn: () => void) => () => void
+  /** 监听动画进度事件，返回取消监听函数 */
+  onProgress: (fn: (value: number) => void) => () => void
+}

@@ -1,3 +1,4 @@
+import type { EventHookOn } from '@vueuse/core'
 import type { Ref, ShallowRef } from 'vue'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { ref, shallowRef, watch } from 'vue'
@@ -361,7 +362,7 @@ export type StreamLLMOptions = LLMRequestOptions & {
  * })
  * ```
  */
-export async function streamLLM(options: StreamLLMOptions) {
+export async function streamLLM(options: StreamLLMOptions): Promise<void> {
   const {
     baseURL = 'https://api.openai.com/v1',
     endpoint = '/chat/completions',
@@ -504,7 +505,7 @@ export async function streamLLM(options: StreamLLMOptions) {
  * console.log(messages.value)
  * ```
  */
-export function useLLM(options?: UseLLMOptions) {
+export function useLLM(options?: UseLLMOptions): UseLLMReturns {
   const {
     baseURL = 'https://api.openai.com/v1',
     endpoint = '/chat/completions',
@@ -798,4 +799,33 @@ export function useLLM(options?: UseLLMOptions) {
  * @example
  * const llm: UseLLMReturns = useLLM({ apiKey: 'sk-xxx' })
  */
-export type UseLLMReturns = ReturnType<typeof useLLM>
+export type UseLLMReturns = {
+  /** 对话记录 */
+  messages: Ref<LLMMessage[]>
+  /** 流式输出的正文内容 */
+  content: Ref<string>
+  /** 流式输出的思考/推理内容 */
+  reasoning: Ref<string>
+  /** 是否正在请求中 */
+  loading: Ref<boolean>
+  /** 是否已完成本次请求 */
+  completed: Ref<boolean>
+  /** 请求错误 */
+  error: Ref<Error | null>
+  /** 当前请求的中断控制器 */
+  controller: ShallowRef<AbortController | null>
+  /** 发送对话请求 */
+  send: (input: string | LLMMessage | LLMMessage[], overrides?: Partial<LLMRequestOptions>) => Promise<void>
+  /** 中断当前请求 */
+  abort: () => void
+  /** 重置对话 */
+  reset: () => void
+  /** 正文与推理增量事件 */
+  onChunk: EventHookOn<[delta: string, content: string, reasoning: string]>
+  /** 思考/推理增量事件 */
+  onReasoning: EventHookOn<[delta: string, reasoning: string]>
+  /** 请求完成事件 */
+  onDone: EventHookOn<[content: string]>
+  /** 请求失败事件 */
+  onError: EventHookOn<[error: Error]>
+}

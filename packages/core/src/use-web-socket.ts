@@ -1,5 +1,5 @@
-import type { MaybeRefOrGetter } from 'vue'
-import type { HandlerType, MessageRaw, RealtimeOptions } from './_realtime'
+import type { MaybeRefOrGetter, ShallowRef } from 'vue'
+import type { HandlerType, KernelReturns, MessageRaw, RealtimeOptions } from './_realtime'
 import { shallowRef } from 'vue'
 import { createRealtimeConnection } from './_realtime'
 
@@ -77,7 +77,7 @@ export type UseWebsocketOptions<T extends HandlerType = HandlerType> = RealtimeO
  *   console.log('收到 pong 消息:', data.timestamp)
  * })
  */
-export function useWebSocket<T extends HandlerType = HandlerType, D extends MessageRaw = MessageRaw>(url?: MaybeRefOrGetter<string | URL>, options?: UseWebsocketOptions<T>) {
+export function useWebSocket<T extends HandlerType = HandlerType, D extends MessageRaw = MessageRaw>(url?: MaybeRefOrGetter<string | URL>, options?: UseWebsocketOptions<T>): UseWebSocketReturns<T, D> {
   const socket = shallowRef<WebSocket | null>(null)
 
   const core = createRealtimeConnection<T, D, WebSocket, State, true, { protocols?: string | string[] }>({
@@ -124,7 +124,19 @@ export function useWebSocket<T extends HandlerType = HandlerType, D extends Mess
 /**
  * useWebSocket 函数返回类型
  * 包含 WebSocket 实例、状态、方法和事件钩子
+ * @template T 处理器类型
+ * @template D 消息数据类型
  * @example
  * const ws: UseWebSocketReturns = useWebSocket('wss://example.com')
  */
-export type UseWebSocketReturns = ReturnType<typeof useWebSocket>
+export type UseWebSocketReturns<
+  T extends HandlerType = HandlerType,
+  D extends MessageRaw = MessageRaw,
+> = KernelReturns<T, D, State, true, { protocols?: string | string[] }> & {
+  /** WebSocket 实例 */
+  socket: ShallowRef<WebSocket | null>
+  /** 发送原始字符串数据 */
+  sendRaw: (data: string) => void
+  /** 发送对象数据（自动序列化为 JSON） */
+  send: (data: object) => void
+}

@@ -1,4 +1,5 @@
-import type { Ref } from 'vue'
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 import type { LLMRequestOptions, UseLLMOptions } from './use-llm'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
@@ -283,7 +284,7 @@ function normalizeSession(value: unknown): ChatSession | null {
  * console.log(reasoning.value)
  * ```
  */
-export function useChat(options?: UseChatOptions) {
+export function useChat(options?: UseChatOptions): UseChatReturns {
   const config = {
     baseURL: options?.baseURL ?? 'https://api.openai.com/v1',
     endpoint: options?.endpoint ?? '/chat/completions',
@@ -1020,4 +1021,63 @@ export function useChat(options?: UseChatOptions) {
  * @example
  * const chat: UseChatReturns = useChat({ apiKey: 'sk-xxx' })
  */
-export type UseChatReturns = ReturnType<typeof useChat>
+export type UseChatReturns = {
+  /** 会话列表 */
+  sessions: Ref<ChatSession[]>
+  /** 当前会话标识 */
+  currentSessionId: Ref<string>
+  /** 当前会话 */
+  currentSession: ComputedRef<ChatSession | undefined>
+  /** 当前会话消息列表 */
+  messages: ComputedRef<ChatMessage[]>
+  /** 当前会话最后一条消息 */
+  lastMessage: ComputedRef<ChatMessage | undefined>
+  /** 当前会话最后一条助手消息 */
+  lastAssistantMessage: ComputedRef<ChatMessage | undefined>
+  /** 最后一条助手消息的正文内容 */
+  content: ComputedRef<string>
+  /** 最后一条助手消息的思考/推理内容 */
+  reasoning: ComputedRef<string>
+  /** 当前会话是否正在请求中 */
+  loading: ComputedRef<boolean>
+  /** 当前会话本次请求是否已完成 */
+  completed: ComputedRef<boolean>
+  /** 当前会话请求错误 */
+  error: ComputedRef<Error | null>
+  /** 发送消息 */
+  send: (input: ChatInput, overrides?: Partial<LLMRequestOptions>) => Promise<void>
+  /** 中断当前会话的请求 */
+  abort: () => void
+  /** 重置当前会话 */
+  reset: () => void
+  /** 重新生成最后一条回答 */
+  regenerate: () => Promise<void>
+  /** 重试上一次失败的请求 */
+  retry: () => Promise<void>
+  /** 删除单条消息 */
+  removeMessage: (id: string) => void
+  /** 清空当前会话消息 */
+  clearMessages: () => void
+  /** 更新单条消息，可选择截断后续消息并重新请求 */
+  updateMessage: (id: string, content: string, resend?: boolean) => Promise<void>
+  /** 新建会话并切换为当前会话 */
+  createSession: (title?: string, messages?: ChatInputMessage[]) => ChatSession
+  /** 切换会话 */
+  switchSession: (id: string) => void
+  /** 删除会话 */
+  deleteSession: (id: string) => void
+  /** 重命名会话 */
+  renameSession: (id: string, title: string) => void
+  /** 清空全部会话 */
+  clearSessions: () => void
+  /** 更新配置 */
+  setOptions: (next: Partial<Omit<UseChatOptions, 'messages' | 'storage'>>) => void
+  /** 正文增量事件 */
+  onChunk: EventHookOn<[delta: string, content: string, session: ChatSession]>
+  /** 思考/推理增量事件 */
+  onReasoning: EventHookOn<[delta: string, reasoning: string, session: ChatSession]>
+  /** 请求完成事件 */
+  onDone: EventHookOn<[message: ChatMessage, session: ChatSession]>
+  /** 请求失败事件 */
+  onError: EventHookOn<[error: Error, session: ChatSession]>
+}

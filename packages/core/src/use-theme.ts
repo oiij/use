@@ -1,8 +1,15 @@
-import type { ConfigurableWindow, UseColorModeOptions, UseDarkOptions } from '@vueuse/core'
+import type { ConfigurableWindow, UseColorModeOptions, UseColorModeReturn, UseDarkOptions, UseDarkReturn } from '@vueuse/core'
+import type { ComputedRef } from 'vue'
 import { useColorMode, useDark, usePreferredDark } from '@vueuse/core'
 
 /**
  * 主题配置选项
+ *
+ * @example
+ * const options: UseThemeOptions = {
+ *   storageKey: 'my-app-theme',
+ *   useDarkOptions: { valueDark: 'dark', valueLight: 'light' }
+ * }
  */
 export type UseThemeOptions = {
   /**
@@ -43,7 +50,7 @@ export type UseThemeOptions = {
  * setLight()
  * ```
  */
-export function useTheme(options?: UseThemeOptions) {
+export function useTheme(options?: UseThemeOptions): UseThemeReturns {
   const { storageKey = '__COLOR_MODE_PERSIST__', useDarkOptions, usePreferredDarkOptions, useColorModeOptions } = options ?? {}
 
   const isDark = useDark({ storageKey, ...useDarkOptions })
@@ -59,9 +66,12 @@ export function useTheme(options?: UseThemeOptions) {
    * ```ts
    * // 直接切换
    * setColorMode('dark')
+   *
+   * // 跟随系统
+   * setColorMode('auto')
    * ```
    */
-  function setColorMode(mode: 'dark' | 'light' | 'auto') {
+  function setColorMode(mode: 'dark' | 'light' | 'auto'): void {
     colorMode.value = mode
   }
 
@@ -73,7 +83,7 @@ export function useTheme(options?: UseThemeOptions) {
    * setDark()
    * ```
    */
-  function setDark() {
+  function setDark(): void {
     setColorMode('dark')
   }
 
@@ -85,7 +95,7 @@ export function useTheme(options?: UseThemeOptions) {
    * setLight()
    * ```
    */
-  function setLight() {
+  function setLight(): void {
     setColorMode('light')
   }
 
@@ -97,7 +107,7 @@ export function useTheme(options?: UseThemeOptions) {
    * toggleDark()
    * ```
    */
-  function toggleDark() {
+  function toggleDark(): void {
     setColorMode(isDark.value ? 'light' : 'dark')
   }
 
@@ -115,5 +125,26 @@ export function useTheme(options?: UseThemeOptions) {
 
 /**
  * useTheme 函数的返回类型
+ * 包含主题状态与切换方法
+ *
+ * @example
+ * const theme: UseThemeReturns = useTheme()
  */
-export type UseThemeReturns = ReturnType<typeof useTheme>
+export type UseThemeReturns = {
+  /** 当前是否为暗色模式，支持直接赋值切换 */
+  isDark: UseDarkReturn
+  /** 系统是否偏好暗色模式 */
+  preferredDark: ComputedRef<boolean>
+  /** 持久化的颜色模式（'dark' | 'light' | 'auto'） */
+  colorMode: UseColorModeReturn['store']
+  /** 系统实际生效的颜色模式（'dark' | 'light'） */
+  systemColorMode: UseColorModeReturn['system']
+  /** 设置颜色模式 */
+  setColorMode: (mode: 'dark' | 'light' | 'auto') => void
+  /** 设置为暗色模式 */
+  setDark: () => void
+  /** 设置为亮色模式 */
+  setLight: () => void
+  /** 切换暗色/亮色模式 */
+  toggleDark: () => void
+}

@@ -1,5 +1,5 @@
-import type { MaybeRefOrGetter } from 'vue'
-import type { HandlerType, MessageRaw, RealtimeOptions } from './_realtime'
+import type { MaybeRefOrGetter, ShallowRef } from 'vue'
+import type { HandlerType, KernelReturns, MessageRaw, RealtimeOptions } from './_realtime'
 import { shallowRef } from 'vue'
 import { createRealtimeConnection } from './_realtime'
 
@@ -77,7 +77,7 @@ export type UseEventSourceOptions<T extends HandlerType = HandlerType> = Realtim
  *   console.log('Update received:', data.value)
  * })
  */
-export function useEventSource<T extends HandlerType = HandlerType, D extends MessageRaw = MessageRaw>(url?: MaybeRefOrGetter<string | URL>, options?: UseEventSourceOptions<T>) {
+export function useEventSource<T extends HandlerType = HandlerType, D extends MessageRaw = MessageRaw>(url?: MaybeRefOrGetter<string | URL>, options?: UseEventSourceOptions<T>): UseEventSourceReturns<T, D> {
   const source = shallowRef<EventSource | null>(null)
 
   const core = createRealtimeConnection<T, D, EventSource, State, false, EventSourceInit>({
@@ -100,7 +100,15 @@ export function useEventSource<T extends HandlerType = HandlerType, D extends Me
 /**
  * useEventSource 返回类型
  * 包含 EventSource 实例、状态、方法和事件钩子
+ * @template T 处理器类型
+ * @template D 消息数据类型
  * @example
  * const es: UseEventSourceReturns = useEventSource('https://api.example.com/events')
  */
-export type UseEventSourceReturns = ReturnType<typeof useEventSource>
+export type UseEventSourceReturns<
+  T extends HandlerType = HandlerType,
+  D extends MessageRaw = MessageRaw,
+> = KernelReturns<T, D, State, false, EventSourceInit> & {
+  /** EventSource 实例 */
+  source: ShallowRef<EventSource | null>
+}

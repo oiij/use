@@ -6,7 +6,7 @@ import { useData } from 'vitepress'
 const { isDark } = useData()
 
 const { run } = useViewTransition({
-  duration: 300,
+  duration: 3000,
   easing: 'linear',
   effect: true,
   reverseSelector: '.dark',

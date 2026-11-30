@@ -1,9 +1,10 @@
-import type { TemplateRef } from 'vue'
+import type { Ref, TemplateRef } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { nextTick, ref } from 'vue'
+import { ref } from 'vue'
 
 /**
  * 上下文菜单配置选项
+ *
  * @example
  * const options: UseContextMenuOptions = {
  *   closeOnClickOutside: true,
@@ -49,7 +50,7 @@ export type UseContextMenuOptions = {
  * //   </div>
  * // </div>
  */
-export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?: UseContextMenuOptions) {
+export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?: UseContextMenuOptions): UseContextMenuReturns {
   const { closeOnClickOutside = true, closeOnEscape = true, offset = { x: 0, y: 0 } } = options ?? {}
 
   const x = ref(0)
@@ -58,20 +59,17 @@ export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?:
 
   /**
    * 上下文菜单事件处理函数
-   * 处理右键点击事件，显示上下文菜单
+   * 处理右键点击事件，在鼠标位置显示上下文菜单
    * @param e 鼠标事件对象
    * @example
    * // 手动触发
-   * contextMenuEvent(new MouseEvent('contextmenu'))
+   * contextMenuEvent(new MouseEvent('contextmenu', { clientX: 100, clientY: 100 }))
    */
-  function contextMenuEvent(e: MouseEvent) {
+  function contextMenuEvent(e: MouseEvent): void {
     e.preventDefault()
-    hide()
-    nextTick(() => {
-      show.value = true
-      x.value = e.clientX + offset.x
-      y.value = e.clientY + offset.y
-    })
+    x.value = e.clientX + offset.x
+    y.value = e.clientY + offset.y
+    show.value = true
   }
 
   /**
@@ -80,7 +78,7 @@ export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?:
    * @example
    * hide() // 隐藏菜单
    */
-  function hide() {
+  function hide(): void {
     show.value = false
   }
 
@@ -113,7 +111,21 @@ export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?:
 /**
  * useContextMenu 函数的返回类型
  * 包含上下文菜单的状态和方法
+ *
  * @example
  * const menu: UseContextMenuReturns = useContextMenu(elRef)
  */
-export type UseContextMenuReturns = ReturnType<typeof useContextMenu>
+export type UseContextMenuReturns = {
+  /** 监听右键事件的元素引用 */
+  templateRef: TemplateRef<HTMLElement> | undefined
+  /** 菜单的 x 坐标（px） */
+  x: Ref<number>
+  /** 菜单的 y 坐标（px） */
+  y: Ref<number>
+  /** 菜单是否显示 */
+  show: Ref<boolean>
+  /** 隐藏菜单 */
+  hide: () => void
+  /** 在鼠标位置显示菜单 */
+  contextMenuEvent: (e: MouseEvent) => void
+}

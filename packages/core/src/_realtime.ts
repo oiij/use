@@ -95,13 +95,16 @@ type KernelConfig<
 
 /**
  * 共享内核返回类型（公共子集）
+ * 供 WebSocket / EventSource 组合式函数组合各自的返回值类型
  * @template T 处理器类型
  * @template D 消息数据类型
  * @template State 连接状态联合类型
  * @template WithClose 是否存在 close 事件
  * @template NativeOptions connect 透传的选项类型
+ * @example
+ * type Returns = KernelReturns<HandlerType, MessageRaw, 'OPEN' | 'CLOSED', true, { protocols?: string | string[] }>
  */
-type KernelReturns<
+export type KernelReturns<
   T extends HandlerType,
   D extends MessageRaw,
   State extends string,

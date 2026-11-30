@@ -1,3 +1,5 @@
+import type { EventHookOn, UseRafFnCallbackArguments } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import { readonly } from 'vue'
 import { createAudioElementPlayback } from './_audio-element-playback'
@@ -54,7 +56,7 @@ export type UseAudioOptions = {
  *   console.log('音频开始播放')
  * })
  */
-export function useAudio(src?: string, options?: UseAudioOptions) {
+export function useAudio(src?: string, options?: UseAudioOptions): UseAudioReturns {
   const { autoPlay = true, loop = true, volume, playbackRate, timeUpdateFormat } = options ?? {}
 
   const audioElement = new Audio()
@@ -244,4 +246,75 @@ export function useAudio(src?: string, options?: UseAudioOptions) {
  * @example
  * const audio: UseAudioReturns = useAudio('https://example.com/audio.mp3')
  */
-export type UseAudioReturns = ReturnType<typeof useAudio>
+export type UseAudioReturns = {
+  /** 音量（0-1） */
+  volume: Readonly<Ref<number>>
+  /** 设置音量（0-1） */
+  setVolume: (volume: number) => void
+  /** 是否静音 */
+  muted: Readonly<Ref<boolean>>
+  /** 设置静音状态 */
+  setMuted: (mutedFlag?: boolean) => void
+  /** 切换静音状态 */
+  toggleMute: () => void
+  /** 播放速率 */
+  playbackRate: Readonly<Ref<number>>
+  /** 设置播放速率 */
+  setPlaybackRate: (playbackRate: number) => void
+  /** 是否正在播放 */
+  playing: Readonly<Ref<boolean>>
+  /** 是否已暂停 */
+  paused: Readonly<Ref<boolean>>
+  /** 是否已结束 */
+  ended: Readonly<Ref<boolean>>
+  /** 当前播放时间（秒） */
+  currentTime: Readonly<Ref<number>>
+  /** 当前播放时间文本（mm:ss） */
+  currentTimeText: ComputedRef<string>
+  /** 设置当前播放时间（秒） */
+  setCurrentTime: (time: number) => void
+  /** 音频总时长（秒） */
+  duration: Readonly<Ref<number>>
+  /** 音频总时长文本（mm:ss） */
+  durationText: ComputedRef<string>
+  /** 播放进度（0-100） */
+  progress: Readonly<Ref<number>>
+  /** 设置播放进度（0-100） */
+  setProgress: (progress: number) => void
+  /** 已缓存时长（秒） */
+  cachedDuration: Readonly<Ref<number>>
+  /** 已缓存时长文本（mm:ss） */
+  cachedDurationText: ComputedRef<string>
+  /** 已缓存进度（0-100） */
+  cachedProgress: Readonly<Ref<number>>
+  /** 当前音频地址 */
+  url: Readonly<Ref<string | undefined>>
+  /** 播放指定地址的音频 */
+  play: (url: string) => Promise<void>
+  /** 暂停播放 */
+  pause: () => void
+  /** 恢复播放 */
+  resume: () => void
+  /** 停止播放并重置进度 */
+  stop: () => void
+  /** 切换播放/暂停状态 */
+  toggle: () => void
+  /** 音量变化事件 */
+  onVolumeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 静音状态变化事件 */
+  onMuted: EventHookOn<[HTMLAudioElement]>
+  /** 播放速率变化事件 */
+  onRateUpdate: EventHookOn<[HTMLAudioElement]>
+  /** 播放进度更新事件 */
+  onTimeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 基于 RAF 的播放进度更新事件 */
+  onTimeUpdateRaf: EventHookOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
+  /** 总时长变化事件 */
+  onDurationUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 开始播放事件 */
+  onPlaying: EventHookOn<[HTMLAudioElement]>
+  /** 暂停事件 */
+  onPaused: EventHookOn<[HTMLAudioElement]>
+  /** 播放结束事件 */
+  onEnded: EventHookOn<[HTMLAudioElement]>
+}

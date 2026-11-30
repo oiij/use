@@ -5,10 +5,10 @@ import { NButton, NFlex, NProgress } from 'naive-ui'
 import { ref } from 'vue'
 
 const value = ref('TypeWriter 打字组件TypeWriter 打字组件TypeWriter 打字组件TypeWriter 打字组件')
-const { typedValue, progress, restart, pause, resume, stop, onStat, onStop } = useTypeWriter(value, {
+const { typedValue, progress, restart, pause, resume, stop, onStart, onStop } = useTypeWriter(value, {
   manual: true,
 })
-onStat(() => {
+onStart(() => {
   console.log('start')
 })
 onStop((v) => {

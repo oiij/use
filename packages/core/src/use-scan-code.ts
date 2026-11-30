@@ -1,5 +1,21 @@
-import { createEventHook, useEventListener } from '@vueuse/core'
+import type { Ref } from 'vue'
+import { createEventHook, tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import { readonly, ref } from 'vue'
+
+/**
+ * 扫码输入配置选项
+ * @example
+ * const options: UseScanCodeOptions = {
+ *   timeout: 100
+ * }
+ */
+export type UseScanCodeOptions = {
+  /**
+   * 两次按键输入之间允许的最大间隔（毫秒）
+   * 超过该间隔会丢弃缓冲区内容，重新开始识别，默认为 100
+   */
+  timeout?: number
+}
 
 /**
  * 扫码输入监听钩子函数
@@ -7,64 +23,107 @@ import { readonly, ref } from 'vue'
  * 用于监听键盘输入，识别扫码枪输入的内容。扫码枪通常会快速连续输入字符，
  * 并在最后发送一个 Enter 键。此钩子通过检测输入速度和 Enter 键来识别扫码输入。
  *
- * @returns 返回扫码相关的状态和事件监听方法
+ * @param options 扫码输入配置选项
+ * @returns 扫码相关的状态和事件监听方法
  *
  * @example
  * ```ts
- * const { value, pending, onScan } = useScanCode()
+ * const { code, scanning, onScan } = useScanCode()
  *
- * onScan((code) => {
- *   console.log('扫码结果:', code)
+ * onScan((value) => {
+ *   console.log('扫码结果:', value)
  * })
  * ```
  */
-export function useScanCode() {
-  const valueRef = ref('')
-  const pending = ref(true)
+export function useScanCode(options: UseScanCodeOptions = {}): UseScanCodeReturns {
+  const { timeout = 100 } = options
 
-  let tempStr = ''
-  let timer: any | null = null
+  const codeRef = ref('')
+  const scanning = ref(false)
+
+  let buffer = ''
+  let timer: ReturnType<typeof setTimeout> | undefined
 
   const onScanEvent = createEventHook<string>()
 
-  function onKeyDown(ev: KeyboardEvent) {
+  function cancelTimer() {
     if (timer) {
       clearTimeout(timer)
-    }
-
-    timer = setTimeout(() => {
-      pending.value = true
-    }, 100)
-
-    const key = ev.key
-
-    if (pending.value) {
-      tempStr = ''
-      pending.value = false
-    }
-
-    if (key === 'Enter') {
-      pending.value = true
-      valueRef.value = tempStr
-      onScanEvent.trigger(valueRef.value)
-      tempStr = ''
-    }
-
-    if (key.length === 1) {
-      tempStr += key
+      timer = undefined
     }
   }
 
-  useEventListener(window, 'keydown', onKeyDown)
+  function reset() {
+    cancelTimer()
+    scanning.value = false
+    buffer = ''
+  }
+
+  /**
+   * 监听扫码完成事件
+   * 当扫码枪输入完成（以 Enter 结束）时触发回调
+   * @param fn 扫码完成后的回调函数，参数为扫码内容
+   * @returns 取消监听的函数
+   * @example
+   * const off = onScan((value) => console.log('扫码结果:', value))
+   * off() // 取消监听
+   */
+  function onScan(fn: (code: string) => void): () => void {
+    const { off } = onScanEvent.on(fn)
+    return off
+  }
+
+  function onKeyDown(ev: KeyboardEvent) {
+    const { key } = ev
+
+    if (key === 'Enter') {
+      cancelTimer()
+      const value = buffer
+      scanning.value = false
+      buffer = ''
+      if (value) {
+        codeRef.value = value
+        onScanEvent.trigger(value)
+      }
+      return
+    }
+
+    // 只处理可打印字符，忽略 Shift、Tab、方向键等
+    if (key.length !== 1) {
+      return
+    }
+
+    if (!scanning.value) {
+      scanning.value = true
+      buffer = ''
+    }
+
+    buffer += key
+    cancelTimer()
+    timer = setTimeout(reset, timeout)
+  }
+
+  useEventListener('keydown', onKeyDown)
+
+  tryOnScopeDispose(cancelTimer)
 
   return {
-    value: readonly(valueRef),
-    pending: readonly(pending),
-    onScan: onScanEvent.on,
+    code: readonly(codeRef),
+    scanning: readonly(scanning),
+    onScan,
   }
 }
 
 /**
  * useScanCode 函数的返回类型
+ * @example
+ * const scanner: UseScanCodeReturns = useScanCode()
  */
-export type UseScanCodeReturns = ReturnType<typeof useScanCode>
+export type UseScanCodeReturns = {
+  /** 最近一次扫码识别到的内容 */
+  code: Readonly<Ref<string>>
+  /** 是否正在接收扫码输入 */
+  scanning: Readonly<Ref<boolean>>
+  /** 监听扫码完成事件，返回取消监听的函数 */
+  onScan: (fn: (code: string) => void) => () => void
+}

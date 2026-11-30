@@ -11,6 +11,13 @@ export type ScrollDirection = 'horizontal' | 'vertical'
 
 /**
  * 滚动视图配置选项
+ *
+ * @example
+ * const options: ScrollViewOptions = {
+ *   activeClassName: '.active',
+ *   direction: 'vertical',
+ *   debounceDelay: 300
+ * }
  */
 export type ScrollViewOptions = {
   /**
@@ -29,7 +36,7 @@ export type ScrollViewOptions = {
    */
   direction?: ScrollDirection
   /**
-   * 滚轮滚动时的滚动偏移量，默认为容器尺寸
+   * 滚轮滚动时的滚动偏移量（px），未设置或小于等于 0 时使用容器尺寸
    */
   scrollOffset?: number
   /**
@@ -66,7 +73,7 @@ export type ScrollViewOptions = {
  * })
  * ```
  */
-export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefined>, options?: ScrollViewOptions) {
+export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefined>, options?: ScrollViewOptions): UseScrollViewReturns {
   const {
     activeClassName = '.active',
     enableWheel = true,
@@ -80,23 +87,29 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
   const { width, height } = useElementSize(templateRef)
 
   const getScrollOffset = computed(() => {
-    if (scrollOffset && scrollOffset > 0)
+    if (scrollOffset > 0) {
       return scrollOffset
+    }
     return direction === 'vertical' ? height.value : width.value
   })
 
   function getActiveElement(): Element | null {
-    const container = toValue(templateRef)
-    if (!container)
-      return null
-    return container.querySelector(activeClassName)
+    return toValue(templateRef)?.querySelector(activeClassName) ?? null
   }
 
   function getScrollableElements(): Element[] {
     const container = toValue(templateRef)
-    if (!container)
-      return []
-    return Array.from(container.children)
+    return container ? Array.from(container.children) : []
+  }
+
+  function scrollElementIntoView(element: Element, customOptions?: ScrollIntoViewOptions): void {
+    element.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+      inline: 'nearest',
+      ...scrollIntoViewOptions,
+      ...customOptions,
+    })
   }
 
   /**
@@ -108,24 +121,16 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
    * @example
    * ```ts
    * const { scrollToView } = useScrollView(containerRef)
-   * scrollToView()
+   * await scrollToView()
    * scrollToView({ behavior: 'auto', block: 'center' })
    * ```
    */
-  async function scrollToView(customOptions?: ScrollIntoViewOptions) {
+  async function scrollToView(customOptions?: ScrollIntoViewOptions): Promise<void> {
     await nextTick()
     const activeEl = getActiveElement()
-
-    if (!activeEl)
-      return
-
-    activeEl.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'nearest',
-      ...scrollIntoViewOptions,
-      ...customOptions,
-    })
+    if (activeEl) {
+      scrollElementIntoView(activeEl, customOptions)
+    }
   }
 
   /**
@@ -141,18 +146,8 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
    * if (element) scrollToElement(element)
    * ```
    */
-  async function scrollToElement(element: Element, customOptions?: ScrollIntoViewOptions) {
-    await nextTick()
-    if (!element)
-      return
-
-    element.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'nearest',
-      ...scrollIntoViewOptions,
-      ...customOptions,
-    })
+  function scrollToElement(element: Element, customOptions?: ScrollIntoViewOptions): void {
+    scrollElementIntoView(element, customOptions)
   }
 
   /**
@@ -164,20 +159,17 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
    * scrollToNext()
    * ```
    */
-  async function scrollToNext() {
+  function scrollToNext(): void {
     const activeEl = getActiveElement()
-    if (!activeEl)
+    if (!activeEl) {
       return
+    }
 
     const elements = getScrollableElements()
-    const currentIndex = elements.indexOf(activeEl)
-    const nextIndex = currentIndex + 1
-
-    if (nextIndex < elements.length) {
-      const nextEl = elements[nextIndex]
-      if (nextEl) {
-        await scrollToElement(nextEl)
-      }
+    const currentIndex = elements.findIndex(el => el === activeEl || el.contains(activeEl))
+    const nextEl = elements[currentIndex + 1]
+    if (nextEl) {
+      scrollToElement(nextEl)
     }
   }
 
@@ -190,49 +182,36 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
    * scrollToPrevious()
    * ```
    */
-  async function scrollToPrevious() {
+  function scrollToPrevious(): void {
     const activeEl = getActiveElement()
-    if (!activeEl)
+    if (!activeEl) {
       return
+    }
 
     const elements = getScrollableElements()
-    const currentIndex = elements.indexOf(activeEl)
-    const prevIndex = currentIndex - 1
-
-    if (prevIndex >= 0) {
-      const prevEl = elements[prevIndex]
-      if (prevEl) {
-        await scrollToElement(prevEl)
-      }
+    const currentIndex = elements.findIndex(el => el === activeEl || el.contains(activeEl))
+    const prevEl = elements[currentIndex - 1]
+    if (prevEl) {
+      scrollToElement(prevEl)
     }
   }
 
   function wheelEvent(e: WheelEvent) {
-    if (!enableWheel)
+    if (!enableWheel) {
       return
+    }
 
     const container = toValue(templateRef)
-    if (!container)
+    if (!container) {
       return
+    }
 
     e.preventDefault()
-    const { deltaY } = e
-    const offset = getScrollOffset.value
-
-    switch (direction) {
-      case 'vertical':
-        container.scrollBy({
-          top: deltaY > 0 ? offset : -offset,
-          behavior: 'smooth',
-        })
-        break
-      case 'horizontal':
-        container.scrollBy({
-          left: deltaY > 0 ? offset : -offset,
-          behavior: 'smooth',
-        })
-        break
-    }
+    const delta = (e.deltaY > 0 ? 1 : -1) * getScrollOffset.value
+    container.scrollBy({
+      ...(direction === 'vertical' ? { top: delta } : { left: delta }),
+      behavior: 'smooth',
+    })
   }
 
   useEventListener(templateRef, 'wheel', wheelEvent, { passive: false })
@@ -257,5 +236,22 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
 
 /**
  * useScrollView 函数的返回类型
+ * 包含滚动方法与元素查询方法
+ *
+ * @example
+ * const scrollView: UseScrollViewReturns = useScrollView(containerRef)
  */
-export type UseScrollViewReturns = ReturnType<typeof useScrollView>
+export type UseScrollViewReturns = {
+  /** 滚动到当前激活元素（等待 DOM 更新后执行） */
+  scrollToView: (customOptions?: ScrollIntoViewOptions) => Promise<void>
+  /** 滚动到指定元素 */
+  scrollToElement: (element: Element, customOptions?: ScrollIntoViewOptions) => void
+  /** 滚动到下一个元素 */
+  scrollToNext: () => void
+  /** 滚动到上一个元素 */
+  scrollToPrevious: () => void
+  /** 获取当前激活元素 */
+  getActiveElement: () => Element | null
+  /** 获取可滚动的子元素列表 */
+  getScrollableElements: () => Element[]
+}

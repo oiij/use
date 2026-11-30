@@ -107,9 +107,9 @@ export type UseTypeWriterReturns = {
   restart: () => void
   stop: () => void
   destroy: () => void
-  onStat: (callback: () => void) => void
-  onStop: (callback: (value: string) => void) => void
-  onUpdate: (callback: (data: { index: number, value: string }) => void) => void
+  onStart: (callback: () => void) => () => void
+  onStop: (callback: (value: string) => void) => () => void
+  onUpdate: (callback: (data: { index: number, value: string }) => void) => () => void
 }
 
 export declare function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWriterOptions): UseTypeWriterReturns

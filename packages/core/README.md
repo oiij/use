@@ -166,6 +166,8 @@ function sendPing() {
 
 图片验证码。
 
+> `refresh()` 会清空用户输入；`templateRef` 与 `options` 支持 Ref / Getter，配置变化会自动重新生成。
+
 ```vue
 <script setup>
 import { useImageVerify } from '@oiij/use'
@@ -208,16 +210,16 @@ async function handleVerify() {
 <script setup>
 import { useScanCode } from '@oiij/use'
 
-const { value, pending, onScan } = useScanCode()
+const { code, scanning, onScan } = useScanCode()
 
-onScan((code) => {
-  console.log('扫码结果:', code)
+onScan((value) => {
+  console.log('扫码结果:', value)
 })
 </script>
 
 <template>
-  <p>扫码结果: {{ value }}</p>
-  <p>等待扫码: {{ pending }}</p>
+  <p>扫码结果: {{ code }}</p>
+  <p>是否正在扫码: {{ scanning }}</p>
 </template>
 ```
 
@@ -255,6 +257,35 @@ const { scrollToView, scrollToNext, scrollToPrevious } = useScrollView(container
   </button>
   <button @click="scrollToNext">
     下一个
+  </button>
+</template>
+```
+
+### `useSpectrum(canvas, frequencyData, options?)`
+
+音频频谱可视化，支持柱状、线性、环形柱状、环形线性四种形态，画布尺寸与设备像素比自动适配。
+
+```vue
+<script setup>
+import { useAudioContext, useSpectrum } from '@oiij/use'
+import { useTemplateRef } from 'vue'
+
+const canvasRef = useTemplateRef('canvas-ref')
+const { getFrequencyData } = useAudioContext()
+const { pause, resume } = useSpectrum(canvasRef, getFrequencyData, {
+  type: 'bar',
+  color: ['#f43f5e', '#ffe4e6'],
+  smoothing: 0.3
+})
+</script>
+
+<template>
+  <canvas ref="canvas-ref" style="width: 100%; height: 300px;" />
+  <button @click="resume">
+    开启频谱
+  </button>
+  <button @click="pause">
+    关闭频谱
   </button>
 </template>
 ```
@@ -391,9 +422,9 @@ export type UseTypeWriterReturns = {
   restart: () => void
   stop: () => void
   destroy: () => void
-  onStat: (callback: () => void) => void
-  onStop: (callback: (value: string) => void) => void
-  onUpdate: (callback: (data: { index: number, value: string }) => void) => void
+  onStart: (callback: () => void) => () => void
+  onStop: (callback: (value: string) => void) => () => void
+  onUpdate: (callback: (data: { index: number, value: string }) => void) => () => void
 }
 
 export type UseWebSocketReturns = {
@@ -411,6 +442,13 @@ export type UseWebSocketReturns = {
   onMessage: (callback: (event: MessageEvent) => void) => void
   onClose: (callback: (event: CloseEvent) => void) => void
   onError: (callback: (event: Event) => void) => void
+}
+
+export type UseSpectrumReturn = {
+  render: () => void
+  pause: () => void
+  resume: () => void
+  isActive: Readonly<ShallowRef<boolean>>
 }
 ```
 

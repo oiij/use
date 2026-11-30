@@ -1,3 +1,5 @@
+import type { EventHookOn, UseRafFnCallbackArguments } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import { readonly } from 'vue'
 import { createAudioElementPlayback } from './_audio-element-playback'
@@ -92,7 +94,7 @@ export type AudioContextOptions = {
  * const eqSettings = getEQFrequencies()
  * const frequencyData = getFrequencyData()
  */
-export function useAudioContext(options?: AudioContextOptions) {
+export function useAudioContext(options?: AudioContextOptions): UseAudioContextReturns {
   const { volume: defaultVolume = 1, playbackRate: defaultPlaybackRate = 1, fade, timeUpdateFormat } = options ?? {}
 
   const defaultFadeOptions = typeof fade === 'boolean' && fade
@@ -429,4 +431,99 @@ export function useAudioContext(options?: AudioContextOptions) {
  * @example
  * const audio: UseAudioContextReturns = useAudioContext()
  */
-export type UseAudioContextReturns = ReturnType<typeof useAudioContext>
+export type UseAudioContextReturns = {
+  /** 均衡器频率点（Hz） */
+  eqFrequencies: typeof EQ_FREQUENCIES
+  /** 音频上下文 */
+  audioContext: AudioContext
+  /** 音频元素 */
+  audioElement: HTMLAudioElement
+  /** 媒体元素源节点 */
+  sourceNode: MediaElementAudioSourceNode
+  /** 增益节点 */
+  gainNode: GainNode
+  /** 分析器节点 */
+  analyserNode: AnalyserNode
+  /** 均衡器滤波器数组 */
+  filters: BiquadFilterNode[]
+  /** 均衡器链末端节点 */
+  filterNode: BiquadFilterNode
+  /** 音量（0-1） */
+  volume: Readonly<Ref<number>>
+  /** 设置音量（0-1） */
+  setVolume: (volume: number) => void
+  /** 是否静音 */
+  muted: Readonly<Ref<boolean>>
+  /** 设置静音状态 */
+  setMuted: (mutedFlag?: boolean) => void
+  /** 切换静音状态 */
+  toggleMute: () => void
+  /** 播放速率 */
+  playbackRate: Readonly<Ref<number>>
+  /** 设置播放速率 */
+  setPlaybackRate: (playbackRate: number) => void
+  /** 是否正在播放 */
+  playing: Readonly<Ref<boolean>>
+  /** 是否已暂停 */
+  paused: Readonly<Ref<boolean>>
+  /** 是否已结束 */
+  ended: Readonly<Ref<boolean>>
+  /** 当前播放时间（秒） */
+  currentTime: Readonly<Ref<number>>
+  /** 当前播放时间文本（mm:ss） */
+  currentTimeText: ComputedRef<string>
+  /** 设置当前播放时间（秒） */
+  setCurrentTime: (time: number) => void
+  /** 音频总时长（秒） */
+  duration: Readonly<Ref<number>>
+  /** 音频总时长文本（mm:ss） */
+  durationText: ComputedRef<string>
+  /** 播放进度（0-100） */
+  progress: Readonly<Ref<number>>
+  /** 设置播放进度（0-100） */
+  setProgress: (progress: number) => void
+  /** 已缓存时长（秒） */
+  cachedDuration: Readonly<Ref<number>>
+  /** 已缓存时长文本（mm:ss） */
+  cachedDurationText: ComputedRef<string>
+  /** 已缓存进度（0-100） */
+  cachedProgress: Readonly<Ref<number>>
+  /** 当前音频地址 */
+  url: Readonly<Ref<string | undefined>>
+  /** 播放指定地址的音频 */
+  play: (url: string) => Promise<void>
+  /** 暂停播放，支持淡入淡出 */
+  pause: (options?: AudioContextFadeOptions) => void
+  /** 恢复播放，支持淡入淡出 */
+  resume: (options?: AudioContextFadeOptions) => void
+  /** 停止播放并重置进度 */
+  stop: () => void
+  /** 切换播放/暂停状态，支持淡入淡出 */
+  toggle: (options?: AudioContextFadeOptions) => void
+  /** 获取频率数据（0-255） */
+  getFrequencyData: () => Uint8Array
+  /** 设置均衡器频率增益 */
+  setEQFrequency: (index: number, value: number) => void
+  /** 获取均衡器频率增益 */
+  getEQFrequency: (index: number) => number
+  /** 获取所有均衡器频率和增益 */
+  getEQFrequencies: () => { frequency: number, gain: number }[]
+  /** 音量变化事件 */
+  onVolumeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 静音状态变化事件 */
+  onMuted: EventHookOn<[HTMLAudioElement]>
+  /** 播放速率变化事件 */
+  onRateUpdate: EventHookOn<[HTMLAudioElement]>
+  /** 播放进度更新事件 */
+  onTimeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 基于 RAF 的播放进度更新事件 */
+  onTimeUpdateRaf: EventHookOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
+  /** 总时长变化事件 */
+  onDurationUpdate: EventHookOn<[HTMLAudioElement, number]>
+  /** 开始播放事件 */
+  onPlaying: EventHookOn<[HTMLAudioElement]>
+  /** 暂停事件 */
+  onPaused: EventHookOn<[HTMLAudioElement]>
+  /** 播放结束事件 */
+  onEnded: EventHookOn<[HTMLAudioElement]>
+}

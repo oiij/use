@@ -1,3 +1,4 @@
+import type { Ref } from 'vue'
 import { ref } from 'vue'
 
 /**
@@ -28,7 +29,7 @@ import { ref } from 'vue'
  *   setFalse() // 设置为 false
  * }
  */
-export function useBoolean(initValue = false) {
+export function useBoolean(initValue: boolean = false): UseBooleanReturns {
   const value = ref(initValue)
 
   /**
@@ -39,7 +40,7 @@ export function useBoolean(initValue = false) {
    * setValue(true)  // 设置为 true
    * setValue(false) // 设置为 false
    */
-  function setValue(v: boolean) {
+  function setValue(v: boolean): void {
     value.value = v
   }
 
@@ -49,7 +50,7 @@ export function useBoolean(initValue = false) {
    * @example
    * setTrue() // 状态变为 true
    */
-  function setTrue() {
+  function setTrue(): void {
     setValue(true)
   }
 
@@ -59,7 +60,7 @@ export function useBoolean(initValue = false) {
    * @example
    * setFalse() // 状态变为 false
    */
-  function setFalse() {
+  function setFalse(): void {
     setValue(false)
   }
 
@@ -69,23 +70,35 @@ export function useBoolean(initValue = false) {
    * @example
    * toggle() // true 变 false，false 变 true
    */
-  function toggle() {
+  function toggle(): void {
     setValue(!value.value)
   }
 
   return {
     value,
+    setValue,
     setTrue,
     setFalse,
     toggle,
-    setValue,
   }
 }
 
 /**
  * useBoolean 函数的返回类型
  * 包含布尔值状态和操作方法
+ *
  * @example
  * const bool: UseBooleanReturns = useBoolean(false)
  */
-export type UseBooleanReturns = ReturnType<typeof useBoolean>
+export type UseBooleanReturns = {
+  /** 当前布尔状态 */
+  value: Ref<boolean>
+  /** 设置布尔状态为指定值 */
+  setValue: (v: boolean) => void
+  /** 设置为 true */
+  setTrue: () => void
+  /** 设置为 false */
+  setFalse: () => void
+  /** 切换布尔状态 */
+  toggle: () => void
+}
