@@ -1,8 +1,8 @@
 <script setup lang='ts'>
-import type { InputProps } from 'naive-ui'
+import type { InputInst, InputProps } from 'naive-ui'
 import type { ClassStyle } from '../_utils/types'
 import { NInput } from 'naive-ui'
-import { nextTick, ref, useTemplateRef, watchEffect } from 'vue'
+import { nextTick, ref, useTemplateRef, watch } from 'vue'
 
 const { trigger = 'click', inputProps } = defineProps<{
   trigger?: 'click' | 'dblclick'
@@ -13,12 +13,15 @@ const emit = defineEmits<{
 }>()
 const value = defineModel<string | number>('value')
 const showInput = ref(false)
-const inputRef = useTemplateRef('input-ref')
+const inputRef = useTemplateRef<InputInst>('input-ref')
 const inputValue = ref(value.value)
-watchEffect(() => {
-  inputValue.value = value.value
+watch(value, (v) => {
+  if (!showInput.value)
+    inputValue.value = v
 })
 function onTrigger() {
+  if (showInput.value)
+    return
   inputValue.value = value.value
   showInput.value = true
   emit('trigger')
