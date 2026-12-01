@@ -25,12 +25,19 @@ Use ECharts 是基于 Apache ECharts 的 Vue 3 组合式函数封装，提供便
 
 - 🌓 支持暗黑模式切换
 - 🔄 自动重建图表应用主题
+- 🎨 支持自定义主题名（`theme` 选项）
 
 ### 🔒 类型安全
 
 - 📝 完整的 TypeScript 类型定义
 - 💡 提供准确的类型推断和代码提示
 - ⚡ 支持 Vue 3 的 Composition API 类型系统
+
+### 🎛️ 灵活控制
+
+- 🧩 `MaybeRefOrGetter` 参数，支持 ref / getter / 普通值
+- 🔧 手动模式（`manual`）下可完全掌控生命周期
+- 🎯 暴露 `init` / `setOption` / `resize` / `dispose` / `on` / `off`
 
 ## 安装
 
@@ -47,9 +54,9 @@ yarn add @oiij/e-charts
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `echarts`: ^5.0.0
+- `vue`: ^3.5.42
+- `@vueuse/core`: ^14.4.0
+- `echarts`: ^6.1.0
 
 ## 示例
 
@@ -91,7 +98,7 @@ const chartOption = computed(() => ({
   series: [{ type: 'bar', data: salesData.value }]
 }))
 
-const { onRendered, onUpdate } = useECharts(useTemplateRef('chart'), {
+const { onRendered, onUpdated } = useECharts(useTemplateRef('chart'), {
   chartOption
 })
 
@@ -99,7 +106,7 @@ onRendered((instance) => {
   console.log('图表渲染完成', instance)
 })
 
-onUpdate((option) => {
+onUpdated((option) => {
   console.log('配置更新', option)
 })
 </script>
@@ -132,6 +139,37 @@ useECharts(useTemplateRef('chart'), {
 </template>
 ```
 
+### 手动模式
+
+```vue
+<script setup>
+import { useECharts } from '@oiij/e-charts'
+import { useTemplateRef } from 'vue'
+
+const { init, setOption, dispose, resize, onRendered, onUpdated } = useECharts(
+  useTemplateRef('chart'),
+  { manual: true }
+)
+
+onRendered((instance) => {
+  console.log('图表渲染完成', instance)
+})
+
+onMounted(() => {
+  init()
+  setOption({
+    series: [{ type: 'line', data: [1, 2, 3] }]
+  })
+})
+
+// 组件卸载时自动 dispose，也可以手动调用
+</script>
+
+<template>
+  <div ref="chart" style="width: 100%; height: 400px;" />
+</template>
+```
+
 ### 注册扩展图表
 
 ```ts
@@ -150,33 +188,43 @@ register([RadarChart, ScatterChart])
 
 #### 参数
 
-| 参数          | 类型                       | 说明               |
-| ------------- | -------------------------- | ------------------ |
-| `templateRef` | `TemplateRef<HTMLElement>` | 图表容器的模板引用 |
-| `options`     | `UseEChartsOptions`        | 图表配置选项       |
+| 参数          | 类型                                                 | 说明                              |
+| ------------- | ---------------------------------------------------- | --------------------------------- |
+| `templateRef` | `MaybeRefOrGetter<HTMLElement \| null \| undefined>` | 图表容器，支持 ref / getter / DOM |
+| `options`     | `UseEChartsOptions`                                  | 图表配置选项                      |
 
 #### UseEChartsOptions
 
-| 选项          | 类型                              | 默认值  | 说明               |
-| ------------- | --------------------------------- | ------- | ------------------ |
-| `chartOption` | `MaybeRefOrGetter<EChartsOption>` | -       | ECharts 配置       |
-| `darkMode`    | `MaybeRefOrGetter<boolean>`       | `false` | 是否开启暗黑模式   |
-| `initOptions` | `EChartsInitOpts`                 | -       | ECharts 初始化选项 |
+| 选项          | 类型                                 | 默认值  | 说明                                                      |
+| ------------- | ------------------------------------ | ------- | --------------------------------------------------------- |
+| `chartOption` | `MaybeRefOrGetter<EChartsOption>`    | -       | ECharts 配置                                              |
+| `darkMode`    | `MaybeRefOrGetter<boolean>`          | `false` | 是否开启暗黑模式（`theme` 存在时失效）                    |
+| `initOptions` | `EChartsInitOpts`                    | -       | ECharts 初始化选项，透传给 `echarts.init()`               |
+| `theme`       | `MaybeRefOrGetter<string \| object>` | -       | 图表主题，透传给 `echarts.init()` 第二个参数              |
+| `manual`      | `boolean`                            | `false` | 手动模式，需自行调用 `init()` / `dispose()`               |
+| `notMerge`    | `boolean`                            | `false` | `setOption` 时是否替换而非合并                            |
+| `lazyUpdate`  | `boolean`                            | `false` | `setOption` 时是否懒更新（仅 `notMerge` 为 false 时生效） |
 
 #### 返回值
 
-| 属性                   | 类型                          | 说明             |
-| ---------------------- | ----------------------------- | ---------------- |
-| `templateRef`          | `TemplateRef<HTMLElement>`    | 图表容器引用     |
-| `instanceRef`          | `ShallowRef<ECharts \| null>` | ECharts 实例     |
-| `onRendered(callback)` | `Function`                    | 图表渲染完成事件 |
-| `onUpdate(callback)`   | `Function`                    | 配置更新事件     |
-| `onResize(callback)`   | `Function`                    | 容器尺寸变化事件 |
-| `onDispose(callback)`  | `Function`                    | 图表销毁事件     |
+| 属性                   | 类型                                                 | 说明                      |
+| ---------------------- | ---------------------------------------------------- | ------------------------- |
+| `templateRef`          | `MaybeRefOrGetter<HTMLElement \| null \| undefined>` | 图表容器引用（原样返回）  |
+| `instanceRef`          | `ShallowRef<ECharts \| null>`                        | ECharts 实例              |
+| `init()`               | `() => void`                                         | 初始化图表实例            |
+| `setOption(option?)`   | `(option?: EChartsOption) => void`                   | 设置 / 更新图表配置       |
+| `resize()`             | `() => void`                                         | 调整图表尺寸              |
+| `dispose()`            | `() => void`                                         | 销毁图表实例              |
+| `on(event, handler)`   | `ECharts['on']`                                      | 注册 ECharts 原生事件     |
+| `off(event, handler?)` | `ECharts['off']`                                     | 取消注册 ECharts 原生事件 |
+| `onRendered(callback)` | `(instance: ECharts) => void`                        | 图表渲染完成事件          |
+| `onUpdated(callback)`  | `(option: EChartsOption) => void`                    | 配置更新事件              |
+| `onResized(callback)`  | `({ width, height }) => void`                        | 容器尺寸变化事件          |
+| `onDisposed(callback)` | `() => void`                                         | 图表销毁事件              |
 
 ### `register(ext)`
 
-注册 ECharts 扩展组件。
+注册 ECharts 扩展组件。模块初始化时会自动安装默认基础模块（`BASE_CHARTS` + `BASE_COMPONENTS` + `BASE_FEATURES` + `BASE_RENDERERS`）。
 
 #### 参数
 
@@ -184,47 +232,69 @@ register([RadarChart, ScatterChart])
 | ----- | --------------------------- | ------------ |
 | `ext` | `Parameters<typeof use>[0]` | 扩展组件数组 |
 
-## 内置图表类型
+### `installDefaults()`
 
-- `BarChart` - 柱状图
-- `LineChart` - 折线图
-- `PieChart` - 饼图
+重新安装默认基础模块（通常不需要手动调用，模块加载时会自动执行）。
+
+### 常量
+
+| 常量              | 说明                                                                      |
+| ----------------- | ------------------------------------------------------------------------- |
+| `BASE_CHARTS`     | 基础图表：`BarChart` / `LineChart` / `PieChart`                           |
+| `BASE_COMPONENTS` | 基础组件：Title / Legend / Tooltip / Grid / Dataset / Transform / Toolbox |
+| `BASE_FEATURES`   | 基础特性：`LabelLayout` / `UniversalTransition`                           |
+| `BASE_RENDERERS`  | 基础渲染器：`CanvasRenderer`                                              |
 
 ## 类型定义
 
 ```ts
-import type { ECharts, EChartsInitOpts } from 'echarts/core'
-import type { MaybeRefOrGetter, TemplateRef } from 'vue'
+import type { ComposeOption, ECharts, EChartsInitOpts } from 'echarts/core'
+import type { MaybeRefOrGetter } from 'vue'
 
 export type EChartsOption = ComposeOption<
-  | BarSeriesOption
-  | LineSeriesOption
-  | PieSeriesOption
-  | TitleComponentOption
-  | LegendComponentOption
-  | TooltipComponentOption
-  | GridComponentOption
-  | ToolboxComponentOption
-  | DatasetComponentOption
+  | import('echarts/charts').BarSeriesOption
+  | import('echarts/charts').LineSeriesOption
+  | import('echarts/charts').PieSeriesOption
+  | import('echarts/components').TitleComponentOption
+  | import('echarts/components').LegendComponentOption
+  | import('echarts/components').TooltipComponentOption
+  | import('echarts/components').GridComponentOption
+  | import('echarts/components').ToolboxComponentOption
+  | import('echarts/components').DatasetComponentOption
 >
 
 export type UseEChartsOptions = {
   chartOption?: MaybeRefOrGetter<EChartsOption>
   darkMode?: MaybeRefOrGetter<boolean>
   initOptions?: EChartsInitOpts
+  theme?: MaybeRefOrGetter<string | object>
+  manual?: boolean
+  notMerge?: boolean
+  lazyUpdate?: boolean
 }
 
 export type UseEChartsReturns = {
-  templateRef: TemplateRef<HTMLElement>
+  templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>
   instanceRef: ShallowRef<ECharts | null>
-  onRendered: (callback: (instance: ECharts) => void) => void
-  onUpdate: (callback: (option: EChartsOption) => void) => void
-  onResize: (callback: (size: { width: number, height: number }) => void) => void
-  onDispose: (callback: () => void) => void
+  init: () => void
+  setOption: (option?: EChartsOption) => void
+  dispose: () => void
+  resize: () => void
+  on: ECharts['on']
+  off: ECharts['off']
+  onRendered: (handler: (instance: ECharts) => void) => void
+  onUpdated: (handler: (option: EChartsOption) => void) => void
+  onResized: (handler: (payload: { width: number, height: number }) => void) => void
+  onDisposed: (handler: () => void) => void
 }
 
-export declare function useECharts(templateRef: TemplateRef<HTMLElement>, options?: UseEChartsOptions): UseEChartsReturns
+export declare function useECharts(
+  templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>,
+  options?: UseEChartsOptions,
+): UseEChartsReturns
+
 export declare function register(ext: Parameters<typeof use>[0]): void
+export declare function installDefaults(): void
 ```
 
 ## 在线文档

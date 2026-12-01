@@ -5,7 +5,7 @@
 
 ## 简介
 
-Use VCharts 是基于 VChart 的 Vue 3 组合式函数封装，提供便捷的图表渲染功能，帮助开发者快速构建数据可视化应用。
+Use VCharts 是基于 VisActor VChart 的 Vue 3 组合式函数封装，提供便捷的图表渲染功能，帮助开发者快速构建数据可视化应用。
 
 ## 特点
 
@@ -25,12 +25,19 @@ Use VCharts 是基于 VChart 的 Vue 3 组合式函数封装，提供便捷的�
 
 - 🌓 支持暗黑模式切换
 - 🔄 自动重建图表应用主题
+- 🎨 支持任意 `theme` 名称或自定义 `ITheme` 对象
 
 ### 🔒 类型安全
 
 - 📝 完整的 TypeScript 类型定义
 - 💡 提供准确的类型推断和代码提示
 - ⚡ 支持 Vue 3 的 Composition API 类型系统
+
+### 🎛️ 灵活控制
+
+- 🧩 `MaybeRefOrGetter` 参数，支持 ref / getter / 普通值
+- 🔧 手动模式（`manual`）下可完全掌控生命周期
+- 🎯 暴露 `init` / `setOption` / `resize` / `dispose` / `on` / `off`
 
 ## 安装
 
@@ -47,9 +54,9 @@ yarn add @oiij/v-charts
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `@visactor/vchart`: ^1.0.0
+- `vue`: ^3.5.42
+- `@vueuse/core`: ^14.4.0
+- `@visactor/vchart`: ^2.1.6
 
 ## 示例
 
@@ -98,9 +105,9 @@ const chartOption = computed(() => ({
   yField: 'value'
 }))
 
-const { onUpdate } = useVCharts(useTemplateRef('chart'), { chartOption })
+const { onUpdated } = useVCharts(useTemplateRef('chart'), { chartOption })
 
-onUpdate((option) => {
+onUpdated((option) => {
   console.log('配置更新', option)
 })
 </script>
@@ -133,6 +140,48 @@ useVCharts(useTemplateRef('chart'), {
 </template>
 ```
 
+### 手动模式
+
+```vue
+<script setup>
+import { useVCharts } from '@oiij/v-charts'
+import { onMounted, useTemplateRef } from 'vue'
+
+const { init, setOption, dispose, resize, onRendered, onUpdated } = useVCharts(
+  useTemplateRef('chart'),
+  { manual: true }
+)
+
+onRendered((instance) => {
+  console.log('图表渲染完成', instance)
+})
+
+onMounted(() => {
+  init()
+  setOption({
+    type: 'line',
+    data: [
+      {
+        id: 'data',
+        values: [
+          { x: 'A', y: 10 },
+          { x: 'B', y: 20 },
+        ],
+      },
+    ],
+    xField: 'x',
+    yField: 'y',
+  })
+})
+
+// 组件卸载时自动 dispose，也可以手动调用
+</script>
+
+<template>
+  <div ref="chart" style="width: 100%; height: 400px;" />
+</template>
+```
+
 ### 注册扩展图表
 
 ```ts
@@ -151,33 +200,42 @@ register([registerRadarChart, registerGaugeChart])
 
 #### 参数
 
-| 参数          | 类型                       | 说明               |
-| ------------- | -------------------------- | ------------------ |
-| `templateRef` | `TemplateRef<HTMLElement>` | 图表容器的模板引用 |
-| `options`     | `UseVChartsOptions`        | 图表配置选项       |
+| 参数          | 类型                                                 | 说明                              |
+| ------------- | ---------------------------------------------------- | --------------------------------- |
+| `templateRef` | `MaybeRefOrGetter<HTMLElement \| null \| undefined>` | 图表容器，支持 ref / getter / DOM |
+| `options`     | `UseVChartsOptions`                                  | 图表配置选项                      |
 
 #### UseVChartsOptions
 
-| 选项          | 类型                        | 默认值  | 说明              |
-| ------------- | --------------------------- | ------- | ----------------- |
-| `chartOption` | `MaybeRefOrGetter<ISpec>`   | -       | VChart 配置       |
-| `darkMode`    | `MaybeRefOrGetter<boolean>` | `false` | 是否开启暗黑模式  |
-| `initOptions` | `IInitOption`               | -       | VChart 初始化选项 |
+| 选项          | 类型                                 | 默认值  | 说明                                        |
+| ------------- | ------------------------------------ | ------- | ------------------------------------------- |
+| `chartOption` | `MaybeRefOrGetter<ISpec>`            | -       | VChart Spec                                 |
+| `darkMode`    | `MaybeRefOrGetter<boolean>`          | `false` | 是否开启暗黑模式（`theme` 存在时失效）      |
+| `initOptions` | `IInitOption`                        | -       | VChart 初始化选项，透传给 `new VChart()`    |
+| `theme`       | `MaybeRefOrGetter<string \| object>` | -       | 图表主题（内置名称或自定义 `ITheme`）       |
+| `manual`      | `boolean`                            | `false` | 手动模式，需自行调用 `init()` / `dispose()` |
+| `forceMerge`  | `boolean`                            | `false` | `updateSpecSync` 时是否强制合并而非替换     |
 
 #### 返回值
 
-| 属性                   | 类型                         | 说明             |
-| ---------------------- | ---------------------------- | ---------------- |
-| `templateRef`          | `TemplateRef<HTMLElement>`   | 图表容器引用     |
-| `instanceRef`          | `ShallowRef<VChart \| null>` | VChart 实例      |
-| `onRendered(callback)` | `Function`                   | 图表渲染完成事件 |
-| `onUpdate(callback)`   | `Function`                   | 配置更新事件     |
-| `onResize(callback)`   | `Function`                   | 容器尺寸变化事件 |
-| `onDispose(callback)`  | `Function`                   | 图表销毁事件     |
+| 属性                   | 类型                                                 | 说明                                    |
+| ---------------------- | ---------------------------------------------------- | --------------------------------------- |
+| `templateRef`          | `MaybeRefOrGetter<HTMLElement \| null \| undefined>` | 图表容器引用（原样返回）                |
+| `instanceRef`          | `ShallowRef<VChart \| null>`                         | VChart 实例                             |
+| `init()`               | `() => void`                                         | 初始化图表实例                          |
+| `setOption(option?)`   | `(option?: ISpec) => void`                           | 设置 / 更新图表 Spec                    |
+| `resize()`             | `() => void`                                         | 调整图表尺寸                            |
+| `dispose()`            | `() => void`                                         | 销毁图表实例                            |
+| `on(event, handler?)`  | `VChart['on']`                                       | 注册 VChart 原生事件（支持 query 形式） |
+| `off(event, handler?)` | `VChart['off']`                                      | 取消注册 VChart 原生事件                |
+| `onRendered(callback)` | `(instance: VChart) => void`                         | 图表渲染完成事件                        |
+| `onUpdated(callback)`  | `(option: ISpec) => void`                            | 配置更新事件                            |
+| `onResized(callback)`  | `({ width, height }) => void`                        | 容器尺寸变化事件                        |
+| `onDisposed(callback)` | `() => void`                                         | 图表销毁事件                            |
 
 ### `register(comps)`
 
-注册 VChart 扩展组件。
+注册 VChart 扩展组件。模块初始化时会自动安装默认基础模块（笛卡尔坐标系 + 基础图表 + 动画）。
 
 #### 参数
 
@@ -185,36 +243,56 @@ register([registerRadarChart, registerGaugeChart])
 | ------- | ---------------- | -------------------- |
 | `comps` | `(() => void)[]` | 扩展组件注册函数数组 |
 
-## 内置图表类型
+### `installDefaults()`
 
-- `registerLineChart` - 折线图
-- `registerAreaChart` - 面积图
-- `registerBarChart` - 柱状图
-- `registerPieChart` - 饼图
+重新安装默认基础模块（通常不需要手动调用，模块加载时会自动执行）。
+
+### 常量
+
+| 常量                 | 说明                                                                  |
+| -------------------- | --------------------------------------------------------------------- |
+| `BASE_CHARTS`        | 基础图表：Line / Area / Bar / Pie                                     |
+| `REGISTER_BASE`      | 基础组件：Legend / Title / Tooltip / CustomMark                       |
+| `REGISTER_CARTESIAN` | 笛卡尔坐标系：Cartesian 轴系 + Brush + DataZoom + MarkArea/Line/Point |
+| `REGISTER_POLAR`     | 极坐标系：Polar 轴系 + Brush + DataZoom                               |
 
 ## 类型定义
 
 ```ts
 import type { IInitOption, ISpec, VChart } from '@visactor/vchart'
-import type { MaybeRefOrGetter, TemplateRef } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
 
 export type UseVChartsOptions = {
   chartOption?: MaybeRefOrGetter<ISpec>
   darkMode?: MaybeRefOrGetter<boolean>
   initOptions?: IInitOption
+  theme?: MaybeRefOrGetter<string | object>
+  manual?: boolean
+  forceMerge?: boolean
 }
 
 export type UseVChartsReturns = {
-  templateRef: TemplateRef<HTMLElement>
+  templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>
   instanceRef: ShallowRef<VChart | null>
-  onRendered: (callback: (instance: VChart) => void) => void
-  onUpdate: (callback: (option: ISpec) => void) => void
-  onResize: (callback: (size: { width: number, height: number }) => void) => void
-  onDispose: (callback: () => void) => void
+  init: () => void
+  setOption: (option?: ISpec) => void
+  dispose: () => void
+  resize: () => void
+  on: VChart['on']
+  off: VChart['off']
+  onRendered: (handler: (instance: VChart) => void) => void
+  onUpdated: (handler: (option: ISpec) => void) => void
+  onResized: (handler: (payload: { width: number, height: number }) => void) => void
+  onDisposed: (handler: () => void) => void
 }
 
-export declare function useVCharts(templateRef: TemplateRef<HTMLElement>, options?: UseVChartsOptions): UseVChartsReturns
+export declare function useVCharts(
+  templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>,
+  options?: UseVChartsOptions,
+): UseVChartsReturns
+
 export declare function register(comps: (() => void)[]): void
+export declare function installDefaults(): void
 ```
 
 ## 在线文档

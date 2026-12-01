@@ -53,14 +53,14 @@ const opt = computed(() => {
   } as EChartsOption
 })
 
-const { onRendered, onUpdate } = useECharts(useTemplateRef('dom-ref'), {
+const { onRendered, onUpdated } = useECharts(useTemplateRef('dom-ref'), {
   chartOption: opt,
   darkMode,
 })
 onRendered((instanceRef) => {
   console.log(instanceRef)
 })
-onUpdate((chartOption) => {
+onUpdated((chartOption) => {
   console.log(chartOption)
 })
 </script>

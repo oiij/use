@@ -1,7 +1,7 @@
 <!-- eslint-disable no-console -->
 <script setup lang='ts'>
 import type { SheetColumns } from '@oiij/hucre'
-import { createCsv, createSheetSample, createXlsx, exportWorkbook, transformData } from '@oiij/hucre'
+import { createCsv, createSheet, createXlsx, exportWorkbook, transformData } from '@oiij/hucre'
 import { NButton, NCard, NFlex, NSelect } from 'naive-ui'
 import { ref } from 'vue'
 
@@ -38,7 +38,7 @@ const columns = [
   },
 ] as SheetColumns<typeof data[0]>
 
-const sheet = createSheetSample('员工信息', columns, data)
+const sheet = createSheet('员工信息', columns, data)
 
 const _data = transformData(columns, data)
 console.log(_data)
@@ -49,7 +49,7 @@ async function handleExport() {
   const type = exportType.value
 
   if (type === 'csv') {
-    const csv = createCsv(columns, data)
+    const csv = await createCsv(columns, data)
     exportWorkbook(csv, `导出${type}`, type)
     return
   }

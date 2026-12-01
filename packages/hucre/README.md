@@ -5,27 +5,28 @@
 
 ## 简介
 
-**Hucre** 是基于 `hucre` 的工具库，提供 Excel/CSV 文件的导入、导出和数据转换功能，帮助开发者在浏览器端处理电子表格文件。
+**Hucre** 是基于 `hucre` 的工具库，提供 Excel/CSV 文件的导出和 JSON 数据到表格格式的转换能力，帮助开发者在浏览器端快速构建电子表格文件下载功能。
 
 ## 特点
 
-### 📊 多格式支持
+### 📊 多格式导出
 
-- 📋 支持导出 XLSX、CSV 格式
-- 🔄 支持 JSON 数据转换
-- ⚙️ 支持自定义列配置
+- 📋 支持导出 **XLSX**（Excel）和 **CSV** 两种格式
+- 🛠️ 封装 `hucre` 的 `writeXlsx` / `writeCsv`，统一异步接口
+- 💾 基于 `file-saver` 提供浏览器端一键下载
 
 ### 🔄 数据转换
 
-- 🔧 支持数据格式化和转换
-- 🛠️ 支持自定义转换函数
-- 🎯 支持嵌套属性获取
-- 🎨 支持单元格样式配置
+- 🔧 `transformData` 将 JSON 数组转为带表头的二维数组
+- 📐 支持 `value` 函数覆盖值、点号路径读取嵌套属性
+- ✨ `transform` 函数对值做二次转换（枚举映射、日期格式化等）
+- 🧱 行合并 / 列合并单元格自动生成 `MergeRange`
 
 ### 🔒 类型安全
 
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
+- 📝 完整的 TypeScript 类型（`SheetColumn<T>`、`TransformResult<T>`）
+- 💡 列配置和数据联动的泛型推断，编辑器智能提示
+- 🪄 `key` 可选，完全靠 `value` 也能工作
 
 ## 安装
 
@@ -42,262 +43,275 @@ yarn add @oiij/hucre
 
 ## 依赖
 
-- `hucre`: ^0.3.0
-- `file-saver`: ^2.0.0
+- `hucre`: ^1.1.0
+- `file-saver`: ^2.0.5
 
 ## 示例
 
-### 基础使用
+### 基础使用（导出 XLSX）
 
 ```ts
 import { createSheet, createXlsx, exportWorkbook } from '@oiij/hucre'
 
 const data = [
   { name: '张三', age: 18 },
-  { name: '李四', age: 20 }
+  { name: '李四', age: 20 },
 ]
 
 const sheet = createSheet('员工信息', [
   { key: 'name', header: '姓名' },
-  { key: 'age', header: '年龄' }
+  { key: 'age', header: '年龄' },
 ], data)
 
-const workbook = createXlsx([sheet])
+const workbook = await createXlsx([sheet])
 exportWorkbook(workbook, '员工信息', 'xlsx')
 ```
 
-### 使用列配置
+### 自定义值获取
 
 ```ts
 import { transformData } from '@oiij/hucre'
 
 const data = [
-  { name: '张三', age: 18, gender: '男' },
-  { name: '李四', age: 20, gender: '女' }
+  { name: '张三', sex: 'M', profile: { gender: '男性' } },
+  { name: '李四', sex: 'F', profile: { gender: '女性' } },
 ]
 
-const columns = [
+const result = transformData([
   { key: 'name', header: '姓名' },
-  { key: 'age', header: '年龄' },
-  { key: 'gender', header: '性别' }
-]
-
-const result = transformData(columns, data)
-// result.header: ['姓名', '年龄', '性别']
-// result.cells: [['张三', 18, '男'], ['李四', 20, '女']]
-// result.rows: [['姓名', '年龄', '性别'], ['张三', 18, '男'], ['李四', 20, '女']]
-```
-
-### 数据转换
-
-```ts
-import { transformData } from '@oiij/hucre'
-
-const data = [
-  { name: '张三', age: 18, gender: '男' },
-  { name: '李四', age: 20, gender: '女' }
-]
-
-const columns = [
-  { key: 'name', header: '姓名' },
-  { key: 'age', header: '年龄' },
   {
-    key: 'gender',
     header: '性别',
-    transform: value => value === '男' ? '男性' : '女性'
-  }
-]
+    value: item => `[${item.sex}]`, // 函数自定义
+  },
+  {
+    header: '嵌套值',
+    value: 'profile.gender', // 点号路径读取
+  },
+  {
+    key: 'name',
+    header: '姓名大写',
+    transform: value => String(value).toUpperCase(), // 二次转换
+  },
+], data)
 
-const result = transformData(columns, data)
-// result.rows: [['姓名', '年龄', '性别'], ['张三', 18, '男性'], ['李四', 20, '女性']]
+// result.headers  ['姓名', '性别', '嵌套值', '姓名大写']
+// result.cells     [['张三', '[M]', '男性', 'ZHANG SAN'], ['李四', '[F]', '女性', 'LI SI']]
+// result.rows      [['姓名', '性别', '嵌套值', '姓名大写'], ...rows]
+// result.merges    []
+// result.data      // 透传原始 data
 ```
 
-### 使用 value 自定义值
+### 行合并 & 列合并
 
 ```ts
-import { createCsv, exportWorkbook, transformData } from '@oiij/hucre'
+import { createSheet, createXlsx, exportWorkbook } from '@oiij/hucre'
 
 const data = [
-  { name: '张三', sex: '男' },
-  { name: '李四', sex: '女' }
+  { dept: '技术部', name: '张三', project: 'A' },
+  { dept: '技术部', name: '李四', project: 'B' },
+  { dept: '产品部', name: '王五', project: 'C' },
 ]
 
-// 使用函数自定义值
-const columns = [
+const sheet = createSheet('部门人员', [
+  {
+    key: 'dept',
+    header: '部门',
+    rowSpan: (_, i) => {
+      // 部门首行向下合并，技术部占 2 行，产品部占 1 行
+      if (i === 0)
+        return 2
+      return 1
+    },
+  },
   { key: 'name', header: '姓名' },
-  { value: item => `[${item.sex}]`, header: '性别' }
-]
+  {
+    header: '项目/备注',
+    key: 'project',
+    colSpan: 2, // 向右合并 1 列
+  },
+], data)
 
-const result = transformData(columns, data)
-
-// 使用路径获取嵌套值
-const nestedColumns = [
-  { key: 'name', header: '姓名' },
-  { value: 'profile.gender', header: '性别' }
-]
+await createXlsx([sheet]).then(wb => exportWorkbook(wb, '部门人员', 'xlsx'))
 ```
 
-### 导出不同格式
+### 导出 CSV
 
 ```ts
-import { createCsv, createSheet, createXlsx, exportWorkbook } from '@oiij/hucre'
+import { createCsv, exportWorkbook } from '@oiij/hucre'
 
 const data = [
   { name: '张三', age: 18 },
-  { name: '李四', age: 20 }
+  { name: '李四', age: 20 },
 ]
 
-const sheet = createSheet('数据', [
+const csv = await createCsv([
   { key: 'name', header: '姓名' },
-  { key: 'age', header: '年龄' }
+  { key: 'age', header: '年龄' },
 ], data)
 
-// 导出 XLSX
-const xlsx = createXlsx([sheet])
-exportWorkbook(xlsx, '数据', 'xlsx')
-
-// 导出 CSV
-const csv = createCsv([
-  { key: 'name', header: '姓名' },
-  { key: 'age', header: '年龄' }
-], data)
-exportWorkbook(csv, '数据', 'csv')
+exportWorkbook(csv, '员工信息', 'csv')
 ```
 
 ## API
 
-### `transformData(columns, data)`
-
-将 JSON 数据转换为表格格式。
-
-#### 参数
-
-| 参数      | 类型              | 说明          |
-| --------- | ----------------- | ------------- |
-| `columns` | `SheetColumns<T>` | 列配置数组    |
-| `data`    | `T[]`             | JSON 数据数组 |
-
-#### 返回值
-
-| 类型     | 说明                                |
-| -------- | ----------------------------------- |
-| `object` | 包含 header, cells, rows 属性的对象 |
-
-返回对象属性：
-
-- `header`: 列标题数组
-- `cells`: 数据单元格二维数组（不包含标题行）
-- `rows`: 完整的表格数据（包含标题行）
-
 ### `createSheet(name, columns, data, options?)`
 
-创建工作表配置。
+根据列配置和原始数据生成 `WriteSheet`。
 
-#### 参数
+| 参数      | 类型                  | 说明                                                     |
+| --------- | --------------------- | -------------------------------------------------------- |
+| `name`    | `string`              | 工作表名称                                               |
+| `columns` | `SheetColumns<T>`     | 列配置数组（必填）                                       |
+| `data`    | `T[]`                 | 数据数组（必填）                                         |
+| `options` | `Partial<WriteSheet>` | 额外 WriteSheet 选项，会覆盖自动生成的 `rows` / `merges` |
 
-| 参数      | 类型              | 说明       |
-| --------- | ----------------- | ---------- |
-| `name`    | `string`          | 工作表名称 |
-| `columns` | `SheetColumns<T>` | 列配置数组 |
-| `data`    | `T[]`             | 数据数组   |
-| `options` | `WriteSheet`      | 其他选项   |
+**返回** `WriteSheet`
 
-#### 返回值
-
-| 类型         | 说明       |
-| ------------ | ---------- |
-| `WriteSheet` | 工作表配置 |
+---
 
 ### `createXlsx(sheets, options?)`
 
-创建 XLSX 工作簿。
-
-#### 参数
+异步创建 XLSX 工作簿。
 
 | 参数      | 类型           | 说明           |
 | --------- | -------------- | -------------- |
 | `sheets`  | `WriteSheet[]` | 工作表配置数组 |
 | `options` | `WriteOptions` | 写入选项       |
 
-#### 返回值
+**返回** `Promise<Uint8Array>`
 
-| 类型         | 说明                  |
-| ------------ | --------------------- |
-| `Uint8Array` | XLSX 格式的二进制数据 |
+---
 
 ### `createCsv(columns, data, options?)`
 
-创建 CSV 文件。
+异步创建 CSV 文件。
 
-#### 参数
+| 参数      | 类型                       | 说明         |
+| --------- | -------------------------- | ------------ |
+| `columns` | `SheetColumns<T>`          | 列配置数组   |
+| `data`    | `T[]`                      | 数据数组     |
+| `options` | `Partial<CsvWriteOptions>` | CSV 写入选项 |
 
-| 参数      | 类型              | 说明         |
-| --------- | ----------------- | ------------ |
-| `columns` | `SheetColumns<T>` | 列配置数组   |
-| `data`    | `T[]`             | 数据数组     |
-| `options` | `CsvWriteOptions` | CSV 写入选项 |
+**返回** `Promise<string>`
 
-#### 返回值
-
-| 类型         | 说明                 |
-| ------------ | -------------------- |
-| `Uint8Array` | CSV 格式的二进制数据 |
+---
 
 ### `exportWorkbook(workbook, fileName, type)`
 
-保存工作簿到文件。
+触发浏览器下载文件。内部用 `Blob` + `file-saver` 实现。
 
-#### 参数
+| 参数       | 类型                   | 说明                                      |
+| ---------- | ---------------------- | ----------------------------------------- |
+| `workbook` | `Uint8Array \| string` | 文件内容（XLSX 是二进制，CSV 是字符串）   |
+| `fileName` | `string`               | 文件名（**不含扩展名**），如 `'员工信息'` |
+| `type`     | `'xlsx' \| 'csv'`      | 决定 MIME 类型                            |
 
-| 参数       | 类型                   | 说明             |
-| ---------- | ---------------------- | ---------------- |
-| `workbook` | `Uint8Array \| string` | 工作簿二进制数据 |
-| `fileName` | `string`               | 文件名           |
-| `type`     | `'xlsx' \| 'csv'`      | 文件类型         |
+**返回** `void`
 
-## SheetColumns 配置
+---
 
-| 选项        | 类型                               | 说明           |
-| ----------- | ---------------------------------- | -------------- |
-| `key`       | `keyof T`                          | 数据键         |
-| `header`    | `string`                           | 列标题         |
-| `value`     | `string \| (item, index) => value` | 自定义值或路径 |
-| `transform` | `(value, item, index) => value`    | 数据转换函数   |
+### `transformData(columns, data)`
 
-## 类型定义
+将 JSON 数据转换为表格格式（带合并单元格），是 `createSheet` / `createCsv` 的底层实现。
+
+| 参数      | 类型              | 说明          |
+| --------- | ----------------- | ------------- |
+| `columns` | `SheetColumns<T>` | 列配置数组    |
+| `data`    | `T[]`             | JSON 数据数组 |
+
+**返回** `TransformResult<T>`
 
 ```ts
-/**
- * 表格列配置
- */
-export type SheetColumns<T extends Record<string, any>> = {
-  /**
-   * 数据键
-   */
-  key: keyof T
-  /**
-   * 列标题
-   */
+type TransformResult<T> = {
+  headers: string[] // 列标题数组
+  cells: CellValue[][] // 数据二维数组（不含标题行）
+  rows: CellValue[][] // 完整表格数据（标题 + 数据）
+  merges: MergeRange[] // 合并单元格范围（供 WriteSheet 使用）
+  data: T[] // 原始数据（透传）
+}
+```
+
+---
+
+### `getNestedValue(obj, key)`
+
+点号分隔路径取值的小工具。
+
+| 参数  | 类型     | 说明                        |
+| ----- | -------- | --------------------------- |
+| `obj` | `object` | 目标对象                    |
+| `key` | `string` | 路径，如 `'profile.gender'` |
+
+**返回** `unknown`
+
+## SheetColumn 配置
+
+```ts
+type SheetColumn<T extends Record<string, any>> = {
+  /** 数据键名。省略时必须提供 `value` 字段 */
+  key?: keyof T
+  /** 列标题 */
   header: string
   /**
-   * 自定义值获取函数或路径
+   * 自定义值获取方式：
+   * - 函数：(item, index) => value
+   * - 字符串：点号分隔的嵌套路径，如 `'profile.gender'`
    */
   value?: string | ((item: T, index: number) => CellValue)
-  /**
-   * 数据转换函数
-   */
+  /** 单元格值转换函数（在值获取后调用） */
   transform?: (value: CellValue | null, item: T, index: number) => CellValue
-}[]
-
-export declare function transformData<T extends Record<string, any>>(columns: SheetColumns<T>, data: T[]): {
-  header: string[]
-  cells: CellValue[][]
-  rows: CellValue[][]
+  /** 行合并，> 1 时向下合并 `rowSpan - 1` 行 */
+  rowSpan?: number | ((item: T, index: number) => number)
+  /** 列合并，> 1 时向右合并 `colSpan - 1` 列 */
+  colSpan?: number | ((item: T, index: number) => number)
 }
-export declare function createSheet<T extends Record<string, any>>(name: string, columns: SheetColumns<T>, data: T[], options?: WriteSheet): WriteSheet
-export declare function createXlsx(sheets: WriteSheet[], options?: WriteOptions): Uint8Array
-export declare function createCsv<T extends Record<string, any>>(columns: SheetColumns<T>, data: T[], options?: CsvWriteOptions): Uint8Array
-export declare function exportWorkbook(workbook: Uint8Array | string, fileName: string, type: 'xlsx' | 'csv'): void
+```
+
+## 导出类型重导出
+
+从 `hucre` 重导出，方便 `import type { WriteSheet, WriteOptions } from '@oiij/hucre'`：
+
+- `CellValue`
+- `MergeRange`
+- `WriteSheet`
+- `WriteOptions`
+- `CsvWriteOptions`
+
+## 类型定义（完整）
+
+```ts
+export type { ExportType, SheetColumn, SheetColumns, TransformResult }
+
+export type { CellValue, CsvWriteOptions, MergeRange, WriteOptions, WriteSheet } from 'hucre'
+
+export function transformData<T extends Record<string, any>>(
+  columns: SheetColumns<T>,
+  data: T[],
+): TransformResult<T>
+
+export function createSheet<T extends Record<string, any>>(
+  name: string,
+  columns: SheetColumns<T>,
+  data: T[],
+  options?: Partial<WriteSheet>,
+): WriteSheet
+
+export async function createXlsx(
+  sheets: WriteSheet[],
+  options?: WriteOptions,
+): Promise<Uint8Array>
+
+export async function createCsv<T extends Record<string, any>>(
+  columns: SheetColumns<T>,
+  data: T[],
+  options?: Partial<CsvWriteOptions>,
+): Promise<string>
+
+export function exportWorkbook(
+  workbook: Uint8Array | string,
+  fileName: string,
+  type: 'xlsx' | 'csv',
+): void
 ```
 
 ## 在线文档

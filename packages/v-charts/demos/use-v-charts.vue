@@ -71,14 +71,14 @@ const options = computed(() => {
     },
   } as ISpec
 })
-const { onRendered, onUpdate } = useVCharts(useTemplateRef('dom-ref'), {
+const { onRendered, onUpdated } = useVCharts(useTemplateRef('dom-ref'), {
   chartOption: options,
   darkMode,
 })
 onRendered((eChartInst) => {
   console.log(eChartInst)
 })
-onUpdate((chartOption) => {
+onUpdated((chartOption) => {
   console.log(chartOption)
 })
 </script>
