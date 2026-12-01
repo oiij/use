@@ -33,7 +33,7 @@ export type UseTipTapOptions = {
 /**
  * 使用 TipTap 返回值类型
  */
-export type UseTipTapReturn = {
+export type UseTipTapReturns = {
   /**
    * 编辑器实例
    */
@@ -100,7 +100,7 @@ export type UseTipTapReturn = {
 export function useTipTap(
   templateRef: TemplateRef<HTMLElement>,
   options: UseTipTapOptions = {},
-): UseTipTapReturn {
+): UseTipTapReturns {
   const { value, extensions = [StarterKit, Image], tiptapOptions } = options
 
   const editor = shallowRef<Editor | null>(null)

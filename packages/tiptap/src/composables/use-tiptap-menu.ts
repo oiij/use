@@ -39,7 +39,7 @@ export type TiptapMenuState<TName extends string = string> = {
 /**
  * 使用 TipTap 菜单返回值类型
  */
-export type UseTiptapMenuReturn<TName extends string = string> = {
+export type UseTiptapMenuReturns<TName extends string = string> = {
   /**
    * 动作激活与禁用状态，跟随编辑器事务自动刷新
    */
@@ -75,7 +75,7 @@ export type UseTiptapMenuReturn<TName extends string = string> = {
 export function useTiptapMenu<TName extends string>(
   editor: ShallowRef<Editor | null>,
   actions: readonly TiptapMenuAction<TName>[],
-): UseTiptapMenuReturn<TName> {
+): UseTiptapMenuReturns<TName> {
   const version = ref(0)
 
   watch(

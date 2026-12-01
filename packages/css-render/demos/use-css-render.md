@@ -100,7 +100,7 @@ export type BemOptions = {
   modifierPrefix?: string
 }
 
-export type UseBemReturn = CssRenderInstance & CssRenderBemPlugin & {
+export type UseBemReturns = CssRenderInstance & CssRenderBemPlugin & {
   /**
    * 块名称生成函数
    */
@@ -115,7 +115,7 @@ export type UseBemReturn = CssRenderInstance & CssRenderBemPlugin & {
   nM: (name: string) => string
 }
 
-export declare function useBem(options?: BemOptions): UseBemReturn
+export declare function useBem(options?: BemOptions): UseBemReturns
 export declare function useStyle(mountId: string, style: CNode): void
 ```
 

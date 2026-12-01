@@ -32,7 +32,7 @@ export type BemOptions = {
 /**
  * 使用 BEM 返回值类型
  */
-export type UseBemReturn = CssRenderInstance & CssRenderBemPlugin & {
+export type UseBemReturns = CssRenderInstance & CssRenderBemPlugin & {
   /**
    * 块名称生成函数
    */
@@ -64,7 +64,7 @@ export type UseBemReturn = CssRenderInstance & CssRenderBemPlugin & {
  * })
  * ```
  */
-export function useBem(options?: BemOptions): UseBemReturn {
+export function useBem(options?: BemOptions): UseBemReturns {
   const { blockPrefix = '.n-', elementPrefix = '__', modifierPrefix = '--' } = options ?? {}
   const cssr = CssRender()
   const plugin = BemPlugin({
