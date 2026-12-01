@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-**Viselect** 是基于 [`@viselect/vanilla`](https://github.com/simonwep/viselect) 的 Vue 3 组合式函数封装，提供在浏览器中通过鼠标 / 触摸拖拽进行区域选择（框选）的能力。开发者只需传入一个模板引用作为框选边界，即可获得响应式选中集合、完整的选区事件订阅能力，以及底层实例访问入口。
+**Viselect** 是基于 [`@viselect/vanilla`](https://github.com/simonwep/viselect) 的 Vue 3 组合式函数封装，提供在浏览器中通过鼠标 / 触摸拖拽进行区域选择（框选）的能力。只需传入一个框选边界容器，即可获得响应式选中集合、全流程事件订阅，以及编程式选中能力。
 
 ## 安装
 
@@ -20,14 +20,15 @@ yarn add @oiij/viselect
 ## 依赖
 
 - `@viselect/vanilla`: ^3.10.1
-- `@vueuse/core`: ^14.4.0
 - `vue`: ^3.5.42
 
 ## 约定
 
-- 元素需设置 `data-key` 属性才能被纳入响应式 `selected`
-- 框选开始时，若未按住 `Ctrl`（Windows）/ `Meta`（macOS），将自动清空已有选中
-- 按住 `Ctrl` / `Meta` 可在已有选中的基础上累加框选
+- 默认读取元素的 `data-key` 作为选中项 key，可通过 `keyAttribute` 或 `getKey` 自定义
+- 框选开始时若未按住 `Ctrl`（Windows）/ `Meta`（macOS），默认清空已有选中；可通过 `clearOnStart: false` 关闭
+- 事件回调均为**同步**执行
+- `onBeforeStart` / `onBeforeDrag` 回调返回 `false` 可取消本次操作
+- `onStart` 收到的 `event.store` 是清空前的快照，实时选中请读取 `selected` / `selectedElements`
 
 ## 基本使用
 
@@ -35,33 +36,51 @@ yarn add @oiij/viselect
 
 ## API
 
-### `useViselect(domRef, options?)`
+### `useViselect(target, options?)`
 
-创建并管理一个 `SelectionArea` 实例，同时维护一个基于 `data-key` 的响应式选中集合。
+创建并管理一个 `SelectionArea` 实例，同时维护响应式选中集合。
 
 #### 参数
 
-| 参数      | 类型                                          | 默认值 | 说明                                  |
-| --------- | --------------------------------------------- | ------ | ------------------------------------- |
-| `domRef`  | `TemplateRef<HTMLDivElement>`                 | -      | 作为框选边界容器的模板引用            |
-| `options` | `Omit<PartialSelectionOptions, 'boundaries'>` | `{}`   | 透传给 `SelectionArea` 的配置（可选） |
+| 参数      | 类型                                                 | 默认值 | 说明                                      |
+| --------- | ---------------------------------------------------- | ------ | ----------------------------------------- |
+| `target`  | `MaybeRefOrGetter<HTMLElement \| null \| undefined>` | -      | 作为框选边界容器的元素、ref 或 getter     |
+| `options` | `UseViselectOptions`                                 | `{}`   | 配置项，透传给 `SelectionArea` 并扩展能力 |
+
+#### 配置项
+
+除 `@viselect/vanilla` 的 `PartialSelectionOptions`（不含 `boundaries`）外，新增：
+
+| 属性           | 类型                              | 默认值       | 说明                              |
+| -------------- | --------------------------------- | ------------ | --------------------------------- |
+| `getKey`       | `(el: Element) => string \| null` | -            | 自定义 key 提取，优先级最高       |
+| `keyAttribute` | `string`                          | `'data-key'` | 未提供 `getKey` 时的 key 属性名   |
+| `clearOnStart` | `boolean`                         | `true`       | 未按 Ctrl/Meta 时是否清空已有选中 |
+| `injectStyle`  | `boolean`                         | `true`       | 是否注入默认选区样式              |
+| `style`        | `string`                          | -            | 自定义选区样式，覆盖默认样式      |
 
 #### 返回值
 
-| 属性            | 类型                                     | 说明                                        |
-| --------------- | ---------------------------------------- | ------------------------------------------- |
-| `instanceRef`   | `ShallowRef<SelectionArea \| undefined>` | 底层 `SelectionArea` 实例的浅层引用         |
-| `selected`      | `ComputedRef<string[]>`                  | 当前选中元素的 `data-key` 数组，响应式更新  |
-| `onInit`        | `EventHookOn<[SelectionArea]>`           | 实例创建完成时触发                          |
-| `onBeforeStart` | `EventHookOn<[SelectionEvent]>`          | 框选开始前触发，返回 `false` 可阻止本次框选 |
-| `onBeforeDrag`  | `EventHookOn<[SelectionEvent]>`          | 拖拽开始前触发，返回 `false` 可阻止拖拽     |
-| `onStart`       | `EventHookOn<[SelectionEvent]>`          | 框选开始时触发                              |
-| `onMove`        | `EventHookOn<[SelectionEvent]>`          | 框选移动过程中触发                          |
-| `onStop`        | `EventHookOn<[SelectionEvent]>`          | 框选结束时触发                              |
+| 属性               | 类型                                       | 说明                                       |
+| ------------------ | ------------------------------------------ | ------------------------------------------ |
+| `instanceRef`      | `ShallowRef<SelectionArea \| undefined>`   | 底层 `SelectionArea` 实例的浅层引用        |
+| `selected`         | `ComputedRef<string[]>`                    | 当前选中元素的 key 数组                    |
+| `selectedElements` | `ComputedRef<Element[]>`                   | 当前选中元素数组                           |
+| `onInit`           | `EventHookOn<SelectionArea>`               | 实例创建完成时触发，订阅时立即回调已有实例 |
+| `onBeforeStart`    | `EventHookOn<SelectionEvent>`              | 框选开始前触发，返回 `false` 可取消        |
+| `onBeforeDrag`     | `EventHookOn<SelectionEvent>`              | 拖拽开始前触发，返回 `false` 可取消        |
+| `onStart`          | `EventHookOn<SelectionEvent>`              | 框选开始时触发                             |
+| `onMove`           | `EventHookOn<SelectionEvent>`              | 框选移动过程中触发                         |
+| `onStop`           | `EventHookOn<SelectionEvent>`              | 框选结束时触发                             |
+| `select`           | `(query: ViselectSelectable) => Element[]` | 选中匹配元素，返回新增元素                 |
+| `deselect`         | `(query: ViselectSelectable) => void`      | 取消选中匹配元素                           |
+| `clearSelection`   | `(includeStored?: boolean) => void`        | 清空选中，`includeStored` 默认 `true`      |
+
+`EventHookOn<T>` 的订阅方法返回 `{ off }`，调用 `off()` 取消订阅。
 
 ## SelectionEvent
 
-`useViselect` 触发的事件参数结构继承自 `@viselect/vanilla`：
+事件参数结构继承自 `@viselect/vanilla`：
 
 ```ts
 export type SelectionEvent = {
@@ -87,21 +106,41 @@ export type ChangedElements = {
 
 ```ts
 import type { PartialSelectionOptions, SelectionEvent } from '@viselect/vanilla'
-import type { TemplateRef } from 'vue'
+import type { ComputedRef, MaybeRefOrGetter, ShallowRef } from 'vue'
+
+export type ViselectSelectable = string | string[] | Element | Element[]
+
+export type EventHookOff = () => void
+
+export type EventHookOn<T> = (fn: (payload: T) => boolean | void) => { off: EventHookOff }
+
+export type UseViselectOptions = Omit<PartialSelectionOptions, 'boundaries'> & {
+  getKey?: (el: Element) => string | null
+  keyAttribute?: string
+  clearOnStart?: boolean
+  injectStyle?: boolean
+  style?: string
+}
+
+export type UseViselectReturns = {
+  instanceRef: ShallowRef<SelectionArea | undefined>
+  selected: ComputedRef<string[]>
+  selectedElements: ComputedRef<Element[]>
+  onInit: EventHookOn<SelectionArea>
+  onBeforeStart: EventHookOn<SelectionEvent>
+  onBeforeDrag: EventHookOn<SelectionEvent>
+  onStart: EventHookOn<SelectionEvent>
+  onMove: EventHookOn<SelectionEvent>
+  onStop: EventHookOn<SelectionEvent>
+  select: (query: ViselectSelectable) => Element[]
+  deselect: (query: ViselectSelectable) => void
+  clearSelection: (includeStored?: boolean) => void
+}
 
 export declare function useViselect(
-  domRef: TemplateRef<HTMLDivElement>,
-  options?: Omit<PartialSelectionOptions, 'boundaries'>,
-): {
-  instanceRef: import('vue').ShallowRef<SelectionArea | undefined>
-  selected: import('vue').ComputedRef<string[]>
-  onInit: import('@vueuse/core').EventHookOn<[SelectionArea]>
-  onBeforeStart: import('@vueuse/core').EventHookOn<[SelectionEvent]>
-  onBeforeDrag: import('@vueuse/core').EventHookOn<[SelectionEvent]>
-  onStart: import('@vueuse/core').EventHookOn<[SelectionEvent]>
-  onMove: import('@vueuse/core').EventHookOn<[SelectionEvent]>
-  onStop: import('@vueuse/core').EventHookOn<[SelectionEvent]>
-}
+  target: MaybeRefOrGetter<HTMLElement | null | undefined>,
+  options?: UseViselectOptions,
+): UseViselectReturns
 ```
 
 ## 使用示例
@@ -110,9 +149,9 @@ export declare function useViselect(
 
 ```ts
 import { useViselect } from '@oiij/viselect'
-import { ref, watch } from 'vue'
+import { useTemplateRef, watch } from 'vue'
 
-const containerRef = ref<HTMLDivElement>()
+const containerRef = useTemplateRef<HTMLDivElement>('container-ref')
 
 const { selected, onInit, onStop } = useViselect(containerRef, {
   selectables: '.selectable',
@@ -122,7 +161,7 @@ onInit((instance) => {
   console.log('viselect 已初始化', instance)
 })
 
-// 监听响应式选中集合（元素需设置 data-key）
+// 监听响应式选中集合（元素需提供 key）
 watch(selected, (keys) => {
   console.log('当前选中：', keys)
 })
@@ -132,127 +171,67 @@ onStop(() => {
 })
 ```
 
-### 在模板中使用
-
-元素必须设置 `data-key` 属性，`selected` 才能正确返回对应的 key 数组：
-
-```vue
-<script setup lang="ts">
-import { useViselect } from '@oiij/viselect'
-import { ref } from 'vue'
-
-const containerRef = ref<HTMLDivElement>()
-
-const { selected, onStop, instanceRef } = useViselect(containerRef, {
-  selectables: '.item',
-  behaviour: {
-    overlap: 'keep',
-    intersect: 'touch',
-  },
-})
-
-onStop(() => {
-  console.log('选中数量：', selected.value.length)
-})
-
-function clearSelection() {
-  instanceRef.value?.clearSelection()
-}
-</script>
-
-<template>
-  <div ref="containerRef" class="container">
-    <div
-      v-for="i in 20"
-      :key="i"
-      class="item"
-      :data-key="`item-${i}`"
-    >
-      {{ i }}
-    </div>
-  </div>
-  <div>当前选中：{{ selected.join(', ') }}</div>
-</template>
-
-<style scoped>
-.container {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-  user-select: none;
-  padding: 12px;
-  border: 1px dashed #ccc;
-}
-
-.item {
-  padding: 16px;
-  text-align: center;
-  background: #f5f5f5;
-  border-radius: 4px;
-}
-</style>
-```
-
-### 累加框选（按住 Ctrl / Meta）
+### 自定义 key
 
 ```ts
 import { useViselect } from '@oiij/viselect'
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 
-const containerRef = ref<HTMLDivElement>()
+const containerRef = useTemplateRef<HTMLDivElement>('container-ref')
 
+// 方式一：使用属性名
 const { selected } = useViselect(containerRef, {
-  selectables: '.item',
+  selectables: '.card',
+  keyAttribute: 'data-id',
 })
 
-// 内部约定：未按 Ctrl/Meta 时自动清空已有选中
-// 按住 Ctrl（Windows）或 Cmd（macOS）时，新框选会累加到已有集合
+// 方式二：完全自定义
+const { selected: selectedByUid } = useViselect(containerRef, {
+  selectables: '.card',
+  getKey: el => el.getAttribute('data-uid'),
+})
 ```
 
 ### 在 `onBeforeStart` 中阻止框选
 
 ```ts
 import { useViselect } from '@oiij/viselect'
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 
-const containerRef = ref<HTMLDivElement>()
+const containerRef = useTemplateRef<HTMLDivElement>('container-ref')
 
 const { onBeforeStart } = useViselect(containerRef, {
   selectables: '.item',
 })
 
+// 仅在按住 Alt 键时才允许框选
 onBeforeStart(({ event }) => {
-  // 仅在按住 Alt 键时才允许框选
-  if (!(event as MouseEvent).altKey) {
+  if (!event || !(event as MouseEvent).altKey) {
     return false
   }
 })
 ```
 
-### 通过 `instanceRef` 操作实例
+### 编程式操作
 
 ```ts
 import { useViselect } from '@oiij/viselect'
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 
-const containerRef = ref<HTMLDivElement>()
+const containerRef = useTemplateRef<HTMLDivElement>('container-ref')
 
-const { instanceRef } = useViselect(containerRef, {
+const { select, deselect, clearSelection, selected } = useViselect(containerRef, {
   selectables: '.item',
 })
 
-// 主动选中所有元素
-function selectAll() {
-  instanceRef.value?.select('.item')
-}
+// 选中所有元素
+select('.item')
+
+// 取消选中部分元素
+deselect('[data-key="item-1"]')
 
 // 清空选中
-function clearSelection() {
-  instanceRef.value?.clearSelection()
-}
+clearSelection()
 
-// 获取当前选中元素
-function getSelected() {
-  return instanceRef.value?.getSelection() ?? []
-}
+console.log(selected.value)
 ```

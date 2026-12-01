@@ -7,7 +7,7 @@ const containerRef = useTemplateRef<HTMLDivElement>('container-ref')
 
 const items = Array.from({ length: 40 }).map((_, i) => i + 1)
 
-const { instanceRef, selected, onInit, onStart, onStop } = useViselect(containerRef, {
+const { selected, select, clearSelection, onInit, onStart, onStop } = useViselect(containerRef, {
   selectables: '.viselect-item',
   behaviour: {
     overlap: 'keep',
@@ -35,23 +35,15 @@ onStop(() => {
   // eslint-disable-next-line no-console
   console.log('框选结束')
 })
-
-function selectAll() {
-  instanceRef.value?.select('.viselect-item')
-}
-
-function clearSelection() {
-  instanceRef.value?.clearSelection()
-}
 </script>
 
 <template>
   <NFlex vertical>
     <NFlex align="center">
-      <NButton @click="selectAll">
+      <NButton @click="select('.viselect-item')">
         全选
       </NButton>
-      <NButton @click="clearSelection">
+      <NButton @click="clearSelection()">
         清空
       </NButton>
       <NTag size="small" type="success">

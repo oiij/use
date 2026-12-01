@@ -1,7 +1,7 @@
 {
   "name": "@oiij/viselect",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A Vue Composable for Viselect",
   "author": "oiij",
   "license": "MIT",
@@ -16,6 +16,12 @@
     "viselect"
   ],
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -33,12 +39,10 @@
   },
   "peerDependencies": {
     "@viselect/vanilla": "^3.10.1",
-    "@vueuse/core": "^14.4.0",
     "vue": "^3.5.42"
   },
   "devDependencies": {
     "@viselect/vanilla": "^3.10.1",
-    "@vueuse/core": "^14.4.0",
     "vue": "^3.5.42"
   },
   "publishConfig": {
