@@ -18,15 +18,18 @@ const { pane, fpsGraph, show: showPane } = usePane()
 pane.addBinding(ambientLight, 'visible', { label: '环境光' })
 pane.addBinding(axesHelper, 'visible', { label: '坐标轴' })
 
-const { scene, controls, onBeforeLoop, onAfterLoop } = useThreeJs(useTemplateRef('dom-ref'), {
+const { scene, controls, onRendered, onBeforeLoop, onAfterLoop } = useThreeJs(useTemplateRef('dom-ref'), {
   cameraOptions: {
     position: [0, 2, 3],
   },
   helpers: [axesHelper, gridHelper],
   lights: [ambientLight, directionalLight],
 })
-pane.addBinding(controls, 'autoRotate', { label: '自动旋转' })
 
+onRendered(() => {
+  if (controls.value)
+    pane.addBinding(controls.value, 'autoRotate', { label: '自动旋转' })
+})
 onBeforeLoop(() => {
   fpsGraph.begin()
 })

@@ -19,7 +19,7 @@ const { directionalLight, show: showDirectionalLight, directionalLightHelper } =
 const { gridHelper } = useGridHelper()
 const { axesHelper, show: showAxesHelper } = useAxesHelper()
 
-const { renderer, scene, camera, onLoop, onResize, onDoubleClick, onContextMenu, onIntersectObject } = useThreeJs(useTemplateRef('dom-ref'), {
+const { renderer, scene, camera, onLoop, onResized, onDoubleClicked, onRightClicked, onIntersectObject } = useThreeJs(useTemplateRef('dom-ref'), {
   rendererOptions: {
     ...RendererOptions,
   },
@@ -28,27 +28,29 @@ const { renderer, scene, camera, onLoop, onResize, onDoubleClick, onContextMenu,
   },
   lights: [ambientLight, directionalLight],
   helpers: [axesHelper, gridHelper, directionalLightHelper],
-  disableRender: false,
+  // 由组合器接管渲染
+  disableRender: true,
 })
 
 const { smaaEffectPass } = useSmaaEffectPass(camera)
 const { outlinePass, selection } = useOutlinePass(scene, camera)
 const { selectiveBloomEffectPass, selection: bloomSelection } = useSelectiveBloomPass(scene, camera)
 
-const { composer, resize } = usePostprocessing(renderer, scene, camera, {
+const { composer, resize } = usePostprocessing(renderer.value!, scene, camera, {
   passes: [smaaEffectPass, outlinePass, selectiveBloomEffectPass],
 })
+
 onLoop(() => {
-  if (enablePostprocessing.value) {
+  if (enablePostprocessing.value)
     composer.render()
-  }
-  else {
-    renderer.render(scene, camera)
-  }
+  else
+    renderer.value?.render(scene, camera)
 })
-onResize(({ width, height }) => {
+
+onResized(({ width, height }) => {
   resize({ width, height })
 })
+
 function createObj() {
   const cube = new Mesh(new BoxGeometry(1, 1, 1), new MeshPhongMaterial({ color: '#FFFFFF' }))
   cube.castShadow = true
@@ -60,16 +62,23 @@ function createObj() {
   triangle.position.set(2, 0, 0)
   triangle.castShadow = true
   scene.add(cube, ball, triangle)
-  onDoubleClick((event) => {
-    onIntersectObject([cube, ball, triangle], event, (intersects) => {
-      selection.set([intersects[0]!])
+
+  onDoubleClicked((event) => {
+    onIntersectObject([cube, ball, triangle], event, (objects) => {
+      const target = objects[0]
+      if (!target)
+        return
+      selection.set([target])
       bloomSelection.set([])
     })
   })
-  onContextMenu((event) => {
-    onIntersectObject([cube, ball, triangle], event, (intersects) => {
+  onRightClicked((event) => {
+    onIntersectObject([cube, ball, triangle], event, (objects) => {
+      const target = objects[0]
+      if (!target)
+        return
       selection.set([])
-      bloomSelection.set([intersects[0]!])
+      bloomSelection.set([target])
     })
   })
 }

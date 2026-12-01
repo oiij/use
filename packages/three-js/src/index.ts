@@ -1,337 +1,358 @@
-import type { UseRafFnCallbackArguments } from '@vueuse/core'
-import type { Light, Object3D, WebGLRendererParameters } from 'three'
-import type { TemplateRef } from 'vue'
+import type { EventHookOn, UseRafFnCallbackArguments } from '@vueuse/core'
+import type { Intersection, Object3D, ShadowMapType } from 'three'
+import type { ComputedRef, MaybeRefOrGetter, Ref, ShallowRef } from 'vue'
+import type { CameraOptions, LoopContext, ResizeContext, ThreeJsOptions } from './types'
 import { createEventHook, useDebounceFn, useElementSize, useEventListener, useRafFn } from '@vueuse/core'
-import { Clock, PerspectiveCamera, Scene, VSMShadowMap, WebGLRenderer } from 'three'
+import { Clock, PCFSoftShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { watch } from 'vue'
-import { useDisposable } from './utils/_utils'
-import { onIntersectObject as _onIntersectObject } from './utils/utils'
+import { computed, onMounted, shallowRef, toValue, watch } from 'vue'
+import { disposeObject3D, useDisposable } from './utils/_utils'
+import { intersectObjects } from './utils/raycast'
+
+const isClient = typeof window !== 'undefined' && typeof document !== 'undefined'
 
 /**
- * Three.js 选项类型
- */
-export type ThreeJsOptions = {
-  /**
-   * 渲染器选项
-   */
-  rendererOptions?: WebGLRendererParameters
-  /**
-   * 相机选项
-   */
-  cameraOptions?: {
-    /**
-     * 视野角度
-     * @default 50
-     */
-    fov?: number
-    /**
-     * 宽高比
-     * @default 1
-     */
-    aspect?: number
-    /**
-     * 近截面
-     * @default 0.1
-     */
-    near?: number
-    /**
-     * 远截面
-     * @default 2000
-     */
-    far?: number
-    /**
-     * 相机位置
-     * @default [0, 1, 3]
-     */
-    position?: [number, number, number]
-    /**
-     * 相机看向的点
-     * @default [0, 0, 0]
-     */
-    lookAt?: [number, number, number]
-  }
-  /**
-   * 是否禁用渲染
-   * @default false
-   */
-  disableRender?: boolean
-  /**
-   * 光源数组
-   */
-  lights?: Light[]
-  /**
-   * 辅助对象数组
-   */
-  helpers?: Object3D []
-  /**
-   * 是否手动控制
-   * @default false
-   */
-  manual?: boolean
-}
-
-/**
- * 循环事件类型
- */
-type LoopEvent = {
-  /**
-   * 时钟
-   */
-  clock: Clock
-  /**
-   * 时间增量
-   */
-  delta: number
-  /**
-   * 经过的时间
-   */
-  elapsed: number
-}
-
-/**
- * 调整大小参数类型
- */
-type ResizeArguments = {
-  /**
-   * 宽度
-   */
-  width: number
-  /**
-   * 高度
-   */
-  height: number
-  /**
-   * 宽高比
-   */
-  aspect: number
-  /**
-   * 设备像素比
-   */
-  dpr: number
-}
-
-// 计算鼠标与模型对象相交
-function createRenderer(options?: WebGLRendererParameters) {
-  const renderer = new WebGLRenderer({
-    ...options,
-  })
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = VSMShadowMap
-  return {
-    renderer,
-  }
-}
-
-function createCamera(options?: ThreeJsOptions['cameraOptions']) {
-  const { fov = 50, aspect = 1, near = 0.1, far = 2000, position = [0, 1, 3], lookAt = [0, 0, 0] } = options ?? {}
-  const camera = new PerspectiveCamera(fov, aspect, near, far)
-  camera.position.set(...position)
-  camera.lookAt(...lookAt)
-  return {
-    camera,
-  }
-}
-
-/**
- * 使用 Three.js
+ * 使用 Three.js 创建渲染器、场景、相机与渲染循环
+ *
+ * 渲染器在客户端 setup 阶段创建，服务端环境下为 `undefined`，因此在 SSR 项目中可安全调用。
  *
  * @param templateRef - Three.js 容器的模板引用
  * @param options - Three.js 选项
- * @returns Three.js 实例和工具方法
+ * @returns 渲染器、场景、相机、渲染循环方法与事件钩子
  *
  * @example
  * ```vue
- * <script setup>
- * import { ref } from 'vue'
+ * <script setup lang="ts">
  * import { useThreeJs } from '@oiij/three-js'
- * import { BoxGeometry, Mesh, MeshStandardMaterial, AmbientLight, PointLight } from 'three'
+ * import { AmbientLight, BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
+ * import { useTemplateRef } from 'vue'
  *
- * const containerRef = ref()
- * const { scene, onLoop } = useThreeJs(containerRef, {
- *   lights: [
- *     new AmbientLight(0xffffff, 0.5),
- *     new PointLight(0xffffff, 1, 100)
- *   ]
+ * const { scene, onLoop } = useThreeJs(useTemplateRef('canvas'), {
+ *   lights: [new AmbientLight(0xFFFFFF, 0.5)],
  * })
  *
- * // 添加一个立方体
- * const geometry = new BoxGeometry(1, 1, 1)
- * const material = new MeshStandardMaterial({ color: 0x00ff00 })
- * const cube = new Mesh(geometry, material)
+ * const cube = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0x00FF00 }))
  * scene.add(cube)
  *
- * onLoop(({ renderer, clock }) => {
- *   // 旋转立方体
- *   cube.rotation.x += 0.01
- *   cube.rotation.y += 0.01
+ * onLoop(({ delta }) => {
+ *   cube.rotation.y += delta
  * })
  * </script>
  *
  * <template>
- *   <div ref="containerRef" style="width: 100%; height: 400px;"></div>
+ *   <div ref="canvas" style="width: 100%; height: 400px;" />
  * </template>
  * ```
  */
-export function useThreeJs(templateRef: TemplateRef<HTMLElement>, options?: ThreeJsOptions) {
-  const { rendererOptions, cameraOptions, disableRender = false, lights = [], helpers = [], manual } = options ?? {}
-  const { renderer } = createRenderer(rendererOptions)
+export function useThreeJs(templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>, options?: ThreeJsOptions): UseThreeJsReturns {
+  const {
+    rendererOptions,
+    cameraOptions,
+    shadow = true,
+    pixelRatio,
+    maxPixelRatio = 2,
+    renderMode = 'always',
+    disableRender = false,
+    manual = false,
+    lights = [],
+    helpers = [],
+    disposeResources = false,
+  } = options ?? {}
+
   const scene = new Scene()
-  scene.add(...[...lights, ...helpers])
-  const { camera } = createCamera(cameraOptions)
-  const controls = new OrbitControls(camera, renderer.domElement)
-  controls.enableDamping = true
+  scene.add(...lights, ...helpers)
+  const camera = createCamera(cameraOptions)
+  const clock = new Clock()
+
+  const renderer = shallowRef<WebGLRenderer>()
+  const controls = shallowRef<OrbitControls>()
+  const canvas = shallowRef<HTMLCanvasElement>()
+  const ready = computed(() => renderer.value !== undefined)
+
+  let attached = false
+  let needsRender = true
+  let elapsed = 0
+  let sized = false
 
   const onRenderedEvent = createEventHook<[WebGLRenderer]>()
-  const onResizedEvent = createEventHook<[ResizeArguments]>()
+  const onResizedEvent = createEventHook<[ResizeContext]>()
   const onDisposedEvent = createEventHook<[]>()
-  const onLoopEvent = createEventHook<[WebGLRenderer, LoopEvent, UseRafFnCallbackArguments]>()
-  const onBeforeLoopEvent = createEventHook<[WebGLRenderer, LoopEvent, UseRafFnCallbackArguments]>()
-  const onAfterLoopEvent = createEventHook<[WebGLRenderer, LoopEvent, UseRafFnCallbackArguments]>()
+  const onBeforeLoopEvent = createEventHook<[LoopContext, UseRafFnCallbackArguments]>()
+  const onLoopEvent = createEventHook<[LoopContext, UseRafFnCallbackArguments]>()
+  const onAfterLoopEvent = createEventHook<[LoopContext, UseRafFnCallbackArguments]>()
+  const onClickedEvent = createEventHook<[MouseEvent]>()
+  const onDoubleClickedEvent = createEventHook<[MouseEvent]>()
+  const onRightClickedEvent = createEventHook<[MouseEvent]>()
 
-  const onClickEvent = createEventHook<[MouseEvent]>()
-  const onDoubleClickEvent = createEventHook<[MouseEvent]>()
-  const onContextMenuEvent = createEventHook<[MouseEvent]>()
+  if (isClient) {
+    const instance = createRendererInstance()
+    renderer.value = instance
+    canvas.value = instance.domElement
+    controls.value = new OrbitControls(camera, instance.domElement)
+    controls.value.enableDamping = true
+  }
+
+  function createRendererInstance(): WebGLRenderer {
+    const instance = new WebGLRenderer({ ...rendererOptions })
+    const shadowEnabled = shadow !== false && (shadow === true || shadow.enabled !== false)
+    if (shadowEnabled) {
+      const shadowType: ShadowMapType = (typeof shadow === 'object' ? shadow.type : undefined) ?? PCFSoftShadowMap
+      instance.shadowMap.enabled = true
+      instance.shadowMap.type = shadowType
+    }
+
+    const { domElement } = instance
+    domElement.style.display = 'block'
+    domElement.style.width = '100%'
+    domElement.style.height = '100%'
+    instance.setPixelRatio(pixelRatio ?? Math.min(window.devicePixelRatio || 1, maxPixelRatio))
+    return instance
+  }
 
   /**
-   * 调整大小
+   * 将画布挂载到容器并启动渲染循环
+   */
+  function mount() {
+    if (attached)
+      return
+    const instance = renderer.value
+    const container = toValue(templateRef)
+    if (!instance || !container)
+      return
+    attached = true
+    container.appendChild(instance.domElement)
+    needsRender = true
+    onRenderedEvent.trigger(instance)
+    if (!manual)
+      resume()
+  }
+
+  /**
+   * 标记下一帧需要重新渲染（按需渲染模式）
+   */
+  function invalidate() {
+    needsRender = true
+  }
+
+  /**
+   * 按容器尺寸调整渲染器与相机
    *
-   * @param width - 宽度
-   * @param height - 高度
+   * @param width - 宽度（CSS 像素）
+   * @param height - 高度（CSS 像素）
    */
   function resize(width: number, height: number) {
-    const aspect = width / height
-    const dpr = window.devicePixelRatio ?? 1
-    renderer.setPixelRatio(dpr)
-    renderer.setSize(width, height)
-    camera.aspect = aspect
+    const instance = renderer.value
+    if (!instance || width <= 0 || height <= 0)
+      return
+
+    const ratio = pixelRatio ?? Math.min(window.devicePixelRatio || 1, maxPixelRatio)
+    instance.setPixelRatio(ratio)
+    instance.setSize(width, height, false)
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
-    onResizedEvent.trigger({ width, height, aspect, dpr })
+    needsRender = true
+    onResizedEvent.trigger({ width, height, aspect: camera.aspect, pixelRatio: ratio })
   }
 
   const debounceResize = useDebounceFn(resize, 100)
-  let renderDmm: HTMLCanvasElement | null = null
 
-  /**
-   * 创建 Three.js 实例
-   */
-  function render() {
-    if (!renderDmm) {
-      templateRef.value?.appendChild(renderer.domElement)
-      renderDmm = renderer.domElement
-      onRenderedEvent.trigger(renderer)
+  function loop(args: UseRafFnCallbackArguments) {
+    const instance = renderer.value
+    if (!instance)
+      return
+
+    const delta = clock.getDelta()
+    elapsed += delta
+    const context: LoopContext = {
+      renderer: instance,
+      scene,
+      camera,
+      controls: controls.value,
+      clock,
+      delta,
+      elapsed,
     }
+
+    const controlsChanged = controls.value?.update() ?? false
+    onBeforeLoopEvent.trigger(context, args)
+    onLoopEvent.trigger(context, args)
+
+    if (!disableRender && (renderMode === 'always' || controlsChanged || needsRender)) {
+      instance.render(scene, camera)
+      needsRender = false
+    }
+
+    onAfterLoopEvent.trigger(context, args)
   }
 
-  const clock = new Clock()
-  let delta = 0
-  let elapsed = 0
+  const { pause, resume: resumeRaf, isActive } = useRafFn(loop, { immediate: false })
 
-  const { pause, resume, isActive } = useRafFn((arg) => {
-    onBeforeLoopEvent.trigger(renderer, { clock, delta, elapsed }, arg)
-    onLoopEvent.trigger(renderer, { clock, delta, elapsed }, arg)
-    onAfterLoopEvent.trigger(renderer, { clock, delta, elapsed }, arg)
-  }, {
-    immediate: !manual,
-  })
-
-  onBeforeLoopEvent.on(() => {
-    controls.update()
-  })
-
-  onLoopEvent.on(() => {
-    if (!disableRender) {
-      renderer.render(scene, camera)
-    }
-  })
-
-  onAfterLoopEvent.on(() => {
-    delta = clock.getDelta()
-    elapsed = clock.getElapsedTime()
-  })
-
-  const { width, height } = useElementSize(templateRef)
-  watch([width, height], ([width, height]) => {
-    if (width > 0 && height > 0) {
-      debounceResize(width, height)
-      render()
-    }
-  })
+  /**
+   * 恢复渲染循环
+   */
+  function resume() {
+    clock.getDelta()
+    resumeRaf()
+  }
 
   const dispose = useDisposable(() => {
-    controls.dispose()
-    scene.clear()
-    renderer.dispose()
-    renderer.forceContextLoss()
-    renderer.domElement.getContext('webgl')?.getExtension('WEBGL_lose_context')!.loseContext()
-    if (renderDmm) {
-      templateRef.value?.removeChild(renderDmm)
-      renderDmm = null
-    }
+    pause()
     onDisposedEvent.trigger()
+
+    controls.value?.dispose()
+    controls.value = undefined
+
+    disposeObject3D(scene, disposeResources)
+
+    canvas.value?.remove()
+    canvas.value = undefined
+
+    const instance = renderer.value
+    renderer.value = undefined
+    if (instance) {
+      instance.dispose()
+      instance.forceContextLoss()
+    }
+  })
+
+  onMounted(mount)
+  watch(() => toValue(templateRef), mount, { flush: 'post' })
+
+  const { width, height } = useElementSize(templateRef)
+  watch([width, height], ([w, h]) => {
+    if (w <= 0 || h <= 0)
+      return
+    if (!sized) {
+      sized = true
+      resize(w, h)
+    }
+    else {
+      debounceResize(w, h)
+    }
+  }, { flush: 'post' })
+
+  useEventListener(canvas, 'click', (event) => {
+    onClickedEvent.trigger(event)
+  })
+  useEventListener(canvas, 'dblclick', (event) => {
+    onDoubleClickedEvent.trigger(event)
+  })
+  useEventListener(canvas, 'contextmenu', (event) => {
+    onRightClickedEvent.trigger(event)
   })
 
   /**
-   * 检测鼠标与对象相交
+   * 检测鼠标与对象是否相交
    *
-   * @param obj - 要检测的对象或对象数组
+   * @param objects - 待检测的对象或对象数组
    * @param event - 鼠标事件
-   * @param callback - 相交回调
-   * @returns 是否相交
+   * @param callback - 相交回调，接收全部命中的对象
+   * @returns 是否命中任意对象
    *
    * @example
    * ```ts
-   * import { useThreeJs } from '@oiij/three-js'
+   * const { onIntersectObject } = useThreeJs(canvasRef)
    *
-   * const { onIntersectObject } = useThreeJs(containerRef)
-   *
-   * // 监听点击事件
-   * containerRef.value.addEventListener('click', (event) => {
-   *   const intersected = onIntersectObject(objects, event, (intersectedObjects) => {
-   *     console.log('相交的对象:', intersectedObjects)
+   * onDoubleClicked((event) => {
+   *   onIntersectObject(cube, event, (objects) => {
+   *     console.log('命中:', objects)
    *   })
    * })
    * ```
    */
-  function onIntersectObject(obj: Object3D | Object3D[], event: PointerEvent | MouseEvent, callback?: (obj: Object3D[]) => void) {
-    const intersect = _onIntersectObject(renderer, camera, obj, event)
-    if (intersect.length > 0) {
-      if (typeof callback === 'function') {
-        callback(intersect.map(m => m.object))
-      }
-    }
-    return intersect.length > 0
+  function onIntersectObject(objects: Object3D | Object3D[], event: PointerEvent | MouseEvent, callback?: (objects: Object3D[]) => void): boolean {
+    const instance = renderer.value
+    if (!instance)
+      return false
+    const intersects: Intersection[] = intersectObjects(instance, camera, objects, event)
+    if (!intersects.length)
+      return false
+    callback?.(intersects.map(item => item.object))
+    return true
   }
 
-  useEventListener(renderer.domElement, 'click', onClickEvent.trigger)
-  useEventListener(renderer.domElement, 'contextmenu', onContextMenuEvent.trigger)
-  useEventListener(renderer.domElement, 'dblclick', onDoubleClickEvent.trigger)
-
   return {
-    templateRef,
     renderer,
     scene,
     camera,
     controls,
     clock,
+    ready,
+    isActive,
     pause,
     resume,
-    isActive,
+    resize,
+    invalidate,
     dispose,
     onIntersectObject,
     onRendered: onRenderedEvent.on,
-    onResize: onResizedEvent.on,
-    onDestroy: onDisposedEvent.on,
+    onResized: onResizedEvent.on,
+    onDisposed: onDisposedEvent.on,
     onBeforeLoop: onBeforeLoopEvent.on,
     onLoop: onLoopEvent.on,
     onAfterLoop: onAfterLoopEvent.on,
-    onClick: onClickEvent.on,
-    onDoubleClick: onDoubleClickEvent.on,
-    onContextMenu: onContextMenuEvent.on,
+    onClicked: onClickedEvent.on,
+    onDoubleClicked: onDoubleClickedEvent.on,
+    onRightClicked: onRightClickedEvent.on,
   }
 }
 
 /**
- * 使用 Three.js 返回值类型
+ * useThreeJs 返回类型
  */
-export type UseThreeJsReturns = ReturnType<typeof useThreeJs>
+export type UseThreeJsReturns = {
+  /** 渲染器，服务端环境为 undefined */
+  renderer: ShallowRef<WebGLRenderer | undefined>
+  /** 场景 */
+  scene: Scene
+  /** 透视相机 */
+  camera: PerspectiveCamera
+  /** 轨道控制器，服务端环境为 undefined */
+  controls: ShallowRef<OrbitControls | undefined>
+  /** 时钟 */
+  clock: Clock
+  /** 渲染器是否已创建 */
+  ready: ComputedRef<boolean>
+  /** 渲染循环是否运行中 */
+  isActive: Ref<boolean>
+  /** 暂停渲染循环 */
+  pause: () => void
+  /** 恢复渲染循环 */
+  resume: () => void
+  /** 按指定尺寸调整渲染器与相机 */
+  resize: (width: number, height: number) => void
+  /** 标记下一帧需要重新渲染（按需渲染模式） */
+  invalidate: () => void
+  /** 销毁实例并清理资源，可重复调用 */
+  dispose: () => void
+  /** 检测鼠标与对象是否相交 */
+  onIntersectObject: (objects: Object3D | Object3D[], event: PointerEvent | MouseEvent, callback?: (objects: Object3D[]) => void) => boolean
+  /** 画布挂载完成事件 */
+  onRendered: EventHookOn<[WebGLRenderer]>
+  /** 尺寸变化事件 */
+  onResized: EventHookOn<[ResizeContext]>
+  /** 销毁事件 */
+  onDisposed: EventHookOn<[]>
+  /** 渲染循环前事件 */
+  onBeforeLoop: EventHookOn<[LoopContext, UseRafFnCallbackArguments]>
+  /** 渲染循环事件 */
+  onLoop: EventHookOn<[LoopContext, UseRafFnCallbackArguments]>
+  /** 渲染循环后事件 */
+  onAfterLoop: EventHookOn<[LoopContext, UseRafFnCallbackArguments]>
+  /** 点击事件 */
+  onClicked: EventHookOn<[MouseEvent]>
+  /** 双击事件 */
+  onDoubleClicked: EventHookOn<[MouseEvent]>
+  /** 右键点击事件 */
+  onRightClicked: EventHookOn<[MouseEvent]>
+}
+
+function createCamera(options?: CameraOptions): PerspectiveCamera {
+  const { fov = 50, aspect = 1, near = 0.1, far = 2000, position = [0, 1, 3], lookAt = [0, 0, 0] } = options ?? {}
+  const camera = new PerspectiveCamera(fov, aspect, near, far)
+  camera.position.set(...position)
+  camera.lookAt(...lookAt)
+  return camera
+}
+
+export * from './types'

@@ -8,7 +8,7 @@ import { NCheckbox, NFlex } from 'naive-ui'
 import { BoxGeometry, Mesh, MeshPhongMaterial, SphereGeometry, TetrahedronGeometry } from 'three'
 import { ref, useTemplateRef } from 'vue'
 
-const enablePostprocessing = ref(true)
+const enableTween = ref(true)
 const { ambientLight, show: showAmbientLight } = useAmbientLight({
   intensity: 1,
 })
@@ -19,16 +19,19 @@ const { directionalLight, show: showDirectionalLight, directionalLightHelper } =
 const { gridHelper } = useGridHelper()
 const { axesHelper, show: showAxesHelper } = useAxesHelper()
 const { lookAtObject, update } = useTween()
-const { scene, camera, controls, onDoubleClick, onBeforeLoop, onIntersectObject } = useThreeJs(useTemplateRef('dom-ref'), {
+const { scene, camera, controls, onBeforeLoop, onDoubleClicked, onIntersectObject } = useThreeJs(useTemplateRef('dom-ref'), {
   cameraOptions: {
     position: [-3, 2, 2],
   },
   lights: [ambientLight, directionalLight],
   helpers: [axesHelper, directionalLightHelper, gridHelper],
 })
+
 onBeforeLoop(() => {
-  update()
+  if (enableTween.value)
+    update()
 })
+
 function createObj() {
   const cube = new Mesh(new BoxGeometry(1, 1, 1), new MeshPhongMaterial({ color: '#FFFFFF' }))
   cube.castShadow = true
@@ -40,12 +43,12 @@ function createObj() {
   triangle.position.set(2, 0, 0)
   triangle.castShadow = true
   scene.add(cube, ball, triangle)
-  onDoubleClick((ev) => {
-    onIntersectObject([cube, ball, triangle], ev, (intersects) => {
-      const targetObj = intersects[0]
-      if (targetObj) {
-        lookAtObject(camera, controls, targetObj)
-      }
+
+  onDoubleClicked((event) => {
+    onIntersectObject([cube, ball, triangle], event, (objects) => {
+      const target = objects[0]
+      if (target && controls.value)
+        lookAtObject(camera, controls.value, target, 4)
     })
   })
 }
@@ -64,8 +67,8 @@ createObj()
       <NCheckbox v-model:checked="showAxesHelper">
         启用AxesHelper
       </NCheckbox>
-      <NCheckbox v-model:checked="enablePostprocessing">
-        enablePostprocessing
+      <NCheckbox v-model:checked="enableTween">
+        启用Tween
       </NCheckbox>
     </NFlex>
     <div ref="dom-ref" style="width: 100%; height: 400px;" />

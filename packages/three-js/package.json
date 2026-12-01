@@ -1,7 +1,7 @@
 {
   "name": "@oiij/three-js",
   "type": "module",
-  "version": "0.0.16",
+  "version": "0.0.17",
   "description": "A Vue Composable for Three.js",
   "author": "oiij",
   "license": "MIT",
@@ -28,7 +28,8 @@
     "./utils": {
       "types": "./dist/utils/index.d.mts",
       "import": "./dist/utils/index.mjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
@@ -55,6 +56,26 @@
     "three": "^0.186.0",
     "tweakpane": "^4.0.5",
     "vue": "^3.5.42"
+  },
+  "peerDependenciesMeta": {
+    "@tweakpane/core": {
+      "optional": true
+    },
+    "@tweakpane/plugin-essentials": {
+      "optional": true
+    },
+    "@tweenjs/tween.js": {
+      "optional": true
+    },
+    "cannon-es": {
+      "optional": true
+    },
+    "postprocessing": {
+      "optional": true
+    },
+    "tweakpane": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@tweakpane/core": "^2.0.5",
