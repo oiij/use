@@ -1,7 +1,7 @@
 <!-- eslint-disable no-console -->
 <script setup lang='ts'>
 import type { PDFDataRow } from '@oiij/js-pdf'
-import { generatePDF, readPdfFile } from '@oiij/js-pdf'
+import { generatePDF, openPdf } from '@oiij/js-pdf'
 import { NButton, NCard, NFlex } from 'naive-ui'
 import { useTemplateRef } from 'vue'
 
@@ -12,17 +12,14 @@ const data: PDFDataRow[] = [
     text: 'Hello, world',
     x: 10,
     y: 5,
-    imageData: '',
   },
   {
     type: 'image',
     imageData: () => {
-      return new Promise((resolve) => {
-        const img = document.createElement('img')
+      return new Promise<HTMLImageElement>((resolve) => {
+        const img = new Image()
         img.src = 'https://picsum.photos/200'
-        img.onload = () => {
-          resolve(img)
-        }
+        img.onload = () => resolve(img)
       })
     },
     x: 10,
@@ -37,7 +34,7 @@ const data: PDFDataRow[] = [
     r: 20,
     fillColor: 'red',
     drawColor: 'red',
-    style: 'S',
+    style: 'FD',
     lineWidth: 5,
   },
   {
@@ -61,15 +58,11 @@ const data: PDFDataRow[] = [
     lineWidth: 2,
   },
 ]
+
 async function handleClick() {
-  const { pdf } = await generatePDF(data)
-  const { canvases } = await readPdfFile(pdf.output('arraybuffer'))
-  if (domRef.value) {
-    domRef.value.innerHTML = ''
-  }
-  for (const canvas of canvases) {
-    domRef.value?.appendChild(canvas)
-  }
+  const pdf = await generatePDF(data)
+  const { pages } = await openPdf(pdf.output('arraybuffer'))
+  domRef.value?.replaceChildren(...pages.map(page => page.canvas))
 }
 </script>
 
@@ -83,7 +76,3 @@ async function handleClick() {
     </NCard>
   </NFlex>
 </template>
-
-<style scoped>
-
-</style>

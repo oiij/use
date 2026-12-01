@@ -5,303 +5,184 @@
 
 ## 简介
 
-Use JS-PDF 是基于 jsPDF 和 pdfjs-dist 的工具库，提供 PDF 生成、读取、转换等功能，帮助开发者在浏览器端处理 PDF 文件。
-
-## 特点
-
-### 📄 PDF 生成
-
-- 📝 支持文本、图片、圆形、线条等元素
-- 🖼️ 支持异步图片加载
-- 🎨 支持自定义样式配置
-
-### 📖 PDF 读取
-
-- 🔗 支持从 URL 或 File 对象读取 PDF
-- 🖥️ 支持渲染 PDF 为 Canvas
-- 📑 支持多页 PDF 处理
-
-### 📦 导出功能
-
-- 📥 支持将 Canvas 导出为 PDF
-- 📦 支持将 Canvas 打包为 ZIP
-
-### 🔒 类型安全
-
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
+基于 jsPDF 与 pdf.js 的浏览器端 PDF 工具库，提供 PDF 生成、渲染、导出能力。`pdfjs-dist` 与 `jszip` 均为按需动态加载，不会进入首屏包体。
 
 ## 安装
 
 ```bash
-# 使用 pnpm
-pnpm add @oiij/js-pdf
-
-# 使用 npm
-npm install @oiij/js-pdf
-
-# 使用 yarn
-yarn add @oiij/js-pdf
+pnpm add @oiij/js-pdf jspdf pdfjs-dist jszip
 ```
 
-## 依赖
+`jspdf`、`pdfjs-dist`、`jszip` 为 peer 依赖，需要一并安装。
 
-- `jspdf`: ^2.0.0
-- `pdfjs-dist`: ^4.0.0
-- `file-saver`: ^2.0.0
-- `jszip`: ^3.0.0
-- `nanoid`: ^5.0.0
-
-## 示例
+## 快速开始
 
 ### 生成 PDF
 
 ```ts
 import { generatePDF } from '@oiij/js-pdf'
 
-const { pdf } = await generatePDF([
-  {
-    type: 'text',
-    text: 'Hello World',
-    x: 10,
-    y: 10,
-    fontSize: 20
-  },
-  {
-    type: 'image',
-    imageData: 'data:image/png;base64,...',
-    x: 10,
-    y: 30,
-    width: 100,
-    height: 100
-  },
-  {
-    type: 'circle',
-    x: 50,
-    y: 80,
-    r: 20,
-    fillColor: 'red'
-  }
-])
+const pdf = await generatePDF(
+  [
+    { type: 'text', text: 'Hello World', x: 10, y: 10 },
+    {
+      type: 'image',
+      imageData: () => new Promise<HTMLImageElement>((resolve) => {
+        const img = new Image()
+        img.src = '/logo.png'
+        img.onload = () => resolve(img)
+      }),
+      x: 10,
+      y: 20,
+      width: 80,
+      height: 80
+    },
+    { type: 'circle', x: 50, y: 60, r: 10, fillColor: 'red', style: 'F' }
+  ],
+  { orientation: 'portrait' },
+  { fontSize: 16, textColor: '#333333' }
+)
 
 pdf.save('example.pdf')
 ```
 
-### 读取 PDF
+图片数据会先并行解析，再按数据行顺序绘制。
+
+### 打开并渲染 PDF
 
 ```ts
 import { openPdf } from '@oiij/js-pdf'
 
-// 从 URL 读取
-const result = await openPdf('https://example.com/file.pdf')
+const pdfDocument = await openPdf('https://example.com/file.pdf', {
+  scale: 2,
+  pageNumbers: [1, 2],
+  concurrency: 4
+})
 
-// 从 File 读取
-const file = document.querySelector('input[type="file"]').files[0]
-const result = await openPdf(file)
+for (const { canvas } of pdfDocument.pages) {
+  document.body.append(canvas)
+}
 
-// result.pdf - PDF 文档
-// result.pages - 页面数组
-// result.canvases - Canvas 数组
+// 释放 Canvas 与 pdf.js 资源
+await pdfDocument.destroy()
 ```
 
-### Canvas 转 PDF
+`openPdf` 支持 `string | URL | Blob | ArrayBuffer | Uint8Array`。注意传入 `ArrayBuffer`/`Uint8Array` 时，所有权会转移给 pdf.js worker，之后不可复用。
+
+### 配置 pdf.js worker
+
+默认使用与 `pdfjs-dist` 版本匹配的 unpkg CDN 地址。离线、CSP 或内网环境请改为本地 worker：
 
 ```ts
-import { canvas2Pdf, openPdf } from '@oiij/js-pdf'
+import { setPdfWorkerSrc } from '@oiij/js-pdf'
 
-const { canvases } = await openPdf('file.pdf')
-canvas2Pdf(canvases, 'output.pdf')
+setPdfWorkerSrc(new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href)
 ```
 
-### Canvas 转 ZIP
+也可以在单次调用中覆盖：`openPdf(source, { workerSrc: '/pdf.worker.min.mjs' })`。
+
+### Canvas 导出为 PDF / ZIP
 
 ```ts
-import { canvas2Zip, openPdf } from '@oiij/js-pdf'
+import { canvasesToPdf, canvasesToZip, downloadBlob, openPdf } from '@oiij/js-pdf'
 
-const { canvases } = await openPdf('file.pdf')
-await canvas2Zip(canvases, 'output')
+const { pages } = await openPdf('/file.pdf')
+const canvases = pages.map(page => page.canvas)
+
+// 导出 PDF
+canvasesToPdf(canvases, { format: 'jpeg' }).save('output.pdf')
+
+// 导出 ZIP
+downloadBlob(await canvasesToZip(canvases, { name: 'invoice' }), 'invoice.zip')
 ```
+
+由 `openPdf` / `renderPdfPage` 生成的 Canvas 会记录页面原始尺寸（pt），导出时页面比例不会因设备像素比而失真。
 
 ## API
 
-### `generatePDF(data, options?, globalStyle?)`
+### `generatePDF(data, options?, globalStyle?): Promise<jsPDF>`
 
 生成 PDF 文档。
 
-#### 参数
+| 参数          | 类型           | 说明                         |
+| ------------- | -------------- | ---------------------------- |
+| `data`        | `PDFDataRow[]` | PDF 数据行数组，按顺序绘制   |
+| `options`     | `jsPDFOptions` | jsPDF 初始化选项             |
+| `globalStyle` | `PDFStyle`     | 全局样式，作为数据行的默认值 |
 
-| 参数          | 类型           | 说明             |
-| ------------- | -------------- | ---------------- |
-| `data`        | `PDFDataRow[]` | PDF 数据行数组   |
-| `options`     | `jsPDFOptions` | jsPDF 初始化选项 |
-| `globalStyle` | `PDFStyle`     | 全局样式         |
+### `openPdf(source, options?): Promise<PdfDocument>`
 
-#### 返回值
+打开并渲染 PDF。
 
-| 属性  | 类型    | 说明       |
-| ----- | ------- | ---------- |
-| `pdf` | `jsPDF` | jsPDF 实例 |
+| 参数      | 类型             | 说明                                                 |
+| --------- | ---------------- | ---------------------------------------------------- |
+| `source`  | `PdfSource`      | `string \| URL \| Blob \| ArrayBuffer \| Uint8Array` |
+| `options` | `OpenPdfOptions` | 渲染选项                                             |
 
-### `openPdf(url?)`
+返回 `PdfDocument`：
 
-打开并读取 PDF 文件。
+| 属性      | 类型                  | 说明                  |
+| --------- | --------------------- | --------------------- |
+| `pdf`     | `PDFDocumentProxy`    | pdf.js 文档对象       |
+| `pages`   | `PdfPage[]`           | 已渲染的页面          |
+| `destroy` | `() => Promise<void>` | 释放 Canvas 与 worker |
 
-#### 参数
+`OpenPdfOptions`：
 
-| 参数  | 类型                    | 说明                        |
-| ----- | ----------------------- | --------------------------- |
-| `url` | `string \| URL \| File` | PDF 文件的 URL 或 File 对象 |
+| 属性          | 类型          | 默认值                     | 说明                  |
+| ------------- | ------------- | -------------------------- | --------------------- |
+| `scale`       | `number`      | `max(devicePixelRatio, 2)` | 渲染缩放              |
+| `pageNumbers` | `number[]`    | 全部页面                   | 指定页码（从 1 开始） |
+| `concurrency` | `number`      | `4`                        | 并发渲染数量          |
+| `workerSrc`   | `string`      | 全局配置或 unpkg           | pdf.js worker 地址    |
+| `signal`      | `AbortSignal` | -                          | 中断加载与渲染        |
 
-#### 返回值
+### `renderPdfPage(page, options?): Promise<PdfPage>`
 
-| 属性       | 类型                  | 说明         |
-| ---------- | --------------------- | ------------ |
-| `pdf`      | `PDFDocumentProxy`    | PDF 文档对象 |
-| `pages`    | `PDFPageProxy[]`      | 页面数组     |
-| `id`       | `string`              | 唯一 ID      |
-| `canvases` | `HTMLCanvasElement[]` | Canvas 数组  |
+手动渲染单个页面，适合需要按需渲染大文档的场景。
 
-### `canvas2Pdf(canvases, fileName)`
+### `canvasesToPdf(canvases, options?): jsPDF`
 
-将 Canvas 数组转换为 PDF 并下载。
+将 Canvas 数组转换为 PDF 实例，每个 Canvas 对应一页。
 
-#### 参数
+### `canvasesToZip(canvases, options?): Promise<Blob>`
 
-| 参数       | 类型                  | 说明        |
-| ---------- | --------------------- | ----------- |
-| `canvases` | `HTMLCanvasElement[]` | Canvas 数组 |
-| `fileName` | `string`              | 文件名      |
+将 Canvas 数组打包为 ZIP Blob，不再自动触发下载。
 
-### `canvas2Zip(canvases, fileName)`
+### `downloadBlob(blob, fileName): void`
 
-将 Canvas 数组转换为 ZIP 并下载。
+触发浏览器下载。
 
-#### 参数
+### `setPdfWorkerSrc(src): void`
 
-| 参数       | 类型                  | 说明        |
-| ---------- | --------------------- | ----------- |
-| `canvases` | `HTMLCanvasElement[]` | Canvas 数组 |
-| `fileName` | `string`              | 文件名      |
+设置全局 pdf.js worker 地址。
 
-### `readPdfFile(buffer)`
-
-从 ArrayBuffer 读取 PDF 文件。
-
-#### 参数
-
-| 参数     | 类型          | 说明                   |
-| -------- | ------------- | ---------------------- |
-| `buffer` | `ArrayBuffer` | PDF 文件的 ArrayBuffer |
-
-## PDFDataRow 类型
-
-### text 类型
+## 类型
 
 ```ts
-type TextDataRow = {
-  type: 'text'
-  text: string
-  x: number
-  y: number
+type Color = string | number | [number, number, number] | [number, number, number, number]
+
+type TextStyle = {
   fontSize?: number
   fontName?: string
-  fontStyle?: string
-  fontWeight?: string
+  fontStyle?: 'normal' | 'bold' | 'italic' | 'bolditalic'
+  fontWeight?: number | 'normal' | 'bold'
   textColor?: Color
-  align?: string
-  baseline?: string
 }
-```
 
-### image 类型
-
-```ts
-type ImageDataRow = {
-  type: 'image'
-  imageData: string | HTMLImageElement | (() => Promise<HTMLImageElement>)
-  x: number
-  y: number
-  width: number
-  height: number
-  alias?: string
-  compression?: string
-  rotation?: number
-}
-```
-
-### circle 类型
-
-```ts
-type CircleDataRow = {
-  type: 'circle'
-  x: number
-  y: number
-  r: number
+type DrawStyle = {
   fillColor?: Color
   drawColor?: Color
   lineWidth?: number
-  style?: 'S' | 'F' | 'FD' | 'DF'
+  style?: 'S' | 'F' | 'FD' | 'DF' | null
 }
+
+type PDFStyle = TextStyle & DrawStyle
+
+type PDFDataRow = TextRow | ImageRow | CircleRow | LineRow | LinesRow
 ```
 
-### line 类型
-
-```ts
-type LineDataRow = {
-  type: 'line'
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-  drawColor?: Color
-  lineWidth?: number
-  style?: 'S' | 'F' | 'FD' | 'DF'
-}
-```
-
-### lines 类型
-
-```ts
-type LinesDataRow = {
-  type: 'lines'
-  lines: number[][]
-  x: number
-  y: number
-  scale?: [number, number]
-  closed?: boolean
-  drawColor?: Color
-  lineWidth?: number
-  style?: 'S' | 'F' | 'FD' | 'DF'
-}
-```
-
-## 类型定义
-
-```ts
-type Color = string | [number, number, number, number]
-
-type PDFStyle = {
-  fontSize?: number
-  fontName?: string
-  fontStyle?: string
-  fontWeight?: string
-  textColor?: Color
-  drawColor?: Color
-  fillColor?: Color
-  lineWidth?: number
-}
-
-type PDFDataRow = {
-  type: 'text' | 'image' | 'circle' | 'line' | 'lines'
-  // ... 具体选项根据 type 不同
-}
-
-export declare function generatePDF(data: PDFDataRow[], options?: jsPDFOptions, globalStyle?: PDFStyle): Promise<{ pdf: jsPDF }>
-export declare function openPdf(url?: string | URL | File): Promise<{ pdf: PDFDocumentProxy, pages: PDFPageProxy[], id: string, canvases: HTMLCanvasElement[] }>
-export declare function canvas2Pdf(canvases: HTMLCanvasElement[], fileName: string): void
-export declare function canvas2Zip(canvases: HTMLCanvasElement[], fileName: string): Promise<unknown>
-export declare function readPdfFile(buffer: ArrayBuffer): Promise<{ pdf: PDFDocumentProxy, pages: PDFPageProxy[], id: string, canvases: HTMLCanvasElement[] }>
-```
+`Color` 的数值元组含义遵循 jsPDF：`[r, g, b]` 为 RGB，`[c, m, y, k]` 为 CMYK，单个数字为灰度。
 
 ## 在线文档
 

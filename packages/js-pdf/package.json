@@ -1,8 +1,8 @@
 {
   "name": "@oiij/js-pdf",
   "type": "module",
-  "version": "0.0.14",
-  "description": "A simple PDF library for JavaScript",
+  "version": "0.0.15",
+  "description": "PDF generation, rendering and export utilities based on jsPDF and pdf.js",
   "author": "oiij",
   "license": "MIT",
   "homepage": "https://github.com/oiij/use",
@@ -16,6 +16,13 @@
     "js-pdf"
   ],
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -32,19 +39,13 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@types/file-saver": "^2.0.7",
-    "file-saver": "^2.0.5",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
-    "nanoid": "^6.0.1",
     "pdfjs-dist": "^6.3.289"
   },
   "devDependencies": {
-    "@types/file-saver": "^2.0.7",
-    "file-saver": "^2.0.5",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
-    "nanoid": "^6.0.1",
     "pdfjs-dist": "^6.3.289"
   },
   "publishConfig": {
