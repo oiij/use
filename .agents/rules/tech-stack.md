@@ -34,8 +34,6 @@
 
 ### Rich Text & Markdown
 - @tiptap/core ^3.20.4
-- markdown-it ^14.1.1
-- shiki ^4.0.2
 - prismjs ^1.30.0
 - aieditor ^1.4.2
 

@@ -147,18 +147,6 @@ pnpm add @oiij/js-pdf
 
 [在线文档](https://oiij-use.vercel.app/js-pdf/js-pdf)
 
-### @oiij/markdown-it
-
-[![NPM version](https://img.shields.io/npm/v/@oiij/markdown-it)](https://www.npmjs.com/package/@oiij/markdown-it)
-
-基于 markdown-it 的 Vue 3 封装，提供 Markdown 渲染功能。
-
-```bash
-pnpm add @oiij/markdown-it
-```
-
-[在线文档](https://oiij-use.vercel.app/markdown-it/markdown-it)
-
 ### @oiij/naive-ui
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/naive-ui)](https://www.npmjs.com/package/@oiij/naive-ui)
@@ -182,18 +170,6 @@ pnpm add @oiij/ogl
 ```
 
 [在线文档](https://oiij-use.vercel.app/ogl/ogl)
-
-### @oiij/shiki
-
-[![NPM version](https://img.shields.io/npm/v/@oiij/shiki)](https://www.npmjs.com/package/@oiij/shiki)
-
-基于 Shiki 的 Vue 3 封装，提供代码高亮功能。
-
-```bash
-pnpm add @oiij/shiki
-```
-
-[在线文档](https://oiij-use.vercel.app/shiki/shiki)
 
 ### @oiij/spline
 

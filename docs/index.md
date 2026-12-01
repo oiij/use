@@ -91,8 +91,6 @@ const { x, y } = useMouse()
 
 - **@oiij/ai-editor** - AI 编辑器的 Vue 3 封装
 - **@oiij/tiptap** - TipTap 富文本编辑器的 Vue 3 集成
-- **@oiij/markdown-it** - Markdown 解析的 Vue 3 组合式封装
-- **@oiij/shiki** - Shiki 语法高亮的 Vue 3 组合式封装
 
 ### 3D 与图形
 

@@ -28,9 +28,7 @@ pnpm add @oiij/css-render
 pnpm add @oiij/directives
 pnpm add @oiij/emoji-picker
 pnpm add @oiij/js-pdf
-pnpm add @oiij/markdown-it
 pnpm add @oiij/ogl
-pnpm add @oiij/shiki
 pnpm add @oiij/tiptap
 pnpm add @oiij/v-charts
 pnpm add @oiij/xlsx
@@ -82,7 +80,6 @@ pnpm add @oiij/naive-ui
 **依赖：**
 
 - `@oiij/css-render`
-- `@oiij/markdown-it`
 - `@oiij/use`
 - `naive-ui`
 - `@vueuse/core`
@@ -175,35 +172,6 @@ pnpm add @oiij/tiptap
 - `@tiptap/core`
 - `@tiptap/pm`
 - `@tiptap/starter-kit`
-- `@vueuse/core`
-- `vue`
-
-### @oiij/markdown-it
-
-Markdown 解析的 Vue 3 组合式封装。
-
-```bash
-pnpm add @oiij/markdown-it
-```
-
-**依赖：**
-
-- `markdown-it`
-- `dompurify`
-- `@vueuse/core`
-- `vue`
-
-### @oiij/shiki
-
-Shiki 语法高亮的 Vue 3 组合式封装。
-
-```bash
-pnpm add @oiij/shiki
-```
-
-**依赖：**
-
-- `shiki`
 - `@vueuse/core`
 - `vue`
 

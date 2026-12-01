@@ -29,10 +29,8 @@
 | `@oiij/emoji-picker` | Emoji picker |
 | `@oiij/hucre` | Hucre component |
 | `@oiij/js-pdf` | JS PDF |
-| `@oiij/markdown-it` | Markdown-it |
 | `@oiij/naive-ui` | Naive UI wrapper |
 | `@oiij/ogl` | OGL graphics |
-| `@oiij/shiki` | Shiki syntax highlighting |
 | `@oiij/spline` | Spline 3D |
 | `@oiij/three-js` | Three.js |
 | `@oiij/tiptap` | TipTap editor |

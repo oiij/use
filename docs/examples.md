@@ -113,12 +113,6 @@ A simple PDF library for JavaScript
 
 访问 [JS PDF 示例](/js-pdf/js-pdf) 查看完整示例列表
 
-### [@oiij/markdown-it](https://www.npmjs.com/package/@oiij/markdown-it)
-
-A Vue Composable for markdown-it
-
-访问 [Markdown It 示例](/markdown-it/use-markdown-it) 查看完整示例列表
-
 ### [@oiij/math-curve-loaders](https://www.npmjs.com/package/@oiij/math-curve-loaders)
 
 A Vue Component for math-curve-loaders
@@ -130,12 +124,6 @@ A Vue Component for math-curve-loaders
 A Vue Composable for OGL
 
 访问 [OGL 示例](/ogl/use-ogl) 查看完整示例列表
-
-### [@oiij/shiki](https://www.npmjs.com/package/@oiij/shiki)
-
-A Vue Composable for Shiki
-
-访问 [Shiki 示例](/shiki/use-shiki) 查看完整示例列表
 
 ### [@oiij/spline](https://www.npmjs.com/package/@oiij/spline)
 
