@@ -13,7 +13,7 @@
   "bugs": "https://github.com/oiij/use/issues",
   "keywords": [
     "@oiij/use",
-    "shiki"
+    "css-render"
   ],
   "sideEffects": false,
   "main": "./dist/index.mjs",

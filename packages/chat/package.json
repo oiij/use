@@ -1,7 +1,7 @@
 {
   "name": "@oiij/chat",
   "type": "module",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A full-stack message system: Vue composable frontend + Node backend powered by h3 and crossws WebSocket",
   "author": "oiij",
   "license": "MIT",
