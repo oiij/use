@@ -5,52 +5,25 @@
 
 ## 简介
 
-Use TipTap 是基于 TipTap 的 Vue 3 组件库封装，提供富文本编辑器组件和组合式 API，帮助开发者快速构建现代化的内容编辑应用。
+Use TipTap 是基于 TipTap 的 Vue 3 组件库封装，提供富文本编辑器组件和组合式 API，帮助开发者快速构建现代化的内容编辑应用。样式通过 `@oiij/css-render` 在运行时注入，无需额外引入样式文件。
 
 ## 特点
 
-### ✏️ 富文本编辑
-
-- **B** 支持加粗、斜体、删除线、代码等文本格式
-- 📑 支持 H1-H6 标题
-- 📋 支持有序/无序列表
-- 💻 支持代码块、块引用
-- 🖼️ 支持图片上传插入
-- ↩️ 支持撤销/重做
-
-### 🧩 组件化设计
-
-- 📦 提供开箱即用的 TiptapEditor 组件
-- 🛠️ 内置 TiptapMenu 工具栏组件
-- 🌙 支持暗黑模式
-
-### 🔒 类型安全
-
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
-- ⚡ 支持 Vue 3 的 Composition API 类型系统
+- **富文本编辑**：加粗、斜体、删除线、行内代码，H1-H6 标题，有序/无序列表，代码块、块引用、水平线
+- **图片插入**：内置文件选择，支持自定义上传函数
+- **组件化设计**：`TiptapEditor` + `TiptapMenu`，工具栏通过 `provide/inject` 自动获取编辑器
+- **零样式文件**：样式由 css-render 注入，支持 SSR 与主题变量覆盖
+- **类型安全**：完整的 TypeScript 类型定义
 
 ## 安装
 
 ```bash
 # 使用 pnpm
-pnpm add @oiij/tiptap
+pnpm add @oiij/tiptap @oiij/css-render @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-image @vueuse/core
 
 # 使用 npm
-npm install @oiij/tiptap
-
-# 使用 yarn
-yarn add @oiij/tiptap
+npm install @oiij/tiptap @oiij/css-render @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/extension-image @vueuse/core
 ```
-
-## 依赖
-
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `@tiptap/core`: ^2.0.0
-- `@tiptap/starter-kit`: ^2.0.0
-- `@tiptap/extension-image`: ^2.0.0
-- `@tiptap/pm`: ^2.0.0
 
 ## 示例
 
@@ -58,9 +31,8 @@ yarn add @oiij/tiptap
 
 ```vue
 <script setup>
-import { TiptapEditor, TiptapMenu } from '@oiij/tiptap'
+import { TiptapEditor, TiptapMenu } from '@oiij/tiptap/components'
 import { ref } from 'vue'
-import '@oiij/tiptap/style'
 
 const content = ref('<p>欢迎使用 Tiptap 编辑器！</p>')
 </script>
@@ -74,15 +46,9 @@ const content = ref('<p>欢迎使用 Tiptap 编辑器！</p>')
 
 ### 暗黑模式
 
+在任意祖先元素添加 `.dark` 即可切换主题变量：
+
 ```vue
-<script setup>
-import { TiptapEditor, TiptapMenu } from '@oiij/tiptap'
-import { ref } from 'vue'
-import '@oiij/tiptap/style'
-
-const content = ref('<p>暗黑模式编辑器</p>')
-</script>
-
 <template>
   <div class="dark">
     <TiptapEditor v-model:value="content">
@@ -92,28 +58,41 @@ const content = ref('<p>暗黑模式编辑器</p>')
 </template>
 ```
 
+### 自定义图片上传
+
+```vue
+<script setup>
+import { TiptapEditor, TiptapMenu } from '@oiij/tiptap/components'
+
+async function upload(file) {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await fetch('/api/upload', { method: 'POST', body: form })
+  return (await res.json()).url
+}
+</script>
+
+<template>
+  <TiptapEditor v-model:value="content">
+    <TiptapMenu :upload="upload" />
+  </TiptapEditor>
+</template>
+```
+
 ### 使用 Composable
 
 ```vue
 <script setup>
 import { useTipTap } from '@oiij/tiptap'
 import { useTemplateRef } from 'vue'
-import '@oiij/tiptap/style'
 
-const { value, setContent, insertImage } = useTipTap(useTemplateRef('editor'), {
-  value: '<p>初始内容</p>'
+const { value, insertImage } = useTipTap(useTemplateRef('editor'), {
+  value: '<p>初始内容</p>',
 })
-
-function handleInsertImage() {
-  insertImage('https://example.com/image.png', '图片描述')
-}
 </script>
 
 <template>
   <div ref="editor" />
-  <button @click="handleInsertImage">
-    插入图片
-  </button>
 </template>
 ```
 
@@ -121,14 +100,13 @@ function handleInsertImage() {
 
 ### TiptapEditor
 
-编辑器组件。
-
 #### Props
 
-| 属性      | 类型                     | 说明                     |
-| --------- | ------------------------ | ------------------------ |
-| `value`   | `string`                 | 编辑器内容，支持 v-model |
-| `options` | `Partial<EditorOptions>` | TipTap 编辑器配置        |
+| 属性         | 类型                     | 说明                                |
+| ------------ | ------------------------ | ----------------------------------- |
+| `value`      | `string`                 | 编辑器内容，支持 `v-model:value`    |
+| `extensions` | `Extensions`             | 编辑器扩展，默认 StarterKit + Image |
+| `options`    | `Partial<EditorOptions>` | 透传给 TipTap 的其他配置            |
 
 #### Events
 
@@ -136,24 +114,49 @@ function handleInsertImage() {
 | -------------- | ----------------- | -------------- |
 | `update:value` | `(value: string)` | 内容更新时触发 |
 
+#### Expose
+
+| 属性          | 类型                 | 说明           |
+| ------------- | -------------------- | -------------- |
+| `editor`      | `ShallowRef<Editor>` | 编辑器实例     |
+| `setContent`  | `(value: string)`    | 设置编辑器内容 |
+| `insertImage` | `(src: string)`      | 插入图片       |
+
 ### TiptapMenu
 
-工具栏组件，自动通过 provide/inject 获取编辑器实例。
+自动通过 `provide/inject` 获取编辑器实例。
 
-内置功能按钮：
+#### Props
 
-- 文本格式：加粗、斜体、删除线、代码
-- 段落格式：段落、H1-H6
-- 列表：无序列表、有序列表
-- 块元素：代码块、块引用、水平线
-- 媒体：图片上传
-- 其他：清除格式、清除节点、硬换行、撤销、重做
+| 属性        | 类型                                        | 默认值           | 说明                           |
+| ----------- | ------------------------------------------- | ---------------- | ------------------------------ |
+| `items`     | `readonly MenuItem[]`                       | 内置动作         | 工具栏动作列表                 |
+| `upload`    | `(file: File) => string \| Promise<string>` | -                | 图片上传，未提供时转为 DataURL |
+| `accept`    | `string`                                    | `'image/*'`      | 文件选择框 `accept`            |
+| `ariaLabel` | `string`                                    | `'编辑器工具栏'` | 工具栏无障碍名称               |
+
+#### 自定义动作
+
+```ts
+import type { MenuItem } from '@oiij/tiptap/components'
+
+const items: MenuItem[] = [
+  {
+    name: 'bold',
+    label: '加粗',
+    icon: '<path d="..."/>',
+    isActive: e => e.isActive('bold'),
+    isDisabled: e => !e.can().toggleBold(),
+    run: (e) => { e.chain().focus().toggleBold().run() },
+  },
+]
+```
 
 ## API
 
 ### `useTipTap(templateRef, options?)`
 
-使用 TipTap 编辑器。
+编辑器实例随容器元素生命周期创建与销毁，容器重新挂载时会自动重建。
 
 #### 参数
 
@@ -164,72 +167,47 @@ function handleInsertImage() {
 
 #### UseTipTapOptions
 
-| 选项            | 类型                       | 默认值 | 说明            |
-| --------------- | -------------------------- | ------ | --------------- |
-| `value`         | `MaybeRefOrGetter<string>` | -      | 编辑器内容      |
-| `tiptapOptions` | `Partial<EditorOptions>`   | -      | TipTap 配置选项 |
+| 选项            | 类型                       | 说明                                   |
+| --------------- | -------------------------- | -------------------------------------- |
+| `value`         | `MaybeRefOrGetter<string>` | 编辑器内容，外部变化会同步到编辑器     |
+| `extensions`    | `Extensions`               | 编辑器扩展，默认 `[StarterKit, Image]` |
+| `tiptapOptions` | `Partial<EditorOptions>`   | 透传给 TipTap 的其他配置               |
 
 #### 返回值
 
-| 属性                             | 类型                         | 说明           |
-| -------------------------------- | ---------------------------- | -------------- |
-| `templateRef`                    | `TemplateRef<HTMLElement>`   | 容器引用       |
-| `value`                          | `Ref<string>`                | 编辑器内容     |
-| `editorInst`                     | `ShallowRef<Editor \| null>` | 编辑器实例     |
-| `setContent(value?)`             | `Function`                   | 设置编辑器内容 |
-| `insertImage(src, alt?, title?)` | `Function`                   | 插入图片       |
-| `onRendered(callback)`           | `Function`                   | 渲染完成事件   |
-| `onUpdateValue(callback)`        | `Function`                   | 内容更新事件   |
+| 属性                             | 类型                         | 说明               |
+| -------------------------------- | ---------------------------- | ------------------ |
+| `editor`                         | `ShallowRef<Editor \| null>` | 编辑器实例         |
+| `value`                          | `Ref<string>`                | 当前 HTML 内容     |
+| `setContent(value, options?)`    | `Function`                   | 设置编辑器内容     |
+| `getHTML()`                      | `() => string`               | 获取 HTML 内容     |
+| `insertImage(src, alt?, title?)` | `Function`                   | 插入图片           |
+| `destroy()`                      | `() => void`                 | 销毁编辑器         |
+| `onRendered(callback)`           | `EventHookOn`                | 编辑器创建完成事件 |
+| `onUpdate(callback)`             | `EventHookOn`                | 内容更新事件       |
 
-## 类型定义
+### `useTiptapMenu(editor, actions)`
 
-```ts
-import type { EditorOptions } from '@tiptap/core'
-import type { MaybeRefOrGetter, TemplateRef } from 'vue'
+集中计算工具栏动作的激活与禁用状态。
 
-export type UseTipTapOptions = {
-  value?: MaybeRefOrGetter<string>
-  tiptapOptions?: Partial<EditorOptions>
-}
-
-export type UseTipTapReturns = {
-  templateRef: TemplateRef<HTMLElement>
-  value: Ref<string>
-  editorInst: ShallowRef<Editor | null>
-  setContent: (value?: string) => void
-  insertImage: (src: string, alt?: string, title?: string) => void
-  onRendered: (callback: (editor: Editor) => void) => void
-  onUpdateValue: (callback: (value: string) => void) => void
-}
-
-export declare function useTipTap(templateRef: TemplateRef<HTMLElement>, options?: UseTipTapOptions): UseTipTapReturns
-export declare const TiptapEditor: Component
-export declare const TiptapMenu: Component
-```
+| 属性         | 类型                                | 说明                     |
+| ------------ | ----------------------------------- | ------------------------ |
+| `state`      | `ComputedRef<{ active, disabled }>` | 动作状态，随事务自动刷新 |
+| `exec(name)` | `(name: string) => void`            | 执行指定动作             |
 
 ## 样式自定义
 
-组件使用 CSS 变量实现主题，可覆盖以下变量：
+样式由 css-render 注入，默认变量定义在 `.t-editor` 上，可通过 CSS 变量覆盖：
 
 ```css
-:root {
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --accent: 240 4.8% 95.9%;
-  --accent-foreground: 240 5.9% 10%;
-  --border: 240 5.9% 90%;
-}
-
-.dark {
-  --background: 240 10% 3.9%;
-  --foreground: 0 0% 98%;
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
-  --accent: 240 3.7% 15.9%;
-  --accent-foreground: 0 0% 98%;
-  --border: 240 3.7% 15.9%;
+.t-editor {
+  --t-background: 0 0% 100%;
+  --t-foreground: 240 10% 3.9%;
+  --t-muted: 240 4.8% 95.9%;
+  --t-muted-foreground: 240 3.8% 46.1%;
+  --t-accent: 240 4.8% 95.9%;
+  --t-accent-foreground: 240 5.9% 10%;
+  --t-border: 240 5.9% 90%;
 }
 ```
 
