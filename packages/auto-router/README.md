@@ -128,16 +128,16 @@ const { loading, routes, flattenRoutes } = useAutoRouter()
 
 #### 返回值
 
-| 属性            | 类型                        | 说明             |
-| --------------- | --------------------------- | ---------------- |
-| `loading`       | `ComputedRef<boolean>`      | 路由加载状态     |
-| `routesRaw`     | `readonly RouteRecordRaw[]` | 原始路由配置     |
-| `routes`        | `RouteRecordRaw[]`          | 排序后的路由配置 |
-| `flattenRoutes` | `RouteRecordRaw[]`          | 扁平化的路由配置 |
+| 属性            | 类型                   | 说明             |
+| --------------- | ---------------------- | ---------------- |
+| `loading`       | `ComputedRef<boolean>` | 路由加载状态     |
+| `routes`        | `RouteRecordRaw[]`     | 排序后的路由配置 |
+| `flattenRoutes` | `RouteRecordRaw[]`     | 扁平化的路由配置 |
+| `stop`          | `() => void`           | 释放导航守卫     |
 
-### `setupAutoRouter(router, routesRaw)`
+### `setupAutoRouter(router, routes)`
 
-设置自动路由，解析路由配置，提供路由工具方法和状态管理。
+设置自动路由，解析路由配置，提供路由工具方法和状态管理。返回实例包含 `stop()` 用于清理导航守卫。
 
 ### `appendRouterMeta(route)`
 
@@ -171,13 +171,15 @@ src/pages/
 ## 类型定义
 
 ```ts
-import type { Router, RouteRecordRaw } from 'vue-router'
+import type { ComputedRef } from 'vue'
+import type { RouteRecordRaw } from 'vue-router'
 
 export type AutoRouterInstance = {
   loading: ComputedRef<boolean>
-  routesRaw: readonly RouteRecordRaw[]
   routes: RouteRecordRaw[]
   flattenRoutes: RouteRecordRaw[]
+  /** 释放导航守卫 */
+  stop: () => void
 }
 ```
 

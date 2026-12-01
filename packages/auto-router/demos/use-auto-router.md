@@ -1,8 +1,8 @@
-# UseAutoRouter
+# useAutoRouter
 
 ## 功能描述
 
-**UseAutoRouter** 是一个 Vue Router 工具库，为 Vue 3 应用提供自动路由管理、Keep-Alive 管理和加载状态管理等实用功能，帮助开发者更高效地管理应用路由。
+**useAutoRouter** 是一个 Vue Router 工具库，为 Vue 3 应用提供自动路由管理、Keep-Alive 管理和加载状态管理等实用功能，帮助开发者更高效地管理应用路由。
 
 ## 安装
 
@@ -53,7 +53,7 @@ app.mount('#app')
 
 ### 2. 在组件中使用
 
-<demo vue="./use-auto-router.vue" title="UseAutoRouter" />
+<demo vue="./use-auto-router.vue" title="useAutoRouter" />
 
 ## 路由排序
 
@@ -93,22 +93,22 @@ src/pages/
 | `router` | `Router`                    | Vue Router 实例 |
 | `routes` | `readonly RouteRecordRaw[]` | 路由配置数组    |
 
-### `UseAutoRouter()`
+### `useAutoRouter()`
 
 获取自动路由实例。
 
 #### 返回值
 
-| 属性            | 类型                        | 说明             |
-| --------------- | --------------------------- | ---------------- |
-| `loading`       | `ComputedRef<boolean>`      | 路由加载状态     |
-| `routesRaw`     | `readonly RouteRecordRaw[]` | 原始路由配置     |
-| `routes`        | `RouteRecordRaw[]`          | 排序后的路由配置 |
-| `flattenRoutes` | `RouteRecordRaw[]`          | 扁平化的路由配置 |
+| 属性            | 类型                   | 说明             |
+| --------------- | ---------------------- | ---------------- |
+| `loading`       | `ComputedRef<boolean>` | 路由加载状态     |
+| `routes`        | `RouteRecordRaw[]`     | 排序后的路由配置 |
+| `flattenRoutes` | `RouteRecordRaw[]`     | 扁平化的路由配置 |
+| `stop`          | `() => void`           | 释放导航守卫     |
 
-### `setupAutoRouter(router, routesRaw)`
+### `setupAutoRouter(router, routes)`
 
-设置自动路由，解析路由配置，提供路由工具方法和状态管理。
+设置自动路由，解析路由配置，提供路由工具方法和状态管理。返回实例包含 `stop()` 用于清理导航守卫。
 
 ### `appendRouterMeta(route)`
 
@@ -118,7 +118,7 @@ src/pages/
 
 ```ts
 import type { ComputedRef } from 'vue'
-import type { Router, RouteRecordRaw } from 'vue-router'
+import type { RouteRecordRaw } from 'vue-router'
 
 export type AutoRouterInstance = {
   /**
@@ -127,11 +127,6 @@ export type AutoRouterInstance = {
    * 通过导航守卫自动管理，在路由切换时设置为 true，切换完成后设置为 false
    */
   loading: ComputedRef<boolean>
-
-  /**
-   * 原始路由配置
-   */
-  routesRaw: readonly RouteRecordRaw[]
 
   /**
    * 解析并排序后的路由配置
@@ -143,9 +138,14 @@ export type AutoRouterInstance = {
   /**
    * 扁平化的路由配置
    *
-   * 使用 flattenDeepRoutes 将嵌套的路由结构展平为一维数组，方便后续处理
+   * 使用 flattenRoutes 将嵌套的路由结构展平为一维数组，方便后续处理
    */
   flattenRoutes: RouteRecordRaw[]
+
+  /**
+   * 释放导航守卫
+   */
+  stop: () => void
 }
 ```
 
@@ -155,9 +155,9 @@ export type AutoRouterInstance = {
 
 ```vue
 <script setup>
-import { UseAutoRouter } from '@oiij/auto-router'
+import { useAutoRouter } from '@oiij/auto-router'
 
-const { loading, routes, flattenRoutes } = UseAutoRouter()
+const { loading, routes, flattenRoutes } = useAutoRouter()
 </script>
 
 <template>
@@ -192,9 +192,9 @@ const { loading, routes, flattenRoutes } = UseAutoRouter()
 
 ```vue
 <script setup>
-import { UseAutoRouter } from '@oiij/auto-router'
+import { useAutoRouter } from '@oiij/auto-router'
 
-const { flattenRoutes } = UseAutoRouter()
+const { flattenRoutes } = useAutoRouter()
 
 // 获取需要缓存的路由名称
 const keepAliveNames = flattenRoutes
@@ -215,10 +215,10 @@ const keepAliveNames = flattenRoutes
 
 ```vue
 <script setup>
-import { UseAutoRouter } from '@oiij/auto-router'
+import { useAutoRouter } from '@oiij/auto-router'
 import { watch } from 'vue'
 
-const { loading } = UseAutoRouter()
+const { loading } = useAutoRouter()
 
 watch(loading, (isLoading) => {
   if (isLoading) {

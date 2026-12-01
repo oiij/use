@@ -9,6 +9,8 @@ const __INJECTION_KEY__ = Symbol('auto-router')
 /**
  * 获取自动路由实例
  *
+ * 必须在 `createAutoRouter` 插件安装后使用
+ *
  * @returns 自动路由实例，包含路由配置和工具方法
  *
  * @example
@@ -16,7 +18,7 @@ const __INJECTION_KEY__ = Symbol('auto-router')
  * <script setup>
  * import { useAutoRouter } from '@oiij/auto-router'
  *
- * const { routes, flattenRoutes, keepAlivePath } = useAutoRouter()
+ * const { loading, routes, flattenRoutes } = useAutoRouter()
  * </script>
  * ```
  */
