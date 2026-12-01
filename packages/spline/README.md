@@ -5,27 +5,16 @@
 
 ## 简介
 
-Use Spline 是基于 Spline Runtime 的 Vue 3 组合式函数封装，提供便捷的 Spline 3D 模型加载功能，帮助开发者在应用中轻松集成 3D 交互体验。
+Use Spline 是基于 Spline Runtime 的 Vue 3 组合式函数封装，统一管理 Spline 场景的加载、切换、销毁与生命周期事件。
 
 ## 特点
 
-### 🎮 3D 模型加载
-
-- 🔗 提供简洁的 Spline 场景加载接口
-- 🔄 支持响应式场景 URL，自动重新加载
-- 📡 完整的事件系统，监听加载生命周期
-
-### 🔄 响应式设计
-
-- 📐 自动响应容器尺寸变化
-- 🔀 支持动态切换场景
-- 🧹 自动清理资源
-
-### 🔒 类型安全
-
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
-- ⚡ 支持 Vue 3 的 Composition API 类型系统
+- **自动加载**：`scene` 变化时自动重新加载，并复用同一个 `Application` 实例
+- **并发安全**：快速切换场景时只有最后一次加载生效，避免 WebGL 上下文泄漏
+- **容器自适应**：`templateRef` 可指向容器或 `<canvas>`，指向容器时自动创建并挂载画布
+- **完整事件**：应用创建、加载完成、加载失败、销毁事件
+- **手动控制**：支持关闭自动加载后手动 `load` / `reload` / `dispose`
+- **类型安全**：完整的 TypeScript 类型定义与推断
 
 ## 安装
 
@@ -42,24 +31,27 @@ yarn add @oiij/spline @splinetool/runtime
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `@splinetool/runtime`: ^1.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
+- `@splinetool/runtime`: ^2.0.40
 
-## 示例
+## 快速开始
 
 ### 基础使用
 
 ```vue
-<script setup>
+<script setup lang="ts">
 import { useSpline } from '@oiij/spline'
 import { useTemplateRef } from 'vue'
 
-const canvasRef = useTemplateRef('canvas')
-const sceneUrl = 'https://prod.spline.design/6Wq1Q7YGyM-iab9i/scene.splinecode'
+const sceneUrl = 'https://prod.spline.design/<id>/scene.splinecode'
 
-const { app, isLoading, error } = useSpline(canvasRef, {
-  scene: sceneUrl
+const { isLoading, error, onLoaded } = useSpline(useTemplateRef('canvas'), {
+  scene: sceneUrl,
+})
+
+onLoaded((app) => {
+  console.log('场景加载完成', app)
 })
 </script>
 
@@ -77,7 +69,7 @@ const { app, isLoading, error } = useSpline(canvasRef, {
 ### 动态切换场景
 
 ```vue
-<script setup>
+<script setup lang="ts">
 import { useSpline } from '@oiij/spline'
 import { computed, ref, useTemplateRef } from 'vue'
 
@@ -86,11 +78,11 @@ const scenes = {
   sphere: 'https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode',
 }
 
-const currentScene = ref('cube')
+const currentScene = ref<keyof typeof scenes>('cube')
 const sceneUrl = computed(() => scenes[currentScene.value])
 
-const { isLoading, reload } = useSpline(useTemplateRef('canvas'), {
-  scene: sceneUrl
+const { isLoading } = useSpline(useTemplateRef('canvas'), {
+  scene: sceneUrl,
 })
 </script>
 
@@ -105,25 +97,109 @@ const { isLoading, reload } = useSpline(useTemplateRef('canvas'), {
 </template>
 ```
 
-### 事件监听
+### 手动加载
 
 ```vue
-<script setup>
+<script setup lang="ts">
 import { useSpline } from '@oiij/spline'
 import { useTemplateRef } from 'vue'
 
-const sceneUrl = 'https://prod.spline.design/6Wq1Q7YGyM-iab9i/scene.splinecode'
+const sceneUrl = 'https://prod.spline.design/<id>/scene.splinecode'
+
+const { app, load, reload, dispose } = useSpline(useTemplateRef('canvas'), {
+  scene: sceneUrl,
+  autoLoad: false,
+})
+
+async function handleLoad() {
+  await load()
+}
+</script>
+
+<template>
+  <button :disabled="!app" @click="handleLoad">
+    加载场景
+  </button>
+  <button @click="reload">
+    重新加载
+  </button>
+  <button @click="dispose">
+    销毁
+  </button>
+  <div ref="canvas" style="width: 100%; height: 400px;" />
+</template>
+```
+
+### 场景变量与构造选项
+
+```vue
+<script setup lang="ts">
+import { useSpline } from '@oiij/spline'
+import { ref, useTemplateRef } from 'vue'
+
+const theme = ref<'light' | 'dark'>('dark')
+
+const { app } = useSpline(useTemplateRef('canvas'), {
+  scene: 'https://prod.spline.design/<id>/scene.splinecode',
+  variables: () => ({ theme: theme.value }),
+  applicationOptions: {
+    renderMode: 'auto',
+    htmlContentMode: 'sandbox',
+  },
+})
+
+function toggleTheme() {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+  app.value?.setVariables({ theme: theme.value })
+}
+</script>
+
+<template>
+  <button @click="toggleTheme">
+    切换主题
+  </button>
+  <div ref="canvas" style="width: 100%; height: 400px;" />
+</template>
+```
+
+### 直接使用 canvas
+
+```vue
+<script setup lang="ts">
+import { useSpline } from '@oiij/spline'
+import { useTemplateRef } from 'vue'
+
+const { onLoaded } = useSpline(useTemplateRef('canvas'), {
+  scene: 'https://prod.spline.design/<id>/scene.splinecode',
+})
+
+onLoaded((app) => {
+  app.setBackgroundColor('#ffffff')
+})
+</script>
+
+<template>
+  <canvas ref="canvas" style="width: 100%; height: 400px;" />
+</template>
+```
+
+### 监听事件
+
+```vue
+<script setup lang="ts">
+import { useSpline } from '@oiij/spline'
+import { useTemplateRef } from 'vue'
 
 const { onCreated, onLoaded, onError, onDisposed } = useSpline(useTemplateRef('canvas'), {
-  scene: sceneUrl
+  scene: 'https://prod.spline.design/<id>/scene.splinecode',
 })
 
-onCreated((spline) => {
-  console.log('Spline 实例已创建', spline)
+onCreated((app) => {
+  console.log('应用已创建', app)
 })
 
-onLoaded((spline) => {
-  console.log('场景加载完成', spline)
+onLoaded((app) => {
+  console.log('场景加载完成', app)
 })
 
 onError((err) => {
@@ -140,39 +216,6 @@ onDisposed(() => {
 </template>
 ```
 
-### 手动控制
-
-```vue
-<script setup>
-import { useSpline } from '@oiij/spline'
-import { useTemplateRef } from 'vue'
-
-const sceneUrl = 'https://prod.spline.design/6Wq1Q7YGyM-iab9i/scene.splinecode'
-
-const { load, reload, dispose, app } = useSpline(useTemplateRef('canvas'), {
-  scene: sceneUrl,
-  manual: true
-})
-
-function handleLoad() {
-  load(sceneUrl)
-}
-</script>
-
-<template>
-  <button @click="handleLoad">
-    加载场景
-  </button>
-  <button @click="reload">
-    重新加载
-  </button>
-  <button @click="dispose">
-    销毁
-  </button>
-  <div ref="canvas" style="width: 100%; height: 400px;" />
-</template>
-```
-
 ## API
 
 ### `useSpline(templateRef, options?)`
@@ -181,77 +224,82 @@ function handleLoad() {
 
 #### 参数
 
-| 参数          | 类型                       | 说明                  |
-| ------------- | -------------------------- | --------------------- |
-| `templateRef` | `TemplateRef<HTMLElement>` | Spline 容器的模板引用 |
-| `options`     | `UseSplineOptions`         | Spline 配置选项       |
+| 参数          | 类型                                    | 说明                        |
+| ------------- | --------------------------------------- | --------------------------- |
+| `templateRef` | `MaybeRefOrGetter<HTMLElement \| null>` | Spline 容器或画布的模板引用 |
+| `options`     | `UseSplineOptions`                      | Spline 配置选项             |
 
 #### UseSplineOptions
 
-| 选项              | 类型                       | 默认值  | 说明             |
-| ----------------- | -------------------------- | ------- | ---------------- |
-| `scene`           | `MaybeRefOrGetter<string>` | -       | 场景 URL         |
-| `manual`          | `boolean`                  | `false` | 是否手动控制加载 |
-| `disableAutoLoad` | `boolean`                  | `false` | 是否禁用自动加载 |
+| 选项                 | 类型                                                                         | 默认值 | 说明                                                        |
+| -------------------- | ---------------------------------------------------------------------------- | ------ | ----------------------------------------------------------- |
+| `scene`              | `MaybeRefOrGetter<string \| undefined>`                                      | -      | 场景 URL，变化时自动重新加载                                |
+| `autoLoad`           | `boolean`                                                                    | `true` | 是否自动加载场景，为 `false` 时需手动调用 `load` / `reload` |
+| `variables`          | `MaybeRefOrGetter<Record<string, string \| number \| boolean> \| undefined>` | -      | 场景变量，作为 `Application.load` 的第二个参数              |
+| `fetchOptions`       | `RequestInit`                                                                | -      | 加载场景时的 fetch 选项                                     |
+| `applicationOptions` | `SplineApplicationOptions`                                                   | -      | `Application` 构造选项，如 `renderMode`、`wasmPath`         |
 
 #### 返回值
 
-| 属性                   | 类型                       | 说明            |
-| ---------------------- | -------------------------- | --------------- |
-| `templateRef`          | `TemplateRef<HTMLElement>` | 容器引用        |
-| `app`                  | `Ref<Application \| null>` | Spline 应用实例 |
-| `isLoading`            | `Ref<boolean>`             | 加载状态        |
-| `error`                | `Ref<Error \| null>`       | 错误信息        |
-| `width`                | `Ref<number>`              | 容器宽度        |
-| `height`               | `Ref<number>`              | 容器高度        |
-| `load(sceneUrl)`       | `Function`                 | 加载场景        |
-| `reload()`             | `Function`                 | 重新加载        |
-| `dispose()`            | `Function`                 | 销毁实例        |
-| `onCreated(callback)`  | `Function`                 | 创建完成事件    |
-| `onLoaded(callback)`   | `Function`                 | 加载完成事件    |
-| `onError(callback)`    | `Function`                 | 错误事件        |
-| `onDisposed(callback)` | `Function`                 | 销毁事件        |
+| 属性                     | 类型                                                       | 说明                                 |
+| ------------------------ | ---------------------------------------------------------- | ------------------------------------ |
+| `app`                    | `ShallowRef<Application \| undefined>`                     | Spline 应用实例                      |
+| `isLoading`              | `ShallowRef<boolean>`                                      | 是否加载中                           |
+| `error`                  | `ShallowRef<Error \| null>`                                | 最近一次加载错误                     |
+| `ready`                  | `ComputedRef<boolean>`                                     | Spline 应用是否已创建                |
+| `width`                  | `Readonly<Ref<number>>`                                    | 容器宽度                             |
+| `height`                 | `Readonly<Ref<number>>`                                    | 容器高度                             |
+| `load(sceneUrl?)`        | `(sceneUrl?: string) => Promise<Application \| undefined>` | 加载场景，缺省使用 `scene`           |
+| `reload()`               | `() => Promise<Application \| undefined>`                  | 重新加载当前场景                     |
+| `setSize(width, height)` | `(width: number, height: number) => void`                  | 手动设置画布尺寸，会停止自动尺寸更新 |
+| `dispose()`              | `() => void`                                               | 销毁应用与画布，可重复调用           |
+| `onCreated(callback)`    | `EventHookOn<[Application]>`                               | 应用创建事件                         |
+| `onLoaded(callback)`     | `EventHookOn<[Application]>`                               | 场景加载完成事件                     |
+| `onError(callback)`      | `EventHookOn<[Error]>`                                     | 加载错误事件                         |
+| `onDisposed(callback)`   | `EventHookOn<[]>`                                          | 销毁事件                             |
 
 ## 类型定义
 
 ```ts
 import type { Application } from '@splinetool/runtime'
-import type { MaybeRefOrGetter, TemplateRef } from 'vue'
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, MaybeRefOrGetter, Ref, ShallowRef } from 'vue'
+
+export type SplineApplicationOptions = NonNullable<ConstructorParameters<typeof Application>[1]>
 
 export type UseSplineOptions = {
+  scene?: MaybeRefOrGetter<string | undefined>
   /**
-   * 场景 URL
+   * 是否自动加载场景
+   * @default true
    */
-  scene?: MaybeRefOrGetter<string>
-  /**
-   * 是否手动控制加载
-   * @default false
-   */
-  manual?: boolean
-  /**
-   * 是否禁用自动加载
-   * @default false
-   */
-  disableAutoLoad?: boolean
+  autoLoad?: boolean
+  variables?: MaybeRefOrGetter<Record<string, string | number | boolean> | undefined>
+  fetchOptions?: RequestInit
+  applicationOptions?: SplineApplicationOptions
 }
 
 export type UseSplineReturns = {
-  templateRef: TemplateRef<HTMLElement>
-  app: Ref<Application | null>
-  isLoading: Ref<boolean>
-  error: Ref<Error | null>
-  width: Ref<number>
-  height: Ref<number>
-  load: (sceneUrl: string) => Promise<void>
-  reload: () => void
+  app: ShallowRef<Application | undefined>
+  isLoading: ShallowRef<boolean>
+  error: ShallowRef<Error | null>
+  ready: ComputedRef<boolean>
+  width: Readonly<Ref<number>>
+  height: Readonly<Ref<number>>
+  load: (sceneUrl?: string) => Promise<Application | undefined>
+  reload: () => Promise<Application | undefined>
+  setSize: (width: number, height: number) => void
   dispose: () => void
-  onCreated: (callback: (app: Application) => void) => void
-  onLoaded: (callback: (app: Application) => void) => void
-  onError: (callback: (error: Error) => void) => void
-  onDisposed: (callback: () => void) => void
+  onCreated: EventHookOn<[Application]>
+  onLoaded: EventHookOn<[Application]>
+  onError: EventHookOn<[Error]>
+  onDisposed: EventHookOn<[]>
 }
 
-export declare function useSpline(templateRef: TemplateRef<HTMLElement>, options?: UseSplineOptions): UseSplineReturns
+export declare function useSpline(
+  templateRef: MaybeRefOrGetter<HTMLElement | null | undefined>,
+  options?: UseSplineOptions,
+): UseSplineReturns
 ```
 
 ## 在线文档
