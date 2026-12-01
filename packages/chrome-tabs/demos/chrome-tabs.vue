@@ -1,14 +1,15 @@
 <!-- eslint-disable no-alert -->
-<script setup lang='ts'>
-import type { TabsOption } from '@oiij/chrome-tabs'
+<script setup lang="ts">
+import type { TabItemKey, TabsOption, TabsTheme } from '@oiij/chrome-tabs'
 import { ChromeTabs } from '@oiij/chrome-tabs'
-import { h, reactive, ref } from 'vue'
+import { h, ref, shallowReactive } from 'vue'
 import CustomLoadingIcon from './icons/CustomLoadingIcon.vue'
 import DogIcon from './icons/DogIcon.vue'
 import MageDashboardPlusFill from './icons/MageDashboardPlusFill.vue'
 
-const value = ref<string | number>('tab1')
-const options: TabsOption[] = reactive([
+const theme = ref<TabsTheme>('light')
+const value = ref<TabItemKey | null>('tab1')
+const options = shallowReactive<TabsOption[]>([
   {
     key: 'tab1',
     label: 'Closable',
@@ -38,47 +39,60 @@ const options: TabsOption[] = reactive([
   },
   {
     key: 'tab6',
-    label: 'onClick',
-    onClick: () => {
-      alert('onClick')
-    },
+    label: 'ContextMenu',
+    onContextMenu: () => alert('contextmenu'),
   },
   {
     key: 'tab7',
-    label: 'onContextMenu',
-    onClick: () => {
-      alert('onContextMenu')
-    },
-  },
-  {
-    key: 'tab8',
-    label: 'onClose',
-    onClick: () => {
-      alert('onClose')
-    },
+    label: () => h('strong', 'VNode Label'),
   },
 ])
+
 function handleAdd() {
   const key = `tab${options.length + 1}`
-  options.push({
-    key,
-    label: key.toUpperCase(),
-  })
+  options.push({ key, label: key.toUpperCase(), closable: true })
   value.value = key
 }
-function onClose(v: string | number) {
-  const index = options.findIndex(f => f.key === v)
+
+function handleClose(key: TabItemKey) {
+  const index = options.findIndex(item => item.key === key)
+  if (index < 0)
+    return
   options.splice(index, 1)
-}
-function handleClick(key: string | number) {
-  value.value = key
+  if (value.value === key)
+    value.value = options[Math.min(index, options.length - 1)]?.key ?? null
 }
 </script>
 
 <template>
-  <ChromeTabs v-model:value="value" :options="options" addable @close="onClose" @add="handleAdd" @click="handleClick" />
+  <div class="demo">
+    <button type="button" class="demo-theme" @click="theme = theme === 'light' ? 'dark' : 'light'">
+      切换主题：{{ theme }}
+    </button>
+    <ChromeTabs
+      v-model:value="value"
+      :options="options"
+      :theme="theme"
+      addable
+      @add="handleAdd"
+      @close="handleClose"
+    />
+  </div>
 </template>
 
 <style scoped>
+.demo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
+.demo-theme {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
 </style>

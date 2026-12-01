@@ -9,29 +9,14 @@ Use Chrome-Tabs 是一个仿 Chrome 风格的标签页组件，为 Vue 3 应用�
 
 ## 特点
 
-### 🎨 Chrome 风格设计
-
-- 🖥️ 还原 Chrome 浏览器标签页外观
-- 🖱️ 支持标签页拖拽排序
-- ✨ 流畅的动画过渡效果
-
-### 🧩 模块化设计
-
-- 🏗️ 采用模块化架构，组件独立封装
-- 📦 支持按需导入，减小打包体积
-- 📁 清晰的文件结构，易于维护和扩展
-
-### 🔒 类型安全
-
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
-- ⚡ 支持 Vue 3 的 Composition API 类型系统
-
-### 🚀 轻量高效
-
-- 🪶 核心代码精简，无额外依赖
-- ⚡ 优化的性能表现，最小化运行时开销
-- 📉 支持 Tree Shaking，进一步减小打包体积
+- 🎨 还原 Chrome 浏览器标签页外观
+- 🌗 内置浅色 / 深色主题，支持自定义调色板
+- ✨ 流畅的进入、离开与排序过渡动画
+- 🖱️ 支持图标、加载态、禁用、可关闭等标签状态
+- ⌨️ 支持方向键、Home/End、Enter/Space、Delete 键盘操作
+- ♿ 完整的 `tablist` / `tab` ARIA 语义
+- 🪶 无额外运行时依赖，仅依赖 `vue` 与 workspace 内的 `@oiij/css-render`、`@oiij/use`
+- 📉 支持 Tree Shaking
 
 ## 安装
 
@@ -48,10 +33,9 @@ yarn add @oiij/chrome-tabs
 
 ## 依赖
 
-- `vue`: ^3.0.0
+- `vue`: ^3.5.0
 - `@oiij/css-render`: workspace:\*
 - `@oiij/use`: workspace:\*
-- `colord`: ^2.0.0
 
 ## 示例
 
@@ -75,32 +59,45 @@ const options = [
 </template>
 ```
 
-### 可关闭标签页
+### 深色主题与自定义颜色
 
 ```vue
 <script setup>
 import { ChromeTabs } from '@oiij/chrome-tabs'
-import { reactive, ref } from 'vue'
+import { ref } from 'vue'
 
+const theme = ref('dark')
 const value = ref('tab1')
-const options = reactive([
-  { key: 'tab1', label: '标签1', closable: true },
-  { key: 'tab2', label: '标签2', closable: true },
-  { key: 'tab3', label: '标签3', closable: true },
-])
-
-function onClose(key) {
-  const index = options.findIndex(f => f.key === key)
-  options.splice(index, 1)
+const options = [
+  { key: 'tab1', label: '标签1' },
+  { key: 'tab2', label: '标签2' },
+]
+const colors = {
+  background: '#E8F5E9',
+  active: '#C8E6C9',
+  primary: '#4CAF50',
+  text: '#1B5E20',
+}
+const darkColors = {
+  background: '#202124',
+  active: '#35363A',
+  primary: 'rgba(255, 255, 255, 0.12)',
+  text: '#F1F1F1',
 }
 </script>
 
 <template>
-  <ChromeTabs v-model:value="value" :options="options" @close="onClose" />
+  <ChromeTabs
+    v-model:value="value"
+    :options="options"
+    :theme="theme"
+    :colors="colors"
+    :dark-colors="darkColors"
+  />
 </template>
 ```
 
-### 可添加标签页
+### 可关闭与可添加
 
 ```vue
 <script setup>
@@ -118,9 +115,13 @@ function handleAdd() {
   value.value = key
 }
 
-function onClose(key) {
-  const index = options.findIndex(f => f.key === key)
+function handleClose(key) {
+  const index = options.findIndex(item => item.key === key)
+  if (index < 0)
+    return
   options.splice(index, 1)
+  if (value.value === key)
+    value.value = options[Math.min(index, options.length - 1)]?.key ?? null
 }
 </script>
 
@@ -130,32 +131,29 @@ function onClose(key) {
     :options="options"
     addable
     @add="handleAdd"
-    @close="onClose"
+    @close="handleClose"
   />
 </template>
 ```
 
-### 自定义颜色
+### 图标与加载态
 
 ```vue
 <script setup>
 import { ChromeTabs } from '@oiij/chrome-tabs'
-import { ref } from 'vue'
+import { h, ref } from 'vue'
+import HomeIcon from './icons/HomeIcon.vue'
 
-const value = ref('tab1')
+const value = ref('home')
 const options = [
-  { key: 'tab1', label: '标签1' },
-  { key: 'tab2', label: '标签2' },
+  { key: 'home', label: '首页', icon: () => h(HomeIcon), closable: true },
+  { key: 'loading', label: '加载中', loading: true },
+  { key: 'disabled', label: '禁用', disabled: true },
 ]
-const colors = {
-  background: '#E8F5E9',
-  active: '#C8E6C9',
-  primary: '#4CAF50',
-}
 </script>
 
 <template>
-  <ChromeTabs v-model:value="value" :options="options" :colors="colors" />
+  <ChromeTabs v-model:value="value" :options="options" />
 </template>
 ```
 
@@ -167,87 +165,121 @@ Chrome 标签页组件。
 
 #### Props
 
-| 属性           | 类型                      | 默认值  | 说明               |
-| -------------- | ------------------------- | ------- | ------------------ |
-| `value`        | `TabItemKey`              | -       | 当前激活的标签页键 |
-| `options`      | `TabsOption[]`            | `[]`    | 标签页选项配置     |
-| `colors`       | `object`                  | -       | 颜色配置           |
-| `dropdown`     | `boolean`                 | `false` | 是否显示下拉菜单   |
-| `addable`      | `boolean`                 | `false` | 是否可添加标签页   |
-| `loadingValue` | `TabItemKey`              | -       | 加载中的标签页键   |
-| `iconSize`     | `number`                  | `20`    | 图标大小           |
-| `contentClass` | `string`                  | -       | 内容区域类名       |
-| `contentStyle` | `CSSProperties \| string` | -       | 内容区域样式       |
+| 属性                | 类型                      | 默认值            | 说明                                                      |
+| ------------------- | ------------------------- | ----------------- | --------------------------------------------------------- |
+| `value`             | `TabItemKey \| null`      | `null`            | 当前激活的标签页键，支持 `v-model:value`                  |
+| `options`           | `TabsOption[]`            | `[]`              | 标签页选项                                                |
+| `colors`            | `TabsColors`              | -                 | 浅色主题颜色配置                                          |
+| `darkColors`        | `TabsColors`              | -                 | 深色主题颜色配置，未提供时使用内置深色调色板              |
+| `theme`             | `'light' \| 'dark'`       | `'light'`         | 主题                                                      |
+| `dropdown`          | `boolean`                 | `false`           | 是否显示下拉按钮，点击触发 `dropdown` 事件                |
+| `dropdownAriaLabel` | `string`                  | `'Show all tabs'` | 下拉按钮的无障碍标签                                      |
+| `addable`           | `boolean`                 | `false`           | 是否显示添加按钮                                          |
+| `addAriaLabel`      | `string`                  | `'Add tab'`       | 添加按钮的无障碍标签                                      |
+| `loadingValue`      | `TabItemKey`              | -                 | 外部指定的加载中标签页键，与选项内的 `loading` 为“或”关系 |
+| `iconSize`          | `number`                  | `20`              | 图标尺寸（px）                                            |
+| `contentClass`      | `string`                  | -                 | 滚动内容区域类名                                          |
+| `contentStyle`      | `CSSProperties \| string` | -                 | 滚动内容区域样式                                          |
 
 #### Events
 
-| 事件           | 参数                               | 说明                 |
-| -------------- | ---------------------------------- | -------------------- |
-| `update:value` | `(value: TabItemKey)`              | 激活标签页变化时触发 |
-| `click`        | `(key: TabItemKey, index: number)` | 点击标签页时触发     |
-| `contextmenu`  | `(key: TabItemKey, index: number)` | 右键点击标签页时触发 |
-| `close`        | `(key: TabItemKey, index: number)` | 关闭标签页时触发     |
-| `add`          | -                                  | 点击添加按钮时触发   |
+| 事件           | 参数                                               | 说明                           |
+| -------------- | -------------------------------------------------- | ------------------------------ |
+| `update:value` | `(value: TabItemKey \| null)`                      | 激活标签页变化时触发           |
+| `click`        | `(key: TabItemKey, index: number, ev: MouseEvent)` | 点击标签页时触发               |
+| `contextmenu`  | `(key: TabItemKey, index: number, ev: MouseEvent)` | 右键标签页时触发               |
+| `close`        | `(key: TabItemKey, index: number, ev: Event)`      | 关闭标签页时触发（含键盘删除） |
+| `add`          | -                                                  | 点击添加按钮时触发             |
+| `dropdown`     | `(ev: MouseEvent)`                                 | 点击下拉按钮时触发             |
 
 #### Slots
 
-| 插槽     | 说明     |
-| -------- | -------- |
-| `prefix` | 前缀内容 |
-| `suffix` | 后缀内容 |
+| 插槽     | 说明           |
+| -------- | -------------- |
+| `prefix` | 标签栏前缀内容 |
+| `suffix` | 标签栏后缀内容 |
+
+#### Expose
+
+| 名称           | 类型                  | 说明                            |
+| -------------- | --------------------- | ------------------------------- |
+| `activeIndex`  | `number`              | 当前激活索引，无激活项时为 `-1` |
+| `scrollToView` | `() => Promise<void>` | 滚动到当前激活标签              |
+
+#### 键盘操作
+
+| 按键                       | 行为                              |
+| -------------------------- | --------------------------------- |
+| `ArrowLeft` / `ArrowRight` | 切换到上一个 / 下一个可用标签     |
+| `Home` / `End`             | 切换到首个 / 最后一个可用标签     |
+| `Enter` / `Space`          | 激活当前聚焦标签                  |
+| `Delete` / `Backspace`     | 关闭当前聚焦标签（需 `closable`） |
 
 ### `<ChromeTabItem />`
 
-Chrome 标签页项组件。
+Chrome 标签页项组件，通常由 `ChromeTabs` 内部使用。
 
 #### Props
 
-| 属性          | 类型                  | 默认值  | 说明       |
-| ------------- | --------------------- | ------- | ---------- |
-| `itemKey`     | `TabItemKey`          | -       | 标签页键   |
-| `itemIndex`   | `number`              | -       | 标签页索引 |
-| `activeIndex` | `number`              | `0`     | 激活索引   |
-| `label`       | `string \| function`  | -       | 标签页标题 |
-| `icon`        | `function`            | -       | 标签页图标 |
-| `closable`    | `boolean \| function` | `false` | 是否可关闭 |
-| `disabled`    | `boolean \| function` | `false` | 是否禁用   |
-| `loading`     | `boolean \| function` | `false` | 是否加载中 |
-| `loadingIcon` | `function`            | -       | 加载图标   |
-| `iconSize`    | `number`              | `20`    | 图标大小   |
+| 属性        | 类型         | 默认值 | 说明                  |
+| ----------- | ------------ | ------ | --------------------- |
+| `option`    | `TabsOption` | -      | 标签页选项            |
+| `itemKey`   | `TabItemKey` | -      | 标签页键              |
+| `itemIndex` | `number`     | -      | 标签页索引            |
+| `active`    | `boolean`    | -      | 是否为当前激活项      |
+| `showLine`  | `boolean`    | -      | 是否展示右侧分隔线    |
+| `loading`   | `boolean`    | -      | 是否处于加载态        |
+| `focusable` | `boolean`    | -      | 是否可通过 Tab 键聚焦 |
+| `iconSize`  | `number`     | `20`   | 图标尺寸（px）        |
+
+#### Events
+
+| 事件          | 参数               | 说明             |
+| ------------- | ------------------ | ---------------- |
+| `select`      | `(ev: MouseEvent)` | 点击标签页时触发 |
+| `contextmenu` | `(ev: MouseEvent)` | 右键标签页时触发 |
+| `close`       | `(ev: MouseEvent)` | 关闭标签页时触发 |
 
 ## 类型定义
 
 ```ts
-import type { CSSProperties, VNode } from 'vue'
+import type { CSSProperties, VNodeChild } from 'vue'
 
-type VNodeChild = VNode | string | number | undefined | void | null | boolean
 type TabItemKey = string | number
+type TabsTheme = 'light' | 'dark'
 
-export type TabsOption = {
+type TabsColors = {
+  background?: string
+  active?: string
+  primary?: string
+  text?: string
+}
+
+type TabsOption = {
   key: TabItemKey
-  label: string | ((key: TabItemKey, index: number) => VNodeChild)
-  icon?: (key: TabItemKey, index: number) => VNodeChild
+  label: VNodeChild | ((key: TabItemKey, index: number) => VNodeChild)
+  icon?: VNodeChild | ((key: TabItemKey, index: number) => VNodeChild)
   closable?: boolean | ((key: TabItemKey, index: number) => boolean)
   disabled?: boolean | ((key: TabItemKey, index: number) => boolean)
   loading?: boolean | ((key: TabItemKey, index: number) => boolean)
-  loadingIcon?: (key: TabItemKey, index: number) => VNodeChild
+  loadingIcon?: VNodeChild | ((key: TabItemKey, index: number) => VNodeChild)
   onClick?: (key: TabItemKey, index: number, ev: MouseEvent) => void
   onContextMenu?: (key: TabItemKey, index: number, ev: MouseEvent) => void
-  onClose?: (key: TabItemKey, index: number, ev: MouseEvent) => void
+  onClose?: (key: TabItemKey, index: number, ev: Event) => void
   class?: string
   style?: CSSProperties | string
 }
 
-export type TabsProps = {
-  value?: TabItemKey
-  colors?: {
-    active?: string
-    primary?: string
-    background?: string
-  }
-  dropdown?: boolean
-  addable?: boolean
+type TabsProps = {
+  value?: TabItemKey | null
   options?: TabsOption[]
+  colors?: TabsColors
+  darkColors?: TabsColors
+  theme?: TabsTheme
+  dropdown?: boolean
+  dropdownAriaLabel?: string
+  addable?: boolean
+  addAriaLabel?: string
   loadingValue?: TabItemKey
   iconSize?: number
   contentClass?: string

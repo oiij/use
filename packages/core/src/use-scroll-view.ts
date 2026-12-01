@@ -40,6 +40,14 @@ export type ScrollViewOptions = {
    */
   scrollOffset?: number
   /**
+   * 滚动到元素时与容器边缘保留的间距（px）
+   *
+   * 仅当对应方向仍有隐藏内容时生效，滚动到首/尾时不会产生额外间距
+   * 未设置或小于等于 0 时使用 scrollIntoView 原生对齐
+   * @default 0
+   */
+  edgeGap?: number
+  /**
    * 滚动防抖延迟时间（毫秒）
    * @default 500
    */
@@ -53,6 +61,40 @@ export type ScrollViewOptions = {
    * scrollIntoView 的默认配置选项
    */
   scrollIntoViewOptions?: ScrollIntoViewOptions
+}
+
+/**
+ * 计算带边缘间距的滚动位置
+ *
+ * 元素靠近起始边缘时向起始方向留出间距，靠近结束边缘时向结束方向留出间距，
+ * 结果会被限制在 `[0, maxScrollPosition]` 内，因此到达首/尾且没有更多内容时不会产生额外间距
+ *
+ * @param scrollPosition 当前滚动位置
+ * @param maxScrollPosition 最大滚动位置
+ * @param startDelta 元素起始边缘相对容器起始边缘的偏移
+ * @param endDelta 元素结束边缘相对容器结束边缘的偏移
+ * @param gap 需要保留的间距（px）
+ * @returns 目标滚动位置
+ *
+ * @example
+ * ```ts
+ * resolveScrollPosition(0, 500, 10, -400, 24) // 0，已在首端不产生额外间距
+ * resolveScrollPosition(100, 500, 0, -400, 24) // 76，左侧仍有内容时留出间距
+ * ```
+ */
+export function resolveScrollPosition(
+  scrollPosition: number,
+  maxScrollPosition: number,
+  startDelta: number,
+  endDelta: number,
+  gap: number,
+): number {
+  let position = scrollPosition
+  if (startDelta < gap)
+    position += startDelta - gap
+  else if (endDelta > -gap)
+    position += endDelta + gap
+  return Math.min(Math.max(position, 0), Math.max(maxScrollPosition, 0))
 }
 
 /**
@@ -79,6 +121,7 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
     enableWheel = true,
     direction = 'vertical',
     scrollOffset = 0,
+    edgeGap = 0,
     debounceDelay = 500,
     autoScrollOnResize = true,
     scrollIntoViewOptions = {},
@@ -103,13 +146,40 @@ export function useScrollView(templateRef: MaybeRefOrGetter<HTMLElement | undefi
   }
 
   function scrollElementIntoView(element: Element, customOptions?: ScrollIntoViewOptions): void {
-    element.scrollIntoView({
+    const container = toValue(templateRef)
+    const mergedOptions: ScrollIntoViewOptions = {
       behavior: 'smooth',
       block: 'nearest',
       inline: 'nearest',
       ...scrollIntoViewOptions,
       ...customOptions,
-    })
+    }
+
+    if (container && edgeGap > 0) {
+      const isHorizontal = direction === 'horizontal'
+      const containerRect = container.getBoundingClientRect()
+      const elementRect = element.getBoundingClientRect()
+      const scrollPosition = isHorizontal ? container.scrollLeft : container.scrollTop
+      const maxScrollPosition = isHorizontal
+        ? container.scrollWidth - container.clientWidth
+        : container.scrollHeight - container.clientHeight
+      const target = resolveScrollPosition(
+        scrollPosition,
+        maxScrollPosition,
+        isHorizontal ? elementRect.left - containerRect.left : elementRect.top - containerRect.top,
+        isHorizontal ? elementRect.right - containerRect.right : elementRect.bottom - containerRect.bottom,
+        edgeGap,
+      )
+      if (target !== scrollPosition) {
+        container.scrollTo({
+          ...(isHorizontal ? { left: target } : { top: target }),
+          behavior: mergedOptions.behavior,
+        })
+      }
+      return
+    }
+
+    element.scrollIntoView(mergedOptions)
   }
 
   /**

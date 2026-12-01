@@ -47,6 +47,7 @@ yarn add @oiij/use
 | `enableWheel`           | `boolean`                    | `true`       | 是否启用滚轮滚动             |
 | `direction`             | `'horizontal' \| 'vertical'` | `'vertical'` | 滚动方向                     |
 | `scrollOffset`          | `number`                     | -            | 滚动偏移量                   |
+| `edgeGap`               | `number`                     | `0`          | 与容器边缘保留的间距         |
 | `debounceDelay`         | `number`                     | `500`        | 滚动防抖延迟时间（毫秒）     |
 | `autoScrollOnResize`    | `boolean`                    | `true`       | 是否在容器尺寸变化时自动滚动 |
 | `scrollIntoViewOptions` | `ScrollIntoViewOptions`      | -            | scrollIntoView 配置选项      |
@@ -87,6 +88,13 @@ export type ScrollViewOptions = {
    * 滚动偏移量
    */
   scrollOffset?: number
+  /**
+   * 滚动到元素时与容器边缘保留的间距（px）
+   *
+   * 仅当对应方向仍有隐藏内容时生效，滚动到首/尾时不会产生额外间距
+   * @default 0
+   */
+  edgeGap?: number
   /**
    * 滚动防抖延迟时间（毫秒）
    * @default 500
@@ -161,6 +169,19 @@ import { useScrollView } from '@oiij/use'
 const { scrollToNext, scrollToPrevious } = useScrollView(containerRef, {
   direction: 'horizontal',
   activeClassName: '.active'
+})
+```
+
+### 边缘留白
+
+滚动到激活元素时，如果该侧仍有隐藏内容，可与容器边缘保留间距，便于点击相邻元素；滚动到首/尾且没有更多内容时不会产生额外边距。
+
+```ts
+import { useScrollView } from '@oiij/use'
+
+const { scrollToView } = useScrollView(containerRef, {
+  direction: 'horizontal',
+  edgeGap: 24
 })
 ```
 
