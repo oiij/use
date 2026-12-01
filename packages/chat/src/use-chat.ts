@@ -1,3 +1,5 @@
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 import type { ChatAttachment, ChatAvailability, ChatMention, ChatMessage, ChatMessageStatus, ChatMessageType, ChatQuotedMessage, ChatSendInput, ChatUser, ServerWireMessage } from './types'
 import type { ChatUploadPresign } from './upload'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
@@ -163,7 +165,7 @@ export type UseChatOptions = {
  * send('大家好')
  * ```
  */
-export function useChat(options: UseChatOptions) {
+export function useChat(options: UseChatOptions): UseChatReturns {
   const {
     baseUrl,
     userId,
@@ -839,10 +841,84 @@ export function useChat(options: UseChatOptions) {
 /**
  * {@link useChat} 的返回类型，包含通道列表、激活状态、操作方法与会话事件
  * @example
- * const chat: UseChatReturn = useChat({
+ * const chat: UseChatReturns = useChat({
  *   baseUrl: 'http://localhost:3000',
  *   userId: 'u1',
  *   channels: ['room-1'],
  * })
  */
-export type UseChatReturn = ReturnType<typeof useChat>
+export type UseChatReturns = {
+  /** 全部通道状态列表 */
+  rooms: Ref<ChatRoomState[]>
+  /** 当前激活通道标识 */
+  activeId: Ref<string>
+  /** 当前激活通道状态，没有激活通道时为 undefined */
+  activeRoom: ComputedRef<ChatRoomState | undefined>
+  /** 当前激活通道的消息列表 */
+  activeMessages: ComputedRef<ChatMessage[]>
+  /** 全部通道的未读消息总数 */
+  unreadTotal: ComputedRef<number>
+  /** 是否已与信令服务建立连接 */
+  connected: Ref<boolean>
+  /** 最近一次连接错误 */
+  error: Ref<Event | null>
+  /** 当前用户可用状态 */
+  availability: Ref<ChatAvailability>
+  /** 当前用户状态补充说明 */
+  statusText: Ref<string | undefined>
+  /** 发送一条消息到指定通道，返回客户端生成的消息标识 */
+  send: (input: ChatSendInput, channelId?: string) => string
+  /** 上传文件并发送为指定通道的媒体消息，返回消息标识 */
+  sendMedia: (file: File, options?: {
+    channelId?: string
+    type?: ChatMessageType
+    content?: string
+    mentions?: string[]
+    quoteId?: string
+    onProgress?: (percent: number) => void
+  }) => Promise<string>
+  /** 通过预签名地址上传单个文件，返回可供发送的附件描述 */
+  uploadFile: (file: File, options?: { onProgress?: (percent: number) => void }) => Promise<ChatAttachment>
+  /** 重新发送指定消息 */
+  resend: (id: string, channelId?: string) => void
+  /** 切换当前激活通道并清除未读数 */
+  switchTo: (channelId: string) => void
+  /** 标记指定通道为已读 */
+  markRead: (channelId?: string, messageId?: string) => void
+  /** 按关键字检索通道历史消息 */
+  search: (channelId: string, query: string, limit?: number) => Promise<ChatMessage[]>
+  /** 发送「正在输入」通知 */
+  sendTyping: (channelId?: string) => void
+  /** 设置当前用户的可用状态 */
+  setAvailability: (value: ChatAvailability, text?: string) => void
+  /** 撤回指定消息 */
+  recallMessage: (id: string, channelId?: string) => void
+  /** 编辑指定消息的内容 */
+  editMessage: (id: string, content: string, channelId?: string) => void
+  /** 删除指定消息 */
+  deleteMessage: (id: string, channelId?: string) => void
+  /** 动态新增并订阅一个通道 */
+  join: (input: ChatRoomInput) => void
+  /** 取消订阅并移除一个通道 */
+  leave: (channelId: string) => void
+  /** 主动断开连接 */
+  disconnect: () => void
+  /** 收到通道消息事件 */
+  onMessage: EventHookOn<{ channelId: string, message: ChatMessage }>
+  /** 消息状态变更事件 */
+  onStatusChange: EventHookOn<{ channelId: string, id: string, status: ChatMessageStatus }>
+  /** 连接建立事件 */
+  onConnected: EventHookOn<void>
+  /** 连接错误事件 */
+  onError: EventHookOn<Event>
+  /** 他人正在输入事件 */
+  onTyping: EventHookOn<{ channelId: string, userId: string }>
+  /** 已读回执事件 */
+  onRead: EventHookOn<{ channelId: string, userId: string, messageIds: string[] }>
+  /** 消息删除事件 */
+  onMessageDeleted: EventHookOn<{ channelId: string, id: string }>
+  /** 消息撤回事件 */
+  onMessageRecalled: EventHookOn<ChatMessage>
+  /** 收到 @ 提及事件 */
+  onMention: EventHookOn<{ channelId: string, message: ChatMessage }>
+}

@@ -12,6 +12,18 @@ export type PeerSessionOptions = {
   onError: (error: unknown) => void
 }
 
+type PeerSession = {
+  peer: RTCPeerConnection
+  readonly channel: RTCDataChannel | undefined
+  readonly stream: MediaStream | undefined
+  createChannel: (label: string) => RTCDataChannel
+  addStream: (stream: MediaStream) => void
+  acceptOffer: (desc: RTCSessionDescriptionInit) => Promise<void>
+  acceptAnswer: (desc: RTCSessionDescriptionInit) => Promise<void>
+  addCandidate: (candidate: RTCIceCandidateInit) => Promise<void>
+  close: () => void
+}
+
 const STATUS_MAP: Record<RTCPeerConnectionState, RtcPeerStatus> = {
   new: 'new',
   connecting: 'connecting',
@@ -21,7 +33,7 @@ const STATUS_MAP: Record<RTCPeerConnectionState, RtcPeerStatus> = {
   closed: 'closed',
 }
 
-export function createPeerSession(options: PeerSessionOptions) {
+export function createPeerSession(options: PeerSessionOptions): PeerSession {
   const { key, polite, config, getSelfKey, sendSignal, onStatus, onChannel, onTrack, onError } = options
 
   const peer = new RTCPeerConnection(config)

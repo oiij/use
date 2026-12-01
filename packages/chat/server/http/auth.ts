@@ -1,4 +1,4 @@
-import type { H3Event } from 'h3'
+import type { EventHandlerWithFetch, H3Event } from 'h3'
 import type { ChatAuthHook } from '../core/types'
 import { defineEventHandler, HTTPError } from 'h3'
 import { resolveChatIdentity } from '../core/identity'
@@ -28,7 +28,7 @@ export function getChatUserId(event: H3Event): string | undefined {
  * app.use('/channels/**', guard)
  * ```
  */
-export function createChatAuthMiddleware(hook: ChatAuthHook) {
+export function createChatAuthMiddleware(hook: ChatAuthHook): EventHandlerWithFetch {
   return defineEventHandler(async (event) => {
     const identity = resolveChatIdentity(event.req)
     if (!identity) {

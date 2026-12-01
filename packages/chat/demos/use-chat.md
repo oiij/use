@@ -217,7 +217,7 @@ export type UseChatOptions = {
   presign?: ChatUploadPresign
 }
 
-export declare function useChat(options: UseChatOptions): UseChatReturn
+export declare function useChat(options: UseChatOptions): UseChatReturns
 ```
 
 ## 使用示例

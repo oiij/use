@@ -1,4 +1,5 @@
-import type { MaybeRefOrGetter } from 'vue'
+import type { EventHookOn } from '@vueuse/core'
+import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { RtcPeerState, RtcPeerStatus, RtcSignaling, RtcSignalMessage, RtcStatus } from './types'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { computed, markRaw, ref } from 'vue'
@@ -70,7 +71,7 @@ export type UseWebRTCOptions = RTCConfiguration & {
  * close('peer-1')
  * ```
  */
-export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebRTCOptions) {
+export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebRTCOptions): UseWebRTCReturns {
   const { protocols = [], transport, autoConnect = true, polite = 'auto', ...rtcConfig } = options ?? {}
   const supported = typeof RTCPeerConnection !== 'undefined'
 
@@ -311,7 +312,39 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
 
 /**
  * useWebRTC 函数的返回类型
+ * 包含本端标识、连接状态、对端状态与事件钩子
  * @example
  * const rtc: UseWebRTCReturns = useWebRTC('ws://localhost:4100/ws')
  */
-export type UseWebRTCReturns = ReturnType<typeof useWebRTC>
+export type UseWebRTCReturns = {
+  /** 本端唯一标识，信令注册完成前为 undefined */
+  id: Ref<string | undefined>
+  /** 整体连接状态 */
+  status: ComputedRef<RtcStatus>
+  /** 全部对端状态列表 */
+  peers: ComputedRef<RtcPeerState[]>
+  /** 已建立连接的对端标识列表 */
+  connected: ComputedRef<string[]>
+  /** 与指定对端建立数据通道，运行环境不支持 WebRTC 时返回 undefined */
+  connect: (key: string, options?: { label?: string, stream?: MediaStream }) => RTCDataChannel | undefined
+  /** 与指定对端建立媒体流连接 */
+  connectStream: (key: string, stream: MediaStream) => Promise<MediaStream>
+  /** 向指定对端发送数据，通道未就绪时返回 false */
+  send: (key: string, data: string | Blob | ArrayBuffer | ArrayBufferView) => boolean
+  /** 向所有已建立的对端广播数据 */
+  broadcast: (data: string | Blob | ArrayBuffer | ArrayBufferView) => void
+  /** 关闭与指定对端的连接 */
+  close: (key: string) => void
+  /** 销毁全部连接并关闭信令通道 */
+  destroy: () => void
+  /** 信令注册完成事件 */
+  onReady: EventHookOn<void>
+  /** 收到对端数据通道事件 */
+  onChannel: EventHookOn<{ key: string, channel: RTCDataChannel }>
+  /** 收到对端媒体流事件 */
+  onTrack: EventHookOn<{ key: string, stream: MediaStream }>
+  /** 对端连接状态变更事件 */
+  onStateChange: EventHookOn<{ key: string, status: RtcPeerStatus }>
+  /** 错误事件 */
+  onError: EventHookOn<{ error: unknown, key?: string }>
+}
