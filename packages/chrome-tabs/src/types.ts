@@ -1,5 +1,16 @@
 import type { CSSProperties, VNodeChild } from 'vue'
 
+declare module '@vue/reactivity' {
+  // eslint-disable-next-line ts/consistent-type-definitions -- 模块增强必须使用 interface 才能合并声明
+  interface RefUnwrapBailTypes {
+    /**
+     * VNodeChild 含递归数组类型，ref 深解包时会触发 TS2589（类型实例化过深）
+     * 这里将其加入解包豁免，避免 `ref<TabsOption[]>(...).value.find(...)` 报错
+     */
+    chromeTabsVNodeChild: VNodeChild
+  }
+}
+
 /**
  * 标签页键
  *
