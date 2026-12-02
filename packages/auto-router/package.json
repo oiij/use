@@ -47,9 +47,6 @@
     "vue": "^3.5.42",
     "vue-router": "^5.3.1"
   },
-  "dependencies": {
-    "es-toolkit": "^1.52.0"
-  },
   "devDependencies": {
     "vue": "^3.5.42",
     "vue-router": "^5.3.1"

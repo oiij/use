@@ -1,5 +1,5 @@
+import type { App, ComputedRef } from 'vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
-import { cloneDeep } from 'es-toolkit'
 import { computed, ref } from 'vue'
 import { deepSortRoutes, flattenRoutes } from './_utils'
 
@@ -11,13 +11,67 @@ declare module 'vue-router' {
 }
 
 /**
+ * 自动路由实例
+ *
+ * @example
+ * ```ts
+ * import { useAutoRouter } from '@oiij/auto-router'
+ *
+ * const { loading, routes, flattenRoutes, stop } = useAutoRouter()
+ * console.log(loading.value, routes.length)
+ * stop() // 释放导航守卫
+ * ```
+ */
+export type AutoRouterInstance = {
+  /**
+   * 路由加载状态
+   *
+   * 通过导航守卫自动管理，路由切换开始时为 `true`，切换完成后为 `false`
+   */
+  loading: ComputedRef<boolean>
+  /**
+   * 解析并排序后的路由配置
+   */
+  routes: RouteRecordRaw[]
+  /**
+   * 扁平化后的路由配置
+   */
+  flattenRoutes: RouteRecordRaw[]
+  /**
+   * 释放导航守卫
+   *
+   * @example
+   * ```ts
+   * stop()
+   * ```
+   */
+  stop: () => void
+}
+
+/**
+ * 自动路由 Vue 插件
+ *
+ * @example
+ * ```ts
+ * import { createAutoRouter } from '@oiij/auto-router'
+ *
+ * app.use(createAutoRouter(router, routes))
+ * ```
+ */
+export type AutoRouterPlugin = AutoRouterInstance & {
+  /**
+   * Vue 插件安装函数，由 `app.use()` 调用
+   */
+  install: (app: App) => void
+}
+
+/**
  * 设置自动路由
  *
  * 解析路由配置，注册导航守卫跟踪加载状态，返回路由工具集与清理函数
  *
  * @param router - Vue Router 实例
  * @param routes - 原始路由配置数组
- * @returns 自动路由实例
  *
  * @example
  * ```ts
@@ -30,8 +84,11 @@ declare module 'vue-router' {
  * // 应用卸载时清理导航守卫
  * stop()
  * ```
+ *
+ * **Returns**
+ * 自动路由实例，包含加载状态、排序后的路由配置、扁平化路由与清理方法
  */
-export function setupAutoRouter(router: Router, routes: readonly RouteRecordRaw[]) {
+export function setupAutoRouter(router: Router, routes: readonly RouteRecordRaw[]): AutoRouterInstance {
   const loading = ref(false)
 
   const stopBeforeEach = router.beforeEach(() => {
@@ -41,7 +98,8 @@ export function setupAutoRouter(router: Router, routes: readonly RouteRecordRaw[
     loading.value = false
   })
 
-  const sortedRoutes = deepSortRoutes(cloneDeep(routes))
+  // deepSortRoutes 已递归返回新数组与新对象，无需额外深拷贝
+  const sortedRoutes = deepSortRoutes(routes)
 
   return {
     loading: computed(() => loading.value),
@@ -54,11 +112,3 @@ export function setupAutoRouter(router: Router, routes: readonly RouteRecordRaw[
     },
   }
 }
-
-/**
- * 自动路由实例类型
- *
- * @remarks
- * 由 setupAutoRouter 函数返回的对象类型
- */
-export type AutoRouterInstance = ReturnType<typeof setupAutoRouter>

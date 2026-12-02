@@ -31,7 +31,3 @@ const { language, navigatorLanguage, locale, setLanguage } = useAutoI18n()
     </NFlex>
   </NFlex>
 </template>
-
-<style scoped>
-
-</style>

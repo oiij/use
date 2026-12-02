@@ -19,9 +19,8 @@ yarn add @oiij/auto-router
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `vue-router`: ^4.0.0
-- `es-toolkit`: ^1.0.0
+- `vue`: ^3.5.0
+- `vue-router`: ^5.0.0
 
 ## 基本使用
 

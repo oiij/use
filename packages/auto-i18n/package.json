@@ -1,14 +1,15 @@
 {
   "name": "@oiij/auto-i18n",
   "type": "module",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Vue I18n utilities and composables for Vue 3",
   "author": "oiij",
   "license": "MIT",
   "homepage": "https://github.com/oiij/use",
   "repository": {
     "type": "git",
-    "url": "git@github.com:oiij/use.git"
+    "url": "git@github.com:oiij/use.git",
+    "directory": "packages/auto-i18n"
   },
   "bugs": "https://github.com/oiij/use/issues",
   "keywords": [
@@ -18,14 +19,23 @@
     "composables"
   ],
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./setup-auto-i18n": {
+      "types": "./dist/setup-auto-i18n.d.mts",
+      "import": "./dist/setup-auto-i18n.mjs"
+    }
+  },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "files": [
     "LICENSE",
     "README.md",
-    "dist",
-    "package.json"
+    "dist"
   ],
   "scripts": {
     "dev": "tsdown --watch",
@@ -34,9 +44,9 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@vueuse/core": "^14.4.0",
-    "vue": "^3.5.42",
-    "vue-i18n": "^11.4.10"
+    "@vueuse/core": ">=10.0.0",
+    "vue": "^3.5.0",
+    "vue-i18n": ">=9.0.0"
   },
   "devDependencies": {
     "@vueuse/core": "^14.4.0",

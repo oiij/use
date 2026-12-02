@@ -19,9 +19,9 @@ yarn add @oiij/auto-i18n
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `vue-i18n`: ^9.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: >=10.0.0
+- `vue-i18n`: >=9.0.0
 
 ## 基本使用
 
@@ -72,35 +72,37 @@ app.mount('#app')
 
 #### Options
 
-| 选项                          | 类型                 | 默认值                        | 说明                           |
-| ----------------------------- | -------------------- | ----------------------------- | ------------------------------ |
-| `storageKey`                  | `string`             | `'__LANGUAGE_MODE_PERSIST__'` | 存储语言的键名                 |
-| `useStorageOptions`           | `UseStorageOptions`  | `{}`                          | 配置 useLocalStorage 选项      |
-| `useNavigatorLanguageOptions` | `ConfigurableWindow` | `{}`                          | 配置 useNavigatorLanguage 选项 |
+| 选项                          | 类型                 | 默认值                        | 说明                                           |
+| ----------------------------- | -------------------- | ----------------------------- | ---------------------------------------------- |
+| `storageKey`                  | `string`             | `'__LANGUAGE_MODE_PERSIST__'` | 存储语言的键名                                 |
+| `useStorageOptions`           | `UseStorageOptions`  | `{}`                          | 配置 useLocalStorage 选项                      |
+| `useNavigatorLanguageOptions` | `ConfigurableWindow` | `{}`                          | 配置 useNavigatorLanguage 选项                 |
+| `syncFromI18n`                | `boolean`            | `false`                       | 外部修改 `i18n.global.locale` 时是否回写持久化 |
 
-### `UseAutoI18n()`
+### `useAutoI18n()`
 
-获取自动国际化实例。
+在组件的 `setup` 中获取自动国际化实例。
 
 #### 返回值
 
-| 属性                | 类型                     | 说明                       |
-| ------------------- | ------------------------ | -------------------------- |
-| `language`          | `Ref<keyof T \| 'auto'>` | 语言设置，持久化存储       |
-| `navigatorLanguage` | `Ref<string>`            | 浏览器导航语言             |
-| `locale`            | `ComputedRef<keyof T>`   | 计算当前实际使用的语言环境 |
-| `setLocale(lang)`   | `Function`               | 设置语言环境               |
-| `setLanguage(lang)` | `Function`               | 设置语言（支持 'auto'）    |
+| 属性                | 类型                                       | 说明                                   |
+| ------------------- | ------------------------------------------ | -------------------------------------- |
+| `language`          | `RemovableRef<keyof T & string \| 'auto'>` | 语言设置，持久化存储                   |
+| `navigatorLanguage` | `Ref<string \| undefined>`                 | 浏览器导航语言（SSR 下为 `undefined`） |
+| `locale`            | `ComputedRef<keyof T & string>`            | 实际生效的语言环境（只读）             |
+| `setLocale(lang)`   | `Function`                                 | 设置语言环境，等价于 `setLanguage`     |
+| `setLanguage(lang)` | `Function`                                 | 设置语言（支持 `'auto'`）              |
+| `stop()`            | `Function`                                 | 释放内部 watcher 与事件监听            |
 
 ### `setupAutoI18n(i18n, options?)`
 
-设置自动国际化，提供国际化相关的工具方法和状态管理。
+设置自动国际化，提供国际化相关的工具方法和状态管理，调用返回的 `stop()` 释放内部 watcher。
 
 ## 类型定义
 
 ```ts
-import type { ConfigurableWindow, UseStorageOptions } from '@vueuse/core'
-import type { I18n } from 'vue-i18n'
+import type { ConfigurableWindow, RemovableRef, UseStorageOptions } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 
 export type AutoI18nOptions<T extends Record<string, unknown>> = {
   /**
@@ -111,34 +113,50 @@ export type AutoI18nOptions<T extends Record<string, unknown>> = {
   /**
    * 配置 useLocalStorage 选项
    */
-  useStorageOptions?: UseStorageOptions<keyof T | 'auto'>
+  useStorageOptions?: UseStorageOptions<keyof T & string | 'auto'>
   /**
    * 配置 useNavigatorLanguage 选项
    */
   useNavigatorLanguageOptions?: ConfigurableWindow
+  /**
+   * 外部直接修改 `i18n.global.locale` 时，是否将新值回写到持久化的语言设置
+   * @default false
+   */
+  syncFromI18n?: boolean
 }
 
 export type AutoI18nInstance<T extends Record<string, unknown>> = {
   /**
    * 语言设置，持久化存储
    */
-  language: Ref<keyof T | 'auto'>
+  language: RemovableRef<keyof T & string | 'auto'>
   /**
    * 浏览器导航语言
    */
   navigatorLanguage: Ref<string | undefined>
   /**
-   * 计算当前实际使用的语言环境
+   * 实际生效的语言环境（只读）
    */
-  locale: ComputedRef<keyof T>
+  locale: ComputedRef<keyof T & string>
   /**
    * 设置语言环境
    */
-  setLocale: (lang: keyof T) => void
+  setLocale: (lang: keyof T & string) => void
   /**
    * 设置语言
    */
-  setLanguage: (lang: keyof T | 'auto') => void
+  setLanguage: (lang: keyof T & string | 'auto') => void
+  /**
+   * 释放内部 watcher 与事件监听
+   */
+  stop: () => void
+}
+
+export type AutoI18nPlugin<T extends Record<string, unknown>> = AutoI18nInstance<T> & {
+  /**
+   * Vue 插件安装函数
+   */
+  install: (app: App) => void
 }
 ```
 
@@ -148,9 +166,9 @@ export type AutoI18nInstance<T extends Record<string, unknown>> = {
 
 ```vue
 <script setup>
-import { UseAutoI18n } from '@oiij/auto-i18n'
+import { useAutoI18n } from '@oiij/auto-i18n'
 
-const { language, navigatorLanguage, locale, setLanguage } = UseAutoI18n()
+const { language, navigatorLanguage, locale, setLanguage } = useAutoI18n()
 </script>
 
 <template>

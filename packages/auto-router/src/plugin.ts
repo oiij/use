@@ -13,8 +13,11 @@ import type { EditableTreeNode } from 'vue-router/unplugin'
  * // 路径: 01_home
  * // 结果: { sort: 1, name: '/home', path: '/home' }
  * ```
+ *
+ * **Returns**
+ * 无返回值，直接修改传入的路由节点
  */
-export function appendRouterMeta(route: EditableTreeNode) {
+export function appendRouterMeta(route: EditableTreeNode): void {
   const reg = /(\d+)[_-]/g
   const sort = route.path.match(/(\d+)[_-]/)?.[1]
   if (sort) {

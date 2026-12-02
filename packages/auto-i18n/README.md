@@ -42,9 +42,9 @@ yarn add @oiij/auto-i18n
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `vue-i18n`: ^9.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: >=10.0.0
+- `vue-i18n`: >=9.0.0
 
 ## 示例
 
@@ -123,48 +123,56 @@ const { language, navigatorLanguage, locale, setLocale, setLanguage } = useAutoI
 
 #### Options
 
-| 选项                          | 类型                 | 默认值                        | 说明                           |
-| ----------------------------- | -------------------- | ----------------------------- | ------------------------------ |
-| `storageKey`                  | `string`             | `'__LANGUAGE_MODE_PERSIST__'` | 存储语言的键名                 |
-| `useStorageOptions`           | `UseStorageOptions`  | `{}`                          | 配置 useLocalStorage 选项      |
-| `useNavigatorLanguageOptions` | `ConfigurableWindow` | `{}`                          | 配置 useNavigatorLanguage 选项 |
+| 选项                          | 类型                 | 默认值                        | 说明                                           |
+| ----------------------------- | -------------------- | ----------------------------- | ---------------------------------------------- |
+| `storageKey`                  | `string`             | `'__LANGUAGE_MODE_PERSIST__'` | 存储语言的键名                                 |
+| `useStorageOptions`           | `UseStorageOptions`  | `{}`                          | 配置 useLocalStorage 选项                      |
+| `useNavigatorLanguageOptions` | `ConfigurableWindow` | `{}`                          | 配置 useNavigatorLanguage 选项                 |
+| `syncFromI18n`                | `boolean`            | `false`                       | 外部修改 `i18n.global.locale` 时是否回写持久化 |
 
 ### `useAutoI18n()`
 
-获取自动国际化实例。
+在组件的 `setup` 中获取自动国际化实例。
 
 #### 返回值
 
-| 属性                | 类型                     | 说明                       |
-| ------------------- | ------------------------ | -------------------------- |
-| `language`          | `Ref<keyof T \| 'auto'>` | 语言设置，持久化存储       |
-| `navigatorLanguage` | `Ref<string>`            | 浏览器导航语言             |
-| `locale`            | `ComputedRef<keyof T>`   | 计算当前实际使用的语言环境 |
-| `setLocale(lang)`   | `Function`               | 设置语言环境               |
-| `setLanguage(lang)` | `Function`               | 设置语言（支持 'auto'）    |
+| 属性                | 类型                                       | 说明                                   |
+| ------------------- | ------------------------------------------ | -------------------------------------- |
+| `language`          | `RemovableRef<keyof T & string \| 'auto'>` | 语言设置，持久化存储                   |
+| `navigatorLanguage` | `Ref<string \| undefined>`                 | 浏览器导航语言（SSR 下为 `undefined`） |
+| `locale`            | `ComputedRef<keyof T & string>`            | 实际生效的语言环境（只读）             |
+| `setLocale(lang)`   | `Function`                                 | 设置语言环境，等价于 `setLanguage`     |
+| `setLanguage(lang)` | `Function`                                 | 设置语言（支持 `'auto'`）              |
+| `stop()`            | `Function`                                 | 释放内部 watcher 与事件监听            |
 
 ### `setupAutoI18n(i18n, options?)`
 
-设置自动国际化，提供国际化相关的工具方法和状态管理。
+设置自动国际化，提供国际化相关的工具方法和状态管理。不依赖 Vue 插件，可在应用外单独使用，调用返回的 `stop()` 释放内部 watcher。
 
 ## 类型定义
 
 ```ts
-import type { ConfigurableWindow, UseStorageOptions } from '@vueuse/core'
-import type { I18n } from 'vue-i18n'
+import type { ConfigurableWindow, RemovableRef, UseStorageOptions } from '@vueuse/core'
+import type { ComputedRef, Ref } from 'vue'
 
 export type AutoI18nOptions<T extends Record<string, unknown>> = {
   storageKey?: string
-  useStorageOptions?: UseStorageOptions<keyof T | 'auto'>
+  useStorageOptions?: UseStorageOptions<keyof T & string | 'auto'>
   useNavigatorLanguageOptions?: ConfigurableWindow
+  syncFromI18n?: boolean
 }
 
 export type AutoI18nInstance<T extends Record<string, unknown>> = {
-  language: Ref<keyof T | 'auto'>
+  language: RemovableRef<keyof T & string | 'auto'>
   navigatorLanguage: Ref<string | undefined>
-  locale: ComputedRef<keyof T>
-  setLocale: (lang: keyof T) => void
-  setLanguage: (lang: keyof T | 'auto') => void
+  locale: ComputedRef<keyof T & string>
+  setLocale: (lang: keyof T & string) => void
+  setLanguage: (lang: keyof T & string | 'auto') => void
+  stop: () => void
+}
+
+export type AutoI18nPlugin<T extends Record<string, unknown>> = AutoI18nInstance<T> & {
+  install: (app: App) => void
 }
 ```
 

@@ -47,9 +47,8 @@ yarn add @oiij/auto-router
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `vue-router`: ^4.0.0
-- `es-toolkit`: ^1.0.0
+- `vue`: ^3.5.0
+- `vue-router`: ^5.0.0
 
 ## 示例
 
@@ -137,7 +136,7 @@ const { loading, routes, flattenRoutes } = useAutoRouter()
 
 ### `setupAutoRouter(router, routes)`
 
-设置自动路由，解析路由配置，提供路由工具方法和状态管理。返回实例包含 `stop()` 用于清理导航守卫。
+设置自动路由，解析路由配置，提供路由工具方法和状态管理。返回实例包含 `stop()` 用于清理导航守卫；通过 `createAutoRouter` 安装时，应用卸载会自动调用 `stop()`。
 
 ### `appendRouterMeta(route)`
 
@@ -171,7 +170,7 @@ src/pages/
 ## 类型定义
 
 ```ts
-import type { ComputedRef } from 'vue'
+import type { App, ComputedRef } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 export type AutoRouterInstance = {
@@ -180,6 +179,10 @@ export type AutoRouterInstance = {
   flattenRoutes: RouteRecordRaw[]
   /** 释放导航守卫 */
   stop: () => void
+}
+
+export type AutoRouterPlugin = AutoRouterInstance & {
+  install: (app: App) => void
 }
 ```
 

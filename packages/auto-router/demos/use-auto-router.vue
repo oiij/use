@@ -51,7 +51,3 @@ const { loading, routes, flattenRoutes } = useAutoRouter()
     </NCard>
   </NFlex>
 </template>
-
-<style scoped>
-
-</style>
