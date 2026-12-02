@@ -61,7 +61,7 @@ export const presetFieldConfigs: Record<keyof PresetFieldType, PresetFieldConfig
 
 /**
  * 解析字段组件的绑定属性与插槽
- * 受控的 value / onUpdate:value 最后写入，避免被透传属性覆盖
+ * 受控的 value 最后写入，避免被透传属性覆盖；透传的 onUpdateValue / onUpdate:value 与内部更新回调合并触发，其返回值会作为 update:value 的值（返回 undefined 时沿用原值，onUpdate:value 优先）
  * @param config 字段渲染配置
  * @param options 值、空值、透传属性、插槽与更新回调
  * @param options.value 当前值
@@ -97,13 +97,25 @@ export function resolveFieldBindings(config: PresetFieldConfig, options: {
   const mergedProps = config.resolveProps ? config.resolveProps(rawProps) : rawProps
   const resolvedValue = config.resolveValue ? config.resolveValue(value) : value
   const fallbackValue = emptyValue === undefined ? config.emptyValue : emptyValue
+  const passThroughHandlers = [mergedProps.onUpdateValue, mergedProps['onUpdate:value']]
+    .flatMap(handler => (Array.isArray(handler) ? handler : handler ? [handler] : []))
+  const { 'onUpdate:value': _onUpdateValue, onUpdateValue: _onUpdateValueAlias, ...restProps } = mergedProps
 
   const bindings: Record<string, any> = config.bindValue === false
     ? { ...mergedProps }
     : {
-        ...mergedProps,
+        ...restProps,
         'value': resolvedValue === undefined ? (fallbackValue ?? null) : resolvedValue,
-        'onUpdate:value': onUpdateValue,
+        'onUpdate:value': (val: any) => {
+          const returned = passThroughHandlers.reduce<any>(
+            (acc, handler) => {
+              const result = handler(val)
+              return result !== undefined ? result : acc
+            },
+            undefined,
+          )
+          onUpdateValue?.(returned === undefined ? val : returned)
+        },
       }
 
   const mergedSlots = config.resolveSlots

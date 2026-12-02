@@ -184,8 +184,8 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : n
  * @template K 预设字段类型
  */
 export type PresetFieldOption<K extends keyof PresetFieldType = keyof PresetFieldType> = {
-  /** 透传属性，受控的 value / onUpdate:value 不可覆盖，默认 undefined */
-  props?: DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value' | 'onUpdate:value' | 'onUpdateValue'> & ClassStyle
+  /** 透传属性，value 受控不可透传；onUpdate:value / onUpdateValue 与内部更新回调合并触发，其返回值（非 undefined）会作为字段 update:value 的值，同时存在时 onUpdate:value 优先，默认 undefined */
+  props?: DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value'> & ClassStyle
   /** 插槽，默认 undefined */
   slots?: PresetFieldType[K]['slots']
 }
