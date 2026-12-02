@@ -39,7 +39,6 @@
 
 ### File Handling
 - jspdf ^4.2.1
-- xlsx ^0.18.5
 - file-saver ^2.0.5
 - jszip ^3.10.1
 

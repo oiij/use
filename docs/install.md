@@ -31,7 +31,6 @@ pnpm add @oiij/js-pdf
 pnpm add @oiij/ogl
 pnpm add @oiij/tiptap
 pnpm add @oiij/v-charts
-pnpm add @oiij/xlsx
 pnpm add @oiij/hucre
 pnpm add @oiij/utils
 ```
@@ -261,19 +260,6 @@ pnpm add @oiij/js-pdf
 - `jspdf`
 - `jszip`
 - `pdfjs-dist`
-- `file-saver`
-
-### @oiij/xlsx
-
-Excel 文件处理的工具。
-
-```bash
-pnpm add @oiij/xlsx
-```
-
-**依赖：**
-
-- `xlsx`
 - `file-saver`
 
 ### @oiij/hucre

@@ -34,7 +34,6 @@
 | `@oiij/spline` | Spline 3D |
 | `@oiij/three-js` | Three.js |
 | `@oiij/tiptap` | TipTap editor |
-| `@oiij/xlsx` | XLSX |
 | `@oiij/ai-editor` | AI editor |
 
 ## Key Commands

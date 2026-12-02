@@ -89,7 +89,6 @@ export default defineConfig({
           ...conversionPath('packages/v-charts/demos', '/v-charts'),
           ...conversionPath('packages/viselect/demos', '/viselect'),
           ...conversionPath('packages/web-rtc/demos', '/web-rtc'),
-          ...conversionPath('packages/xlsx/demos', '/xlsx'),
         ],
       },
 

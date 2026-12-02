@@ -63,7 +63,6 @@
     "@oiij/utils": "workspace:*",
     "@oiij/v-charts": "workspace:*",
     "@oiij/web-rtc": "workspace:*",
-    "@oiij/xlsx": "workspace:*",
     "colord": "^2.10.0",
     "naive-ui": "^2.45.3",
     "three": "^0.186.0",

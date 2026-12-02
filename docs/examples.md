@@ -155,12 +155,6 @@ A Vue Composable for VCharts
 
 访问 [VCharts 示例](/v-charts/use-v-charts) 查看完整示例列表
 
-### [@oiij/xlsx](https://www.npmjs.com/package/@oiij/xlsx)
-
-A Utils for Excel
-
-访问 [XLSX 示例](/xlsx/xlsx) 查看完整示例列表
-
 ### [@oiij/hucre](https://www.npmjs.com/package/@oiij/hucre)
 
 A Utils for Excel/CSV

@@ -231,18 +231,6 @@ pnpm add @oiij/v-charts
 
 [在线文档](https://oiij-use.vercel.app/v-charts/v-charts)
 
-### @oiij/xlsx
-
-[![NPM version](https://img.shields.io/npm/v/@oiij/xlsx)](https://www.npmjs.com/package/@oiij/xlsx)
-
-基于 SheetJS 的 Vue 3 封装，提供 Excel 文件处理功能。
-
-```bash
-pnpm add @oiij/xlsx
-```
-
-[在线文档](https://oiij-use.vercel.app/xlsx/xlsx)
-
 ## 在线文档
 
 [在线文档](https://oiij-use.vercel.app)
