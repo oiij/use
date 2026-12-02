@@ -179,13 +179,30 @@ export type PresetFieldValueMap = {
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never
 
+type MaybeArray<T> = T | T[]
+
+/** 透传更新回调，value / 返回值类型随字段类型精确关联 */
+
+/**
+ * 透传更新回调，返回值（非 undefined）会作为字段 update:value 的值
+ * 透传更新回调，返回值（非 undefined）会作为字段 update:value 的值
+ */
+type PresetFieldUpdateProps<K extends keyof PresetFieldType> = {
+  /** naive-ui 风格回调，优先于 onUpdateValue */
+  'onUpdate:value'?: MaybeArray<(value: PresetFieldValueMap[K], ...args: any[]) => PresetFieldValueMap[K] | void>
+  /** 驼峰兼容回调，onUpdate:value 优先 */
+  'onUpdateValue'?: MaybeArray<(value: PresetFieldValueMap[K], ...args: any[]) => PresetFieldValueMap[K] | void>
+}
+
 /**
  * 预设字段选项配置
  * @template K 预设字段类型
  */
 export type PresetFieldOption<K extends keyof PresetFieldType = keyof PresetFieldType> = {
   /** 透传属性，value 受控不可透传；onUpdate:value / onUpdateValue 与内部更新回调合并触发，其返回值（非 undefined）会作为字段 update:value 的值，同时存在时 onUpdate:value 优先，默认 undefined */
-  props?: DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value'> & ClassStyle
+  props?: K extends keyof PresetFieldType
+    ? DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value' | 'onUpdate:value' | 'onUpdateValue'> & ClassStyle & PresetFieldUpdateProps<K>
+    : never
   /** 插槽，默认 undefined */
   slots?: PresetFieldType[K]['slots']
 }

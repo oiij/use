@@ -4,7 +4,7 @@ import type { ComponentExposed } from 'vue-component-type-helpers'
 import type { DataObject } from '../../composables/use-data-request'
 import type { UseNaiveFormClearRules, UseNaiveFormReturns, UseNaiveFormRules } from '../../composables/use-naive-form'
 import type { ClassStyle } from '../_utils/types'
-import type { PresetFieldOptions, PresetFieldType } from '../preset-field/index'
+import type { PresetFieldOption, PresetFieldType } from '../preset-field/index'
 import type PresetForm from './PresetForm.vue'
 
 export type { UseNaiveFormRules } from '../../composables/use-naive-form'
@@ -36,9 +36,14 @@ export type PresetFormItemProps = Omit<FormItemProps & GridItemProps, 'label' | 
  * 预设表单选项项
  * @template V 表单值类型
  */
-export type PresetFormOptionItem<V extends DataObject = DataObject> = PresetFieldOptions & {
-  /** 输入类型 */
-  type?: keyof PresetFieldType
+export type PresetFormOptionItem<V extends DataObject = DataObject> = {
+  [K in keyof PresetFieldType]: PresetFormOptionItemBase<V> & PresetFieldOption<K> & {
+    /** 输入类型，明确指定后可精确推导 props 中的回调类型 */
+    type?: K
+  }
+}[keyof PresetFieldType]
+
+type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
   /** 字段键名 */
   key?: keyof V
   /** 标签 */

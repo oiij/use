@@ -91,12 +91,20 @@ yarn add @oiij/naive-ui
 | `itemProps`  | `PresetFormItemProps`                         | 透传给 `<n-form-item>` / `<n-gi>` 的配置；不能覆盖 label / path / rule；`offset` / `suffix` 会被拆出来传给 `n-gi` |
 | `render`     | `(params) => VNode \| null`                   | 自定义渲染函数，params 为 `PresetFormExpose<V> & { overflow: boolean }`                                           |
 | `emptyValue` | `any`                                         | 字段空值/重置值：同时用于 NPresetField 的 emptyValue 与表单 clear                                                 |
-| _...其余_    | `PresetFieldOptions` 展开                     | 透传给 `<n-preset-field>` 的配置（`props` / `slots`）                                                             |
+| `type`       | `keyof PresetFieldType`                       | 输入类型；明确指定后可精确推导 `props`（含 `onUpdate:value` 回调）的类型                                          |
+| _...其余_    | `PresetFieldOption<K>` 展开                   | 透传给 `<n-preset-field>` 的配置（`props` / `slots`），`K` 随 `type` 精准关联                                     |
 
 ## 类型定义
 
 ```ts
-export type PresetFormOptionItem<V extends DataObject = DataObject> = PresetFieldOptions & {
+export type PresetFormOptionItem<V extends DataObject = DataObject> = {
+  [K in keyof PresetFieldType]: PresetFormOptionItemBase<V> & PresetFieldOption<K> & {
+    /** 输入类型，明确指定后可精确推导 props 中的回调类型 */
+    type?: K
+  }
+}[keyof PresetFieldType]
+
+type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
   /** 字段键名 */
   key?: keyof V
   /** 标签 */
@@ -286,6 +294,67 @@ const options = [
     render: ({ overflow }) => {
       return h('span', {}, overflow ? '（溢出）' : '')
     }
+  },
+]
+</script>
+
+<template>
+  <NPresetForm :values="values" :options="options" />
+</template>
+```
+
+### 字段值联动（透传 onUpdate:value）
+
+`options.props` 中的 `onUpdate:value` / `onUpdateValue` 会与字段内部更新回调合并触发；其返回值（非 `undefined`）会作为字段 `update:value` 的值，可用于联动其他字段或做值转换（两者同时存在时 `onUpdate:value` 优先）。
+
+> 指定 `type` 后 `val` 会精确推断为该字段的值类型（如 `select` → `string | number | Array<string | number> | null`），仍需按需收窄后再赋给具体字段。
+
+```vue
+<script setup>
+import { NPresetForm } from '@oiij/naive-ui'
+import { ref } from 'vue'
+
+const plans = [
+  { label: '基础版 - 100 元/年', value: 'basic', price: 100 },
+  { label: '专业版 - 300 元/年', value: 'pro', price: 300 },
+]
+
+const values = ref({ plan: null, price: 0, code: '' })
+
+const options = [
+  {
+    key: 'plan',
+    label: '套餐',
+    type: 'select',
+    props: {
+      'options': plans.map(({ label, value }) => ({ label, value })),
+      'onUpdate:value': (val) => {
+        // 返回值会作为字段 update:value 的值；同步外部 values 以联动其它字段
+        const plan = typeof val === 'string' ? val : null
+        values.value.plan = plan
+        values.value.price = plans.find(p => p.value === plan)?.price ?? 0
+        return plan
+      },
+    },
+  },
+  {
+    key: 'price',
+    label: '价格',
+    type: 'input-number',
+    props: { disabled: true },
+  },
+  {
+    key: 'code',
+    label: '编码',
+    type: 'input',
+    props: {
+      // 返回值会回写到字段值：自动去除首尾空格并转为大写
+      'onUpdate:value': (val) => {
+        const next = typeof val === 'string' ? val.trim().toUpperCase() : ''
+        values.value.code = next
+        return next
+      },
+    },
   },
 ]
 </script>

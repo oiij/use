@@ -34,12 +34,12 @@ yarn add @oiij/naive-ui
 
 #### Props
 
-| 属性         | 类型                        | 说明                                                                                                                                                           |
-| ------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`       | `keyof PresetFieldType`     | 输入类型                                                                                                                                                       |
-| `value`      | `PresetFieldValueMap[type]` | 输入的值，类型随 type 自动关联                                                                                                                                 |
-| `emptyValue` | `PresetFieldValueMap[type]` | 值为 undefined 时的空值，优先于内置空值                                                                                                                        |
-| `options`    | `PresetFieldOption<K>`      | 输入框配置（属性与插槽）；`options.props` 已排除受控键，不能覆盖 `value` / `onUpdate:value`（绑定顺序为「透传 props 在前，受控 value / onUpdate:value 在后」） |
+| 属性         | 类型                        | 说明                                                                                                                                                                                                                |
+| ------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`       | `keyof PresetFieldType`     | 输入类型                                                                                                                                                                                                            |
+| `value`      | `PresetFieldValueMap[type]` | 输入的值，类型随 type 自动关联                                                                                                                                                                                      |
+| `emptyValue` | `PresetFieldValueMap[type]` | 值为 undefined 时的空值，优先于内置空值                                                                                                                                                                             |
+| `options`    | `PresetFieldOption<K>`      | 输入框配置（属性与插槽）；`options.props` 仅排除受控的 `value`，`onUpdate:value` / `onUpdateValue` 可透传并与内部更新回调合并，其返回值（非 `undefined`）作为 `update:value` 的值，同时存在时 `onUpdate:value` 优先 |
 
 #### Events
 
@@ -90,12 +90,19 @@ export type PresetFieldValueMap = {
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never
 
+type MaybeArray<T> = T | T[]
+
+type PresetFieldUpdateProps<K extends keyof PresetFieldType> = {
+  /** 返回值（非 undefined）会作为字段 update:value 的值，value / 返回值类型随 K 精确关联 */
+  'onUpdate:value'?: MaybeArray<(value: PresetFieldValueMap[K], ...args: any[]) => PresetFieldValueMap[K] | void>
+  'onUpdateValue'?: MaybeArray<(value: PresetFieldValueMap[K], ...args: any[]) => PresetFieldValueMap[K] | void>
+}
+
 export type PresetFieldOption<K extends keyof PresetFieldType = keyof PresetFieldType> = {
-  /** 透传属性，受控的 value / onUpdate:value / onUpdateValue 不可覆盖 */
-  props?: DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value' | 'onUpdate:value' | 'onUpdateValue'> & {
-    style?: CSSProperties
-    class?: string
-  }
+  /** 透传属性，value 受控不可透传；onUpdate:value / onUpdateValue 与内部更新回调合并，返回值作为 update:value 的值 */
+  props?: K extends keyof PresetFieldType
+    ? DistributiveOmit<NonNullable<PresetFieldType[K]['props']>, 'value' | 'onUpdate:value' | 'onUpdateValue'> & { style?: CSSProperties, class?: string } & PresetFieldUpdateProps<K>
+    : never
   slots?: PresetFieldType[K]['slots']
 }
 
