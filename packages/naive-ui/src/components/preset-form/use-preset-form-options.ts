@@ -32,7 +32,7 @@ export function usePresetFormOptions<V extends DataObject = DataObject>(options:
   })
 
   function createOptionRenderProps(option: PresetFormOptionItem<V>) {
-    const { key, label, required, span, rule, itemProps, render, type, emptyValue, ...inputOption } = option
+    const { key, label, required, span, rule, itemProps, render, type, emptyValue, clearValue: _clearValue, ...inputOption } = option
     const { offset, suffix, ...extraItemProps } = itemProps ?? {}
 
     const normalizedKey = typeof key === 'string' || typeof key === 'number' ? String(key) : undefined

@@ -9,8 +9,12 @@ const value = ref('')
 <template>
   <NFlex vertical>
     <NPresetField v-model:value="value" type="input" />
+    <NPresetField type="auto-complete" />
+    <NPresetField type="mention" />
     <pre>值：{{ value }}</pre>
-    <NPresetField type="button" :options="{ props: { label: '按钮' } }" />
+    <NPresetField type="button" :options="{ props: { content: '按钮' } }" />
+    <NPresetField type="divider" :options="{ props: { content: '分割线' } }" />
+    <NPresetField type="label" :options="{ props: { content: '文字标签' } }" />
     <NPresetField type="color-picker" />
     <NPresetField type="checkbox" :options="{ props: { options: [{ label: '1', value: 1 }, { label: '2', value: 2 }] } }" />
     <NPresetField type="date-picker" />

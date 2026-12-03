@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 import type { PresetFieldType } from './index'
-import { NButton, NCheckbox, NCheckboxGroup, NColorPicker, NDatePicker, NDivider, NDynamicTags, NInput, NInputNumber, NRadio, NRadioGroup, NRate, NSelect, NSlider, NSwitch, NTimePicker } from 'naive-ui'
+import { NAutoComplete, NButton, NCheckbox, NCheckboxGroup, NColorPicker, NDatePicker, NDivider, NDynamicTags, NInput, NInputGroupLabel, NInputNumber, NMention, NRadio, NRadioGroup, NRate, NSelect, NSlider, NSwitch, NTimePicker } from 'naive-ui'
 import { h } from 'vue'
 import { NSearchInput } from '../search-input/index'
 
@@ -26,9 +26,10 @@ export const presetFieldConfigs: Record<keyof PresetFieldType, PresetFieldConfig
   'button': {
     component: NButton,
     bindValue: false,
-    resolveProps: ({ label: _label, ...props }) => props,
-    resolveSlots: ({ props, slots }) => ({ default: () => props?.label, ...slots }),
+    resolveProps: ({ content: _content, ...props }) => props,
+    resolveSlots: ({ props, slots }) => ({ default: () => props?.content, ...slots }),
   },
+  'auto-complete': { component: NAutoComplete, emptyValue: null },
   'color-picker': { component: NColorPicker, emptyValue: null },
   'checkbox': {
     component: NCheckboxGroup,
@@ -36,7 +37,12 @@ export const presetFieldConfigs: Record<keyof PresetFieldType, PresetFieldConfig
     resolveProps: ({ options: _options, ...props }) => props,
     resolveSlots: ({ props, slots }) => ({ default: () => props?.options?.map((option: any) => h(NCheckbox, { ...option })), ...slots }),
   },
-  'divider': { component: NDivider, bindValue: false },
+  'divider': {
+    component: NDivider,
+    bindValue: false,
+    resolveProps: ({ content: _content, ...props }) => props,
+    resolveSlots: ({ props, slots }) => ({ default: () => props?.content, ...slots }),
+  },
   'date-picker': {
     component: NDatePicker,
     emptyValue: null,
@@ -45,6 +51,7 @@ export const presetFieldConfigs: Record<keyof PresetFieldType, PresetFieldConfig
   'dynamic-tags': { component: NDynamicTags, emptyValue: [] },
   'input': { component: NInput, emptyValue: null },
   'input-number': { component: NInputNumber, emptyValue: null },
+  'mention': { component: NMention, emptyValue: null },
   'radio': {
     component: NRadioGroup,
     emptyValue: null,
@@ -57,6 +64,12 @@ export const presetFieldConfigs: Record<keyof PresetFieldType, PresetFieldConfig
   'slider': { component: NSlider, emptyValue: null },
   'switch': { component: NSwitch, emptyValue: false },
   'time-picker': { component: NTimePicker, emptyValue: null },
+  'label': {
+    component: NInputGroupLabel,
+    bindValue: false,
+    resolveProps: ({ content: _content, ...props }) => props,
+    resolveSlots: ({ props, slots }) => ({ default: () => props?.content, ...slots }),
+  },
 }
 
 /**

@@ -20,27 +20,33 @@ export type UseNaiveFormClearRules<T extends DataObject = DataObject> = {
   number?: number | null
   /** 布尔类型的默认值，默认 null */
   boolean?: boolean | null
+  /** 数组类型的默认值，默认清空原数组 */
+  array?: JSONValue[]
+  /** 对象类型的默认值，默认递归清空原对象 */
+  object?: { [x: string]: JSONValue }
 } & {
-  /** 按字段名指定的清空值，优先级高于类型默认值（string/number/boolean 为类型保留键） */
-  [K in Exclude<keyof T, 'string' | 'number' | 'boolean'>]?: unknown
+  /** 按字段名指定的清空值，优先级高于类型默认值（string/number/boolean/array/object 为类型保留键） */
+  [K in Exclude<keyof T, 'string' | 'number' | 'boolean' | 'array' | 'object'>]?: unknown
 }
 
 type JSONValue = string | number | boolean | null | { [x: string]: JSONValue } | JSONValue[]
 
 /**
  * 递归清空 JSON 兼容对象的每个字段
- * 遍历 plain object 的自有键，优先使用按字段名指定的清空值，其余按 string/number/boolean 类型默认值重置
- * 字段级规则只匹配当前对象层级的键，更深层对象使用类型默认值；数组直接清空
+ * 遍历 plain object 的自有键，优先使用按字段名指定的清空值，其余按 string/number/boolean/array/object 类型默认值重置
+ * 字段级规则只匹配当前对象层级的键，更深层对象使用类型默认值；未指定 array/object 默认值时数组原地清空、对象递归清空
  * Date / Map / Set / File 等非 JSON 兼容值保持原样不处理
  * @template T 仅支持 JSON 兼容值（string | number | boolean | null | 数组 | 普通对象）
  * @param obj 要清空的目标对象，会被原地修改
- * @param rules 可选的类型默认值与字段级清空值，不传则使用内置默认值（string=null / number=null / boolean=null）
+ * @param rules 可选的类型默认值与字段级清空值，不传则使用内置默认值（string=null / number=null / boolean=null / array=清空 / object=递归清空）
  */
 function clearObjectValues<T extends JSONValue>(obj: T, rules?: UseNaiveFormClearRules): T {
-  const { string: _string = null, number: _number = null, boolean: _boolean = null, ...fieldRules } = rules ?? {}
-  const typeRules = { string: _string, number: _number, boolean: _boolean } as UseNaiveFormClearRules
+  const { string: _string = null, number: _number = null, boolean: _boolean = null, array: _array, object: _object, ...fieldRules } = rules ?? {}
+  const typeRules = { string: _string, number: _number, boolean: _boolean, array: _array, object: _object } as UseNaiveFormClearRules
 
   if (Array.isArray(obj)) {
+    if (_array !== undefined)
+      return cloneDeep(_array) as T
     obj.length = 0
     return obj
   }
@@ -53,9 +59,17 @@ function clearObjectValues<T extends JSONValue>(obj: T, rules?: UseNaiveFormClea
         continue
       }
       const val = record[key]
-      if (val !== undefined && val !== null) {
-        record[key] = clearObjectValues(val as JSONValue, typeRules)
+      if (val === undefined || val === null)
+        continue
+      if (_array !== undefined && Array.isArray(val)) {
+        record[key] = cloneDeep(_array)
+        continue
       }
+      if (_object !== undefined && isPlainObject(val)) {
+        record[key] = cloneDeep(_object)
+        continue
+      }
+      record[key] = clearObjectValues(val as JSONValue, typeRules)
     }
     return obj
   }

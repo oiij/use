@@ -19,8 +19,8 @@ const emit = defineEmits<{
 const mergedClearRules = computed<UseNaiveFormClearRules<V>>(() => {
   const rules = { ...toValue(clearRules) } as Record<string, unknown>
   for (const option of options ?? []) {
-    if (typeof option.key === 'string' && option.emptyValue !== undefined)
-      rules[option.key] = option.emptyValue
+    if (typeof option.key === 'string' && option.clearValue !== undefined)
+      rules[option.key] = option.clearValue
   }
   return rules as UseNaiveFormClearRules<V>
 })
@@ -90,8 +90,8 @@ defineExpose(expose)
           <NCollapseTransition :key="group.map(i => [i.key, i.label, i.required, i.span].join(':')).join('|')" :show="wrapped ? collapsed : true">
             <NGrid v-bind="gridProps">
               <NGi
-                v-for="{ span, offset, suffix, label, key, rule, itemProps, render, inputOption, rawKey, required, type, emptyValue } in group"
-                :key="String(rawKey)"
+                v-for="({ span, offset, suffix, label, key, rule, itemProps, render, inputOption, rawKey, required, type, emptyValue }, index) in group"
+                :key="rawKey == null ? `preset-option-${index}` : String(rawKey)"
                 :span="span"
                 v-bind="{ offset, suffix }"
               >

@@ -1,4 +1,4 @@
-import type { ButtonProps, CheckboxGroupProps, CheckboxProps, ColorPickerProps, DatePickerProps, DividerProps, DynamicTagsOption, DynamicTagsProps, InputNumberProps, InputProps, RadioGroupProps, RadioProps, RateProps, SelectProps, SliderProps, SwitchProps, TimePickerProps } from 'naive-ui'
+import type { AutoCompleteDefaultSlotProps, AutoCompleteProps, ButtonProps, CheckboxGroupProps, CheckboxProps, ColorPickerProps, DatePickerProps, DividerProps, DynamicTagsOption, DynamicTagsProps, InputGroupLabelProps, InputNumberProps, InputProps, MentionProps, RadioGroupProps, RadioProps, RateProps, SelectProps, SliderProps, SwitchProps, TimePickerProps } from 'naive-ui'
 import type { VNode, VNodeArrayChildren } from 'vue'
 import type { ClassStyle } from '../_utils/types'
 import type { SearchInputProps } from '../search-input/index'
@@ -14,11 +14,21 @@ export type PresetFieldType = {
   /** 按钮 */
   'button': {
     /** 属性 */
-    props?: ButtonProps & { label?: string }
+    props?: ButtonProps & { content?: RawChildren }
     /** 插槽 */
     slots?: {
       default?: () => RawChildren
       icon?: () => RawChildren
+    }
+  }
+  /** 自动填充 */
+  'auto-complete': {
+    props?: AutoCompleteProps
+    slots?: {
+      default?: (info: AutoCompleteDefaultSlotProps) => RawChildren
+      empty?: () => RawChildren
+      prefix?: () => RawChildren
+      suffix?: () => RawChildren
     }
   }
   /** 颜色选择器 */
@@ -38,7 +48,7 @@ export type PresetFieldType = {
   }
   /** 分割线 */
   'divider': {
-    props?: DividerProps
+    props?: DividerProps & { content?: RawChildren }
     slots?: {
       default?: () => RawChildren
     }
@@ -77,6 +87,14 @@ export type PresetFieldType = {
       minusIcon?: () => RawChildren
       prefix?: () => RawChildren
       suffix?: () => RawChildren
+    }
+  }
+  /** 提及 */
+  'mention': {
+    props?: MentionProps
+    slots?: {
+      default?: () => RawChildren
+      empty?: () => RawChildren
     }
   }
   /** 搜索框 */
@@ -138,6 +156,13 @@ export type PresetFieldType = {
       icon?: () => RawChildren
     }
   }
+  /** 文字标签 */
+  'label': {
+    props?: InputGroupLabelProps & { content?: RawChildren }
+    slots?: {
+      default?: () => RawChildren
+    }
+  }
 }
 
 /**
@@ -147,6 +172,8 @@ export type PresetFieldType = {
 export type PresetFieldValueMap = {
   /** 按钮，无值 */
   'button': never
+  /** 自动填充值 */
+  'auto-complete': string | null
   /** 颜色选择器值 */
   'color-picker': string | null
   /** 复选框值 */
@@ -161,6 +188,8 @@ export type PresetFieldValueMap = {
   'input': string | null
   /** 数字输入框值 */
   'input-number': number | null
+  /** 提及值 */
+  'mention': string | null
   /** 搜索框值 */
   'search': string | null
   /** 单选框值 */
@@ -175,6 +204,8 @@ export type PresetFieldValueMap = {
   'switch': boolean
   /** 时间选择器值 */
   'time-picker': number | null
+  /** 文字标签，无值 */
+  'label': never
 }
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : never

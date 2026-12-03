@@ -34,7 +34,7 @@ yarn add @oiij/naive-ui
 | `values`     | `MaybeRefOrGetter<V>`                         | 表单初始值；响应式，外部变化会同步到内部 formValues                      |
 | `options`    | `PresetFormOptions<V>`                        | 表单项配置数组                                                           |
 | `rules`      | `UseNaiveFormRules<V>`                        | Naive UI 点路径规则（`FormRules & Partial<Record<keyof V, ...>>`）       |
-| `clearRules` | `MaybeRefOrGetter<UseNaiveFormClearRules<V>>` | 清空规则：支持类型默认值与按字段名指定，字段选项的 emptyValue 会合并进来 |
+| `clearRules` | `MaybeRefOrGetter<UseNaiveFormClearRules<V>>` | 清空规则：支持类型默认值与按字段名指定，字段选项的 clearValue 会合并进来 |
 | `formProps`  | `PresetFormNativeProps`                       | 透传给 `<n-form>` 的配置；不能覆盖 model / rules                         |
 | `gridProps`  | `GridProps & ClassStyle`                      | 透传给 `<n-grid>` 的配置                                                 |
 
@@ -90,23 +90,42 @@ yarn add @oiij/naive-ui
 | `rule`       | `FormRules \| FormItemRule \| FormItemRule[]` | 校验规则（和 required 一起传给 mergeRule 合成）                                                                   |
 | `itemProps`  | `PresetFormItemProps`                         | 透传给 `<n-form-item>` / `<n-gi>` 的配置；不能覆盖 label / path / rule；`offset` / `suffix` 会被拆出来传给 `n-gi` |
 | `render`     | `(params) => VNode \| null`                   | 自定义渲染函数，params 为 `PresetFormExpose<V> & { overflow: boolean }`                                           |
-| `emptyValue` | `any`                                         | 字段空值/重置值：同时用于 NPresetField 的 emptyValue 与表单 clear                                                 |
+| `emptyValue` | `PresetFieldValueMap[K]`                      | 字段空值：值为 undefined 时用于 NPresetField 展示，不参与表单 clear                                               |
+| `clearValue` | `V[key]`                                      | 表单清空值：仅在 clear / resetForm 时用于重置该字段，类型精确到对应 key 的字段类型                                |
 | `type`       | `keyof PresetFieldType`                       | 输入类型；明确指定后可精确推导 `props`（含 `onUpdate:value` 回调）的类型                                          |
 | _...其余_    | `PresetFieldOption<K>` 展开                   | 透传给 `<n-preset-field>` 的配置（`props` / `slots`），`K` 随 `type` 精准关联                                     |
 
 ## 类型定义
 
 ```ts
-export type PresetFormOptionItem<V extends DataObject = DataObject> = {
-  [K in keyof PresetFieldType]: PresetFormOptionItemBase<V> & PresetFieldOption<K> & {
-    /** 输入类型，明确指定后可精确推导 props 中的回调类型 */
+export type PresetFormOptionItem<V extends DataObject = DataObject> = PresetFormKeylessOptionItem<V> | {
+  [P in keyof V]: PresetFormValueOptionItem<V, P>
+}[keyof V]
+
+/** 无值字段选项项，不绑定表单值 */
+type PresetFormKeylessOptionItem<V extends DataObject = DataObject> = {
+  [K in 'button' | 'divider' | 'label']: PresetFormOptionItemBase<V> & PresetFieldOption<K> & {
     type?: K
+    key?: never
+    emptyValue?: never
+    clearValue?: never
   }
-}[keyof PresetFieldType]
+}['button' | 'divider' | 'label']
+
+/** 绑定表单值的选项项，clearValue 类型精确到当前 key 对应的字段 */
+type PresetFormValueOptionItem<V extends DataObject, P extends keyof V> = {
+  [K in Exclude<keyof PresetFieldType, 'button' | 'divider' | 'label'>]: PresetFormOptionItemBase<V> & PresetFieldOption<K> & {
+    type?: K
+    /** 字段键名 */
+    key: P
+    /** 字段空值，值为 undefined 时用于 PresetField 展示，不参与表单 clear */
+    emptyValue?: PresetFieldValueMap[K]
+    /** 表单清空值，仅在 deep clear / resetForm 时用于重置该字段 */
+    clearValue?: V[P]
+  }
+}[Exclude<keyof PresetFieldType, 'button' | 'divider' | 'label'>]
 
 type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
-  /** 字段键名 */
-  key?: keyof V
   /** 标签 */
   label?: MaybeRefOrGetter<string>
   /** 是否必填（被 mergeRule 合入 rule.required，不直接透传给 NFormItem） */
@@ -123,8 +142,6 @@ type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
   itemProps?: PresetFormItemProps
   /** 自定义渲染函数 */
   render?: (params: PresetFormExpose<V> & { overflow: boolean }) => VNode | null
-  /** 字段空值/重置值 */
-  emptyValue?: any
 }
 
 export type PresetFormOptions<V extends DataObject = DataObject> = PresetFormOptionItem<V>[]
