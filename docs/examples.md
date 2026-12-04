@@ -71,6 +71,12 @@ A Vue Composable for AI Editor
 
 访问 [AI Editor 示例](/ai-editor/use-ai-editor) 查看完整示例列表
 
+### [@oiij/aora-bot](https://www.npmjs.com/package/@oiij/aora-bot)
+
+A Vue Composable and Component for Aora Bot
+
+访问 [AoraBot 示例](/aora-bot/use-aora-bot) 或 [角色组件示例](/aora-bot/character) 查看完整示例列表
+
 ### [@oiij/auto-i18n](https://www.npmjs.com/package/@oiij/auto-i18n)
 
 Vue I18n utilities and composables for Vue 3

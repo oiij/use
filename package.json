@@ -44,6 +44,7 @@
   },
   "dependencies": {
     "@oiij/ai-editor": "workspace:*",
+    "@oiij/aora-bot": "workspace:*",
     "@oiij/auto-router": "workspace:*",
     "@oiij/chat": "workspace:*",
     "@oiij/chrome-tabs": "workspace:*",
