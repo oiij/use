@@ -21,7 +21,6 @@ Som Composable Functions for Vue 3
 - [use-spectrum](/core/use-spectrum) - 音频频谱可视化
 - [use-theme](/core/use-theme) - 主题管理
 - [use-type-writer](/core/use-type-writer) - 打字机效果
-- [use-view-transition](/core/use-view-transition) - 视图过渡
 - [use-web-socket](/core/use-web-socket) - WebSocket 连接
 
 ## NaiveUI

@@ -47,24 +47,24 @@ yarn add @oiij/use
 
 ## 组合式 API 列表
 
-| API                     | 说明                     |
-| ----------------------- | ------------------------ |
-| `useBoolean`            | 布尔值状态管理           |
-| `useTheme`              | 主题管理（暗黑模式切换） |
-| `useTypeWriter`         | 打字机效果               |
-| `useWebSocket`          | WebSocket 连接管理       |
-| `useEventSource`        | SSE 服务器发送事件       |
-| `useAudio`              | 音频播放控制             |
-| `useAudioContext`       | Web Audio API 封装       |
-| `useAudioContextBuffer` | AudioBuffer 处理         |
-| `useAutoRatio`          | 自动比例计算             |
-| `useContextMenu`        | 右键菜单                 |
-| `useImageVerify`        | 图片验证码               |
-| `useNumberAnimation`    | 数字动画                 |
-| `useScanCode`           | 扫码枪输入               |
-| `useScrollView`         | 滚动视图控制             |
-| `useSpectrum`           | 音频频谱可视化           |
-| `useViewTransition`     | 视图过渡动画             |
+| API                     | 说明                         |
+| ----------------------- | ---------------------------- |
+| `useBoolean`            | 布尔值状态管理               |
+| `useTheme`              | 主题管理（暗黑模式切换）     |
+| `useThemeTransition`    | 主题切换（圆形遮罩扩散动画） |
+| `useTypeWriter`         | 打字机效果                   |
+| `useWebSocket`          | WebSocket 连接管理           |
+| `useEventSource`        | SSE 服务器发送事件           |
+| `useAudio`              | 音频播放控制                 |
+| `useAudioContext`       | Web Audio API 封装           |
+| `useAudioContextBuffer` | AudioBuffer 处理             |
+| `useAutoRatio`          | 自动比例计算                 |
+| `useContextMenu`        | 右键菜单                     |
+| `useImageVerify`        | 图片验证码                   |
+| `useNumberAnimation`    | 数字动画                     |
+| `useScanCode`           | 扫码枪输入                   |
+| `useScrollView`         | 滚动视图控制                 |
+| `useSpectrum`           | 音频频谱可视化               |
 
 ## API
 
@@ -101,6 +101,29 @@ const { isDark, toggleDark, setDark, setLight } = useTheme()
 <template>
   <button @click="toggleDark">
     切换主题
+  </button>
+</template>
+```
+
+### `useThemeTransition(theme, options?)`
+
+给 `useTheme` 实例加带过渡动画的主题切换，基于 View Transitions API。主题状态与配置都由传入的 `useTheme` 持有；动画支持 `reveal`（模糊圆形扩散，默认）、`circle`、`fade`、`wipe`。
+
+```vue
+<script setup>
+import { useTheme, useThemeTransition } from '@oiij/use'
+
+const theme = useTheme()
+const { isDark } = theme
+const { toggle, setMode } = useThemeTransition(theme, { animation: 'reveal', duration: 820 })
+</script>
+
+<template>
+  <button @click="toggle">
+    {{ isDark ? '切换到亮色' : '切换到暗色' }}
+  </button>
+  <button @click="setMode('dark', $event)">
+    暗色
   </button>
 </template>
 ```
@@ -309,30 +332,6 @@ const { value, start } = useNumberAnimation({
   <p>{{ Math.round(value) }}</p>
   <button @click="start">
     开始动画
-  </button>
-</template>
-```
-
-### `useViewTransition(options?)`
-
-视图过渡动画。
-
-```vue
-<script setup>
-import { useViewTransition } from '@oiij/use'
-
-const { isSupported, run } = useViewTransition()
-
-async function toggleTheme() {
-  await run(() => {
-    document.documentElement.classList.toggle('dark')
-  })
-}
-</script>
-
-<template>
-  <button @click="toggleTheme">
-    切换主题
   </button>
 </template>
 ```
