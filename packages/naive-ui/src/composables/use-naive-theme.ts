@@ -4,10 +4,12 @@
  */
 import type { GlobalTheme, GlobalThemeOverrides, NDateLocale } from 'naive-ui'
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
+import type { NaiveThemePreset } from '../themes/types'
 import type { Colors } from './_helper'
+import { merge } from 'es-toolkit'
 import { darkTheme, dateEnUS, dateZhCN, enUS, zhCN } from 'naive-ui'
-import { computed, isRef, ref, toValue, watch } from 'vue'
-import { getColors, getDarkColors } from './_helper'
+import { computed, ref } from 'vue'
+import { createWritableRef, getColors, getDarkColors } from './_helper'
 
 /**
  * 多语言配置映射类型
@@ -67,6 +69,12 @@ export type UseNaiveThemeOptions<T extends string> = {
    */
   globalThemeOverrides?: GlobalThemeOverrides
   /**
+   * 主题预设，按暗黑模式自动选用浅色或暗色覆盖
+   * 优先级：`globalThemeOverrides` > `preset` > 由 `colors` 派生的颜色
+   * @default undefined
+   */
+  preset?: NaiveThemePreset
+  /**
    * 自定义语言包，会覆盖内置的 `zh-CN` / `en-US`
    * @default undefined
    */
@@ -86,23 +94,6 @@ function omitUndefined<T extends object>(value: T): T {
       result[key] = item
   }
   return result as T
-}
-
-function createWritableRef<T>(source: MaybeRefOrGetter<T> | undefined, fallback: T): Ref<T> {
-  if (isRef(source))
-    return source as Ref<T>
-
-  if (typeof source === 'function') {
-    const state = ref(fallback) as unknown as Ref<T>
-    watch(
-      () => toValue(source),
-      value => state.value = (value ?? fallback) as T,
-      { immediate: true },
-    )
-    return state
-  }
-
-  return ref(source ?? fallback) as unknown as Ref<T>
 }
 
 /**
@@ -129,13 +120,11 @@ function createWritableRef<T>(source: MaybeRefOrGetter<T> | undefined, fallback:
  * ```
  */
 export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T>): UseNaiveThemeReturns<T> {
-  const { language, darkMode, colors, globalThemeOverrides, locales, darkColors } = options ?? {}
+  const { language, darkMode, colors, globalThemeOverrides, preset, locales, darkColors } = options ?? {}
 
   const languageRef = createWritableRef<T>(language, 'zh-CN' as T)
 
   const darkModeRef = createWritableRef<boolean>(darkMode, false)
-
-  const { common, ...extra } = globalThemeOverrides ?? {}
 
   const colorsRef = ref<Colors>({ ...colors }) as Ref<Colors>
 
@@ -190,9 +179,13 @@ export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T
       errorColorSuppl: error?.suppl,
     })
 
+    const presetOverrides = preset ? (darkModeRef.value ? preset.dark : preset.light) : undefined
+
+    const { common: mergedCommon, ...mergedExtra } = merge(merge({}, presetOverrides ?? {}), globalThemeOverrides ?? {})
+
     return {
-      common: { ...commonColors, ...common },
-      ...extra,
+      common: { ...commonColors, ...mergedCommon },
+      ...mergedExtra,
     }
   })
 

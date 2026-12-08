@@ -23,6 +23,11 @@ Use NaiveUI 是基于 Naive UI 的 Vue 3 组件库扩展，提供了一系列实
 - 🌐 远程请求组件
 - ✨ 过渡动画组件
 
+### 🎨 主题预设
+
+- 🌗 内置 shadcn/ui 风格的浅色 / 暗色主题预设
+- 🎛️ 支持自定义主色与圆角
+
 ### 🔒 类型安全
 
 - 📝 完整的 TypeScript 类型定义
@@ -142,6 +147,44 @@ const { theme, darkMode, themeOverrides } = useNaiveTheme()
   </n-config-provider>
 </template>
 ```
+
+### 主题预设
+
+主题预设通过 `preset` 选项配合 `useNaiveTheme` 使用，暗黑模式切换时会自动选用对应的浅色 / 暗色覆盖。内置 shadcn/ui 风格的 `shadcnPreset`：
+
+```vue
+<script setup>
+import { shadcnPreset, useNaiveTheme } from '@oiij/naive-ui'
+
+const { theme, darkMode, themeOverrides } = useNaiveTheme({
+  preset: shadcnPreset,
+})
+</script>
+
+<template>
+  <n-config-provider :theme="theme" :theme-overrides="themeOverrides">
+    <button @click="darkMode = !darkMode">
+      切换主题
+    </button>
+  </n-config-provider>
+</template>
+```
+
+也可以自定义主色与圆角后组装自己的预设：
+
+```ts
+import { createShadcnThemeOverrides, useNaiveTheme } from '@oiij/naive-ui'
+
+const { themeOverrides } = useNaiveTheme({
+  preset: {
+    name: 'shadcn-blue',
+    light: createShadcnThemeOverrides({ primary: '#2563eb', radius: '6px' }),
+    dark: createShadcnThemeOverrides({ primary: '#2563eb', radius: '6px', dark: true }),
+  },
+})
+```
+
+`globalThemeOverrides` 会与预设深度合并，可只覆盖需要调整的变量。
 
 ## 组件
 
@@ -402,6 +445,18 @@ const value = ref('双击编辑')
 
 主题管理。
 
+#### 参数
+
+| 选项                   | 类型                                     | 说明                                          |
+| ---------------------- | ---------------------------------------- | --------------------------------------------- |
+| `preset`               | `NaiveThemePreset`                       | 主题预设，按暗黑模式自动选用 `light` / `dark` |
+| `colors`               | `Colors`                                 | 主题颜色配置                                  |
+| `globalThemeOverrides` | `GlobalThemeOverrides`                   | 全局主题覆盖，与预设深度合并，优先级最高      |
+| `darkMode`             | `MaybeRefOrGetter<boolean>`              | 暗黑模式开关                                  |
+| `language`             | `MaybeRefOrGetter<T>`                    | 语言代码                                      |
+| `locales`              | `Partial<Locales<T>>`                    | 自定义语言包                                  |
+| `darkColors`           | `Colors \| ((colors: Colors) => Colors)` | 暗色模式颜色配置                              |
+
 #### 返回值
 
 | 属性             | 类型                          | 说明         |
@@ -410,6 +465,23 @@ const value = ref('双击编辑')
 | `darkMode`       | `Ref<boolean>`                | 暗黑模式状态 |
 | `themeOverrides` | `ComputedRef<ThemeOverrides>` | 主题覆盖     |
 | `setColor`       | `function`                    | 设置颜色     |
+
+#### 主题预设
+
+| 名称                                   | 类型                   | 说明                                  |
+| -------------------------------------- | ---------------------- | ------------------------------------- |
+| `shadcnPreset`                         | `NaiveThemePreset`     | shadcn/ui 主题预设，含浅色 / 暗色覆盖 |
+| `shadcnThemeOverrides`                 | `GlobalThemeOverrides` | shadcn 浅色主题覆盖                   |
+| `shadcnDarkThemeOverrides`             | `GlobalThemeOverrides` | shadcn 暗色主题覆盖                   |
+| `createShadcnThemeOverrides(options?)` | `GlobalThemeOverrides` | 自定义主色与圆角生成 shadcn 主题覆盖  |
+
+```ts
+export type NaiveThemePreset = {
+  name: string
+  light: GlobalThemeOverrides
+  dark: GlobalThemeOverrides
+}
+```
 
 ## 在线文档
 

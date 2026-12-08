@@ -1,4 +1,30 @@
+import type { MaybeRefOrGetter, Ref } from 'vue'
 import { colord } from 'colord'
+import { isRef, ref, toValue, watch } from 'vue'
+
+/**
+ * 将 MaybeRefOrGetter 转换为可写 Ref
+ * 传入普通值时使用 fallback 兜底，传入 getter 时自动同步其返回值
+ * @param source - 普通值、Ref 或 getter
+ * @param fallback - 普通值与 undefined 情况下的默认值
+ * @returns 可写 Ref
+ */
+export function createWritableRef<T>(source: MaybeRefOrGetter<T> | undefined, fallback: T): Ref<T> {
+  if (isRef(source))
+    return source as Ref<T>
+
+  if (typeof source === 'function') {
+    const state = ref(fallback) as unknown as Ref<T>
+    watch(
+      () => toValue(source),
+      value => state.value = (value ?? fallback) as T,
+      { immediate: true },
+    )
+    return state
+  }
+
+  return ref(source ?? fallback) as unknown as Ref<T>
+}
 
 /**
  * 颜色配置类型，用于定义主题的基础颜色
