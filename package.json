@@ -34,6 +34,7 @@
     "start": "esno src/index.ts",
     "test": "vitest",
     "test:server": "esno scripts/test-server.ts",
+    "check:versions": "esno scripts/check-versions.ts",
     "update:deps": "taze -w && pnpm i",
     "type:check": "vue-tsc --noEmit",
     "cz": "czg",
