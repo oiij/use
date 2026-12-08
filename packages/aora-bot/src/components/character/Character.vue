@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { CharacterState } from '@aora-bot/engine'
-import type { CharacterProps } from '../../types/character'
+import type { CharacterProps } from './types'
 import { haloBackground, renderAvatarDataUrl, stateForEmotion } from '@aora-bot/engine'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { useAoraCharacterStyle } from '../../styles/character'
-import { agentColor, agentFace, agentNose, agentShape, CHARACTER_SIZES, hasPicture, isGroup } from '../../utils/character/identity'
+import AoraBot from '../aora-bot/AoraBot.vue'
 import Badge from '../badge/Badge.vue'
-import AoraBot from '../core/AoraBot.vue'
+import { useAoraCharacterStyle } from './character.cssr'
 import CharacterGroup from './CharacterGroup.vue'
+import { agentColor, agentFace, agentNose, agentShape, CHARACTER_SIZES, hasPicture, isGroup } from './identity'
 
 defineOptions({
   name: 'Character',

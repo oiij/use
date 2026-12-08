@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CharacterState } from '@aora-bot/engine'
-import type { AoraBotEmits, AoraBotInstance, AoraBotProps } from '../../types/core'
+import type { AoraBotEmits, AoraBotInstance, AoraBotProps } from './types'
 import { useTemplateRef } from 'vue'
 import { useAoraBot } from '../../composables/use-aora-bot'
 

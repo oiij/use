@@ -1,6 +1,6 @@
 import type { CharacterState, EmotionId, FaceStyle, NoseId } from '@aora-bot/engine'
-import type { AgentLike, CharacterSize } from '../utils/character/identity'
-import type { BadgeProps } from './badge'
+import type { BadgeProps } from '../badge/types'
+import type { AgentLike, CharacterSize } from './identity'
 
 /**
  * `Character` 的 props

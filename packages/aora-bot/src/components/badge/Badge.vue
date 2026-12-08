@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import type { BadgeProps, StatusTone } from '../../types/badge'
+import type { BadgeProps, StatusTone } from './types'
 import { computed } from 'vue'
-import { useAoraBadgeStyle } from '../../styles/badge'
-import { BADGE_MAX } from '../../types/badge'
+import { useAoraBadgeStyle } from './badge.cssr'
+import { BADGE_MAX } from './types'
 
 defineOptions({
   name: 'Badge',

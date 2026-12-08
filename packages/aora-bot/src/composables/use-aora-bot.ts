@@ -1,6 +1,6 @@
 import type { CharacterController, CharacterOptions, CharacterState, ColorId, ShapeId, StyleVariant } from '@aora-bot/engine'
 import type { CSSProperties, MaybeRefOrGetter } from 'vue'
-import type { UseAoraBotOptions, UseAoraBotReturns } from '../types/core'
+import type { UseAoraBotOptions, UseAoraBotReturns } from '../components/aora-bot/types'
 import {
   acceptsVariant,
   castMember,
@@ -19,7 +19,7 @@ import {
   themesNeeded,
 } from '@aora-bot/engine'
 import { computed, onScopeDispose, shallowRef, toValue, watch } from 'vue'
-import { useAoraBotStyle } from '../styles/core'
+import { useAoraBotStyle } from '../components/aora-bot/aora-bot.cssr'
 import { useAoraBotAppearance } from './use-aora-bot-appearance'
 
 const isClient = typeof window !== 'undefined' && typeof document !== 'undefined'

@@ -1,6 +1,6 @@
 import type { CNode } from '@oiij/css-render'
 import { useBem, useStyle } from '@oiij/css-render'
-import { useAoraBotStyle } from './core'
+import { useAoraBotStyle } from '../aora-bot/aora-bot.cssr'
 
 const { c } = useBem()
 

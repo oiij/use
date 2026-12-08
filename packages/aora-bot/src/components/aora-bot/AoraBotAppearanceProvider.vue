@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AoraBotAppearance } from '../../types/core'
+import type { AoraBotAppearance } from './types'
 import { computed, provide } from 'vue'
 import { AORA_BOT_APPEARANCE_KEY, useAoraBotAppearance } from '../../composables/use-aora-bot-appearance'
 

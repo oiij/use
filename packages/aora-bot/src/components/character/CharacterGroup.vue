@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import type { CharacterGroupProps } from '../../types/character'
-import type { AgentLike } from '../../utils/character/identity'
+import type { AgentLike } from './identity'
+import type { CharacterGroupProps } from './types'
 import { renderAvatarDataUrl, shapeMaskImage } from '@aora-bot/engine'
 import { computed } from 'vue'
-import { useAoraCharacterStyle } from '../../styles/character'
-import { groupMetricsForPx, layoutCharacterGroup, participantsFromMembers } from '../../utils/character/group'
-import { agentColor, agentFace, agentNose, agentShape } from '../../utils/character/identity'
 import Badge from '../badge/Badge.vue'
+import { useAoraCharacterStyle } from './character.cssr'
+import { groupMetricsForPx, layoutCharacterGroup, participantsFromMembers } from './group'
+import { agentColor, agentFace, agentNose, agentShape } from './identity'
 
 defineOptions({
   name: 'CharacterGroup',

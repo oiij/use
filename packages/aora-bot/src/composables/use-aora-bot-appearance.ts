@@ -1,5 +1,5 @@
 import type { InjectionKey, Ref } from 'vue'
-import type { AoraBotAppearance } from '../types/core'
+import type { AoraBotAppearance } from '../components/aora-bot/types'
 import { inject, shallowRef } from 'vue'
 
 /**
