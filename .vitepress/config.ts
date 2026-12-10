@@ -58,12 +58,6 @@ export default defineConfig({
         ],
       },
       {
-        text: 'ChromeTabs',
-        items: [
-          ...conversionPath('packages/chrome-tabs/demos', '/chrome-tabs'),
-        ],
-      },
-      {
         text: 'directives',
         items: [
           ...conversionPath('packages/directives/demos', '/directives'),
@@ -90,6 +84,7 @@ export default defineConfig({
           ...conversionPath('packages/math-curve-loaders/demos', '/math-curve-loaders'),
           ...conversionPath('packages/ogl/demos', '/ogl'),
           ...conversionPath('packages/spline/demos', '/spline'),
+          ...conversionPath('packages/tabs/demos', '/tabs'),
           ...conversionPath('packages/three-js/demos', '/three-js'),
           ...conversionPath('packages/tiptap/demos', '/tiptap'),
           ...conversionPath('packages/v-charts/demos', '/v-charts'),

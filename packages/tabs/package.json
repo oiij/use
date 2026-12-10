@@ -1,8 +1,8 @@
 {
-  "name": "@oiij/chrome-tabs",
+  "name": "@oiij/tabs",
   "type": "module",
-  "version": "0.0.25",
-  "description": "A Vue Component Likes Chrome Tabs Style.",
+  "version": "0.0.1",
+  "description": "A Vue 3 Tabs component driven by options, powered by motion-v",
   "author": "oiij",
   "license": "MIT",
   "homepage": "https://github.com/oiij/use",
@@ -13,7 +13,10 @@
   "bugs": "https://github.com/oiij/use/issues",
   "keywords": [
     "@oiij/use",
-    "chrome-tabs"
+    "tabs",
+    "vue3",
+    "motion-v",
+    "component"
   ],
   "sideEffects": false,
   "main": "./dist/index.js",
@@ -33,12 +36,14 @@
   },
   "peerDependencies": {
     "@oiij/css-render": "workspace:*",
-    "@oiij/use": "workspace:*",
+    "@vueuse/core": "^14.4.0",
+    "motion-v": "^2.14.0",
     "vue": "^3.5.42"
   },
   "devDependencies": {
     "@oiij/css-render": "workspace:*",
-    "@oiij/use": "workspace:*",
+    "@vueuse/core": "^14.4.0",
+    "motion-v": "^2.14.0",
     "vue": "^3.5.42"
   },
   "publishConfig": {

@@ -46,14 +46,6 @@ Some Composable Functions And Components for Vue 3
 - [use-naive-form](/naive-ui/use-naive-form) - Naive UI 表单组合式函数
 - [use-naive-theme](/naive-ui/use-naive-theme) - Naive UI 主题组合式函数
 
-## ChromeTabs
-
-### [@oiij/chrome-tabs](https://www.npmjs.com/package/@oiij/chrome-tabs)
-
-A Vue Component Likes Chrome Tabs Style.
-
-访问 [ChromeTabs 示例](/chrome-tabs/chrome-tabs) 查看完整示例列表
-
 ## Directives
 
 ### [@oiij/directives](https://www.npmjs.com/package/@oiij/directives)
@@ -135,6 +127,12 @@ A Vue Composable for OGL
 Spline 3D model loading composable for Vue 3
 
 访问 [Spline 示例](/spline/use-spline) 查看完整示例列表
+
+### [@oiij/tabs](https://www.npmjs.com/package/@oiij/tabs)
+
+A Vue 3 Tabs component driven by options, powered by motion-v
+
+访问 [Tabs 示例](/tabs/tabs) 查看完整示例列表
 
 ### [@oiij/three-js](https://www.npmjs.com/package/@oiij/three-js)
 

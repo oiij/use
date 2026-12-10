@@ -75,18 +75,6 @@ pnpm add @oiij/auto-router
 
 [在线文档](https://oiij-use.vercel.app/auto-router/auto-router)
 
-### @oiij/chrome-tabs
-
-[![NPM version](https://img.shields.io/npm/v/@oiij/chrome-tabs)](https://www.npmjs.com/package/@oiij/chrome-tabs)
-
-仿 Chrome 风格的标签页组件。
-
-```bash
-pnpm add @oiij/chrome-tabs
-```
-
-[在线文档](https://oiij-use.vercel.app/chrome-tabs/chrome-tabs)
-
 ### @oiij/css-render
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/css-render)](https://www.npmjs.com/package/@oiij/css-render)

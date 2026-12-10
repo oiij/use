@@ -20,9 +20,6 @@ importers:
       '@oiij/chat':
         specifier: workspace:*
         version: link:packages/chat
-      '@oiij/chrome-tabs':
-        specifier: workspace:*
-        version: link:packages/chrome-tabs
       '@oiij/css-render':
         specifier: workspace:*
         version: link:packages/css-render
@@ -53,6 +50,9 @@ importers:
       '@oiij/spline':
         specifier: workspace:*
         version: link:packages/spline
+      '@oiij/tabs':
+        specifier: workspace:*
+        version: link:packages/tabs
       '@oiij/three-js':
         specifier: workspace:*
         version: link:packages/three-js
@@ -239,18 +239,6 @@ importers:
         specifier: ^3.5.42
         version: 3.5.46(typescript@6.0.3)
 
-  packages/chrome-tabs:
-    devDependencies:
-      '@oiij/css-render':
-        specifier: workspace:*
-        version: link:../css-render
-      '@oiij/use':
-        specifier: workspace:*
-        version: link:../core
-      vue:
-        specifier: ^3.5.42
-        version: 3.5.46(typescript@6.0.3)
-
   packages/core:
     devDependencies:
       '@vueuse/core':
@@ -397,6 +385,21 @@ importers:
       '@vueuse/core':
         specifier: ^14.4.0
         version: 14.4.0(vue@3.5.46(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.42
+        version: 3.5.46(typescript@6.0.3)
+
+  packages/tabs:
+    devDependencies:
+      '@oiij/css-render':
+        specifier: workspace:*
+        version: link:../css-render
+      '@vueuse/core':
+        specifier: ^14.4.0
+        version: 14.4.0(vue@3.5.46(typescript@6.0.3))
+      motion-v:
+        specifier: ^2.14.0
+        version: 2.14.0(@vueuse/core@14.4.0(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: ^3.5.42
         version: 3.5.46(typescript@6.0.3)
@@ -3850,6 +3853,20 @@ packages:
     resolution: {integrity: sha512-wzsgA6WOq+09wrU1tsJ09udeR/YZRaeArL9e1wPbFg3GG2yDnC2ldKpxs4xunpFF9DgqCqOIra3bc1HWrJ37Ww==}
     engines: {node: '>=0.4.x'}
 
+  framer-motion@15.0.2:
+    resolution: {integrity: sha512-/yY8W6Fkgno4UreORp3I/DzVa2IBCjMWEZ4/c0QdYApKpsBaVY1eRRVbLMh1DviJsZvl/hCDCkrjMGXec2dgsw==}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+      remix: ^3.1.0
+    peerDependenciesMeta:
+      react:
+        optional: true
+      react-dom:
+        optional: true
+      remix:
+        optional: true
+
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -3954,6 +3971,9 @@ packages:
 
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
+
+  hey-listen@1.0.8:
+    resolution: {integrity: sha512-COpmrF2NOg4TBWUJ5UVyaCU2A88wEMkUPK4hNqyCkqHbxT92BbvfjoSozkAIIm6XhicGlJHhFdullInrdhwU8Q==}
 
   highlight.js@11.11.2:
     resolution: {integrity: sha512-oaXMACAU0kzOMXBjWpNcX+vlwSBCIAiZ9BHa7gA15NOTtT2L/l8OSZDuqS2XppOhZBPJ7hm4o8ep2kyuip2uEQ==}
@@ -4489,6 +4509,18 @@ packages:
 
   module-replacements@3.4.0:
     resolution: {integrity: sha512-NKBNFM/uAUvSs+LOYfSly4EwrC9bgMoFuEnqNNjcDb910W+5IgS2KMB2ERLm5YZZm7R187jx1dMA9pOPvqbSbw==}
+
+  motion-dom@15.0.2:
+    resolution: {integrity: sha512-fFpgpfgrANJ7Xp+MY7USe//PCHPXMsWOq7udKFP0qhNLsv8+r/vTm3qTMQZL5NWKNtxBltDUNvIA2UZMFCql9g==}
+
+  motion-utils@15.0.0:
+    resolution: {integrity: sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==}
+
+  motion-v@2.14.0:
+    resolution: {integrity: sha512-G+5c7+g5Zc0KG+i+iwcQ3fKh3QJNzENOO9eUGF2ipEk3l5dfhjrQwcAI7V0P2Krj1EaGigjLsirkxO6wLZc/rA==}
+    peerDependencies:
+      '@vueuse/core': '>=10.0.0'
+      vue: '>=3.0.0'
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -8994,6 +9026,11 @@ snapshots:
 
   format@0.2.2: {}
 
+  framer-motion@15.0.2:
+    dependencies:
+      motion-dom: 15.0.2
+      motion-utils: 15.0.0
+
   fsevents@2.3.3:
     optional: true
 
@@ -9103,6 +9140,8 @@ snapshots:
   hast-util-whitespace@3.0.0:
     dependencies:
       '@types/hast': 3.0.5
+
+  hey-listen@1.0.8: {}
 
   highlight.js@11.11.2: {}
 
@@ -9809,6 +9848,25 @@ snapshots:
       ufo: 1.6.4
 
   module-replacements@3.4.0: {}
+
+  motion-dom@15.0.2:
+    dependencies:
+      motion-utils: 15.0.0
+
+  motion-utils@15.0.0: {}
+
+  motion-v@2.14.0(@vueuse/core@14.4.0(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3)):
+    dependencies:
+      '@vueuse/core': 14.4.0(vue@3.5.46(typescript@6.0.3))
+      framer-motion: 15.0.2
+      hey-listen: 1.0.8
+      motion-dom: 15.0.2
+      motion-utils: 15.0.0
+      vue: 3.5.46(typescript@6.0.3)
+    transitivePeerDependencies:
+      - react
+      - react-dom
+      - remix
 
   mrmime@2.0.1: {}
 

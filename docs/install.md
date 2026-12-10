@@ -23,7 +23,6 @@ pnpm add @oiij/three-js
 pnpm add @oiij/ai-editor
 pnpm add @oiij/auto-i18n
 pnpm add @oiij/auto-router
-pnpm add @oiij/chrome-tabs
 pnpm add @oiij/css-render
 pnpm add @oiij/directives
 pnpm add @oiij/emoji-picker
@@ -83,21 +82,6 @@ pnpm add @oiij/naive-ui
 - `naive-ui`
 - `@vueuse/core`
 - 其他依赖详见 package.json
-
-### @oiij/chrome-tabs
-
-Chrome 风格的标签页组件。
-
-```bash
-pnpm add @oiij/chrome-tabs
-```
-
-**依赖：**
-
-- `@oiij/css-render`
-- `@oiij/use`
-- `vue`
-- `colord`
 
 ### @oiij/directives
 
