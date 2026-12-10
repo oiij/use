@@ -6,7 +6,7 @@ import type { DataObject } from './use-data-request'
 import { createEventHook } from '@vueuse/core'
 import { cloneDeep } from 'es-toolkit/object'
 import { isEqual, isPlainObject } from 'es-toolkit/predicate'
-import { computed, ref, toRaw, toValue, watch } from 'vue'
+import { computed, isReadonly, isRef, ref, toRaw, toValue, watch } from 'vue'
 
 /**
  * 表单清空规则配置
@@ -113,6 +113,21 @@ function assignDeep(target: Record<string, unknown>, source: Record<string, unkn
   }
 }
 
+function syncDeep(target: Record<string, unknown>, source: Record<string, unknown>) {
+  for (const key in target) {
+    if (!(key in source))
+      delete target[key]
+  }
+  for (const key in source) {
+    const sourceValue = source[key]
+    const targetValue = target[key]
+    if (isPlainObject(sourceValue) && isPlainObject(targetValue))
+      syncDeep(targetValue as Record<string, unknown>, sourceValue as Record<string, unknown>)
+    else
+      target[key] = sourceValue
+  }
+}
+
 function omitEmpty<T>(value: T): T {
   if (Array.isArray(value))
     return value.map(item => omitEmpty(item)) as T
@@ -157,6 +172,12 @@ export type UseNaiveFormOptions<T extends DataObject> = {
   rules?: MaybeRefOrGetter<UseNaiveFormRules<T>>
   /** 表单清空规则，支持按类型默认值或按字段名指定，支持响应式引用或普通值 */
   clearRules?: MaybeRefOrGetter<UseNaiveFormClearRules<T>>
+  /**
+   * 是否将内部表单值回写到外部 values，默认 false
+   * 仅在 values 传入 Ref 时生效，回写采用原地深度同步，保持外部引用稳定
+   * 回写会把 undefined 归一化为 null，外部对象会与 formValues 保持同构
+   */
+  syncValues?: boolean
 }
 
 /**
@@ -175,7 +196,7 @@ export type UseNaiveFormOptions<T extends DataObject> = {
  * ```
  */
 export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: TemplateRef<FormInst>, options?: UseNaiveFormOptions<T>): UseNaiveFormReturns<T> {
-  const { values, rules, clearRules } = options ?? {}
+  const { values, rules, clearRules, syncValues = false } = options ?? {}
 
   let cacheValue = normalizeUndefined(cloneDeep(toValue(values) ?? {})) as T
 
@@ -183,9 +204,28 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
   const onValidatedEvent = createEventHook<[T]>()
 
   const formValuesRef = ref(cloneDeep(cacheValue)) as Ref<T>
+
   watch(() => toValue(values), (newValues) => {
-    formValuesRef.value = normalizeUndefined(cloneDeep(newValues) ?? {}) as T
-    onUpdateValueEvent.trigger(toRaw(formValuesRef.value))
+    const next = normalizeUndefined(cloneDeep(newValues) ?? {}) as T
+    if (isEqual(next, formValuesRef.value))
+      return
+    formValuesRef.value = next
+  }, { deep: true })
+
+  watch(formValuesRef, (value) => {
+    onUpdateValueEvent.trigger(toRaw(value))
+    if (!syncValues || !isRef(values) || isReadonly(values))
+      return
+    const valuesRef = values as Ref<T>
+    const source = normalizeUndefined(cloneDeep(toRaw(value))) as Record<string, unknown>
+    const target = valuesRef.value as unknown
+    if (!isPlainObject(target)) {
+      valuesRef.value = source as T
+      return
+    }
+    if (isEqual(target, source))
+      return
+    syncDeep(target as Record<string, unknown>, source)
   }, { deep: true })
 
   const formRulesRef = ref(toValue(rules)) as Ref<UseNaiveFormRules<T>>

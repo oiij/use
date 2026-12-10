@@ -22,6 +22,8 @@ const _formValues = ref({
 
 const { validate, validateField, updateCache, dirty, formValues, formProps, resetValidation, onValidated, resetForm, reset, clear, onUpdateValue } = useNaiveForm(useTemplateRef<FormInst>('form-ref'), {
   values: _formValues,
+  // 显式开启内部 → 外部回写（values 传入 Ref 时生效）
+  syncValues: true,
   rules: {
     foo: {
       bar: {

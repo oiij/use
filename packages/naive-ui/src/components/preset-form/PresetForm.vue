@@ -11,9 +11,10 @@ import { NPresetField } from '../preset-field/index'
 import { mergeRule } from './_utils'
 import { usePresetFormOptions } from './use-preset-form-options'
 
-const { options, values, rules, clearRules, formProps, gridProps } = defineProps<PresetFormProps<V>>()
+const { options, values, rules, clearRules, syncValues, formProps, gridProps } = defineProps<PresetFormProps<V>>()
 const emit = defineEmits<{
   (e: 'validated', val: V): void
+  (e: 'updateValue', val: V): void
 }>()
 
 const mergedClearRules = computed<UseNaiveFormClearRules<V>>(() => {
@@ -25,13 +26,23 @@ const mergedClearRules = computed<UseNaiveFormClearRules<V>>(() => {
   return rules as UseNaiveFormClearRules<V>
 })
 
+const _values = computed<V>({
+  get: () => values as V,
+  // props 只读，回写由 useNaiveForm 对 values 对象原地深度同步完成
+  set: () => {},
+})
+
 const { formValues, formRules, formInst, formProps: _formProps, dirty, setValue, validate, validateField, updateCache, resetValidation, resetForm, reset, clear, onValidated, onUpdateValue } = useNaiveForm(useTemplateRef<FormInst>('form-ref'), {
-  values,
+  values: _values,
   rules,
   clearRules: mergedClearRules,
+  syncValues,
 })
 onValidated((value) => {
   emit('validated', value)
+})
+onUpdateValue((value) => {
+  emit('updateValue', value)
 })
 
 const collapsed = ref(false)

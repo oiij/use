@@ -32,6 +32,7 @@ yarn add @oiij/naive-ui
 | 属性         | 类型                                          | 说明                                                                     |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------------ |
 | `values`     | `MaybeRefOrGetter<V>`                         | 表单初始值；响应式，外部变化会同步到内部 formValues                      |
+| `syncValues` | `boolean`                                     | 是否将表单值回写到 `values` 对象（原地深度同步），默认关闭               |
 | `options`    | `PresetFormOptions<V>`                        | 表单项配置数组                                                           |
 | `rules`      | `UseNaiveFormRules<V>`                        | Naive UI 点路径规则（`FormRules & Partial<Record<keyof V, ...>>`）       |
 | `clearRules` | `MaybeRefOrGetter<UseNaiveFormClearRules<V>>` | 清空规则：支持类型默认值与按字段名指定，字段选项的 clearValue 会合并进来 |
@@ -40,9 +41,10 @@ yarn add @oiij/naive-ui
 
 #### Events
 
-| 事件        | 参数         | 说明           |
-| ----------- | ------------ | -------------- |
-| `validated` | `(value: V)` | 校验成功时触发 |
+| 事件          | 参数         | 说明                 |
+| ------------- | ------------ | -------------------- |
+| `validated`   | `(value: V)` | 校验成功时触发       |
+| `updateValue` | `(value: V)` | 表单值发生变化时触发 |
 
 #### Expose（通过 ref 访问，继承自 `UseNaiveFormReturns<V>`）
 
@@ -62,7 +64,7 @@ yarn add @oiij/naive-ui
 | `clear()`             | `() => void`                                      | 按 clearRules 把所有字段清零                                                                 |
 | `updateCache()`       | `() => void`                                      | 把当前 formValues 拍为新快照，后续 resetForm() 恢复此快照                                    |
 | `onValidated`         | `(cb: (v: V) => void) => () => void`              | 订阅校验成功事件                                                                             |
-| `onUpdateValue`       | `(cb: (v: V) => void) => () => void`              | 订阅 values 外部变化同步事件                                                                 |
+| `onUpdateValue`       | `(cb: (v: V) => void) => () => void`              | 订阅表单值变化事件                                                                           |
 | `collapsed`           | `Ref<boolean>`                                    | **PresetForm 特有**：折叠区是否展开，可从外部读写（`ref.value = true`）                      |
 
 > 注意：Expose 里的 `formProps` 是 useNaiveForm 的计算属性（`{ model, rules }`），与组件 prop `formProps`（透传给 NForm 的配置）同名但含义不同。
@@ -378,5 +380,34 @@ const options = [
 
 <template>
   <NPresetForm :values="values" :options="options" />
+</template>
+```
+
+### 双向同步与 updateValue 事件
+
+`sync-values` 开启后，表单内部修改会原地回写到传入的 `values` 对象；`update-value` 会在表单值发生变化时触发，适合做联动、自动保存或日志。
+
+> `values` 需要是响应式对象（`ref` / `reactive`），否则数据会更新但视图不会响应。回写会保持外部对象引用不变。
+
+```vue
+<script setup>
+import { NPresetForm } from '@oiij/naive-ui'
+import { ref } from 'vue'
+
+const values = ref({ name: '', age: 18 })
+
+const options = [
+  { key: 'name', label: '姓名', type: 'input' },
+  { key: 'age', label: '年龄', type: 'input-number' },
+]
+</script>
+
+<template>
+  <NPresetForm
+    :values="values"
+    :options="options"
+    sync-values
+    @update-value="(v) => console.log('表单值变化', v)"
+  />
 </template>
 ```

@@ -256,8 +256,10 @@ function handleShowNicknameToggle() {
       :values="valuesRef"
       :options="options"
       :rules="rules"
+      sync-values
       :form-props="{ labelPlacement: 'left', labelWidth: '80px' }"
       @validated="(v) => console.log('validated 事件:', v)"
+      @update-value="(v) => console.log('updateValue 事件:', v)"
     >
       <template #header>
         <NSpace justify="space-between" align="center" style="width: 100%">
@@ -311,7 +313,7 @@ function handleShowNicknameToggle() {
       </template>
     </NPresetForm>
 
-    <NDivider>实时 formValues</NDivider>
+    <NDivider>实时 values（sync-values 回写）</NDivider>
     <pre style="margin: 0; background: #f8f8f8; padding: 12px; border-radius: 4px; font-size: 13px; max-height: 300px; overflow: auto"><code>{{ JSON.stringify(valuesRef, null, 2) }}</code></pre>
   </NCard>
 </template>

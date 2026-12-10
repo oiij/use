@@ -42,11 +42,12 @@ yarn add @oiij/naive-ui
 
 #### UseNaiveFormOptions
 
-| 选项         | 类型                                                             | 说明                                                                           | 默认值                                          |
-| ------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
-| `values`     | `T \| MaybeRefOrGetter<T>`                                       | 表单初始值，支持 Ref / getter / 普通对象                                       | `{}`                                            |
-| `rules`      | `UseNaiveFormRules<T> \| MaybeRefOrGetter<UseNaiveFormRules<T>>` | 表单校验规则，支持 Ref / getter / 普通对象                                     | `{}`                                            |
-| `clearRules` | `UseNaiveFormClearRules<T> \| MaybeRefOrGetter<...>`             | 清空规则，支持类型默认值与按顶层字段名的覆盖值；`clear()` / `resetForm()` 生效 | `{ string: null, number: null, boolean: null }` |
+| 选项         | 类型                                                             | 说明                                                                                | 默认值                                          |
+| ------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `values`     | `T \| MaybeRefOrGetter<T>`                                       | 表单初始值，支持 Ref / getter / 普通对象；传入 Ref 且开启 `syncValues` 时可双向回写 | `{}`                                            |
+| `rules`      | `UseNaiveFormRules<T> \| MaybeRefOrGetter<UseNaiveFormRules<T>>` | 表单校验规则，支持 Ref / getter / 普通对象                                          | `{}`                                            |
+| `clearRules` | `UseNaiveFormClearRules<T> \| MaybeRefOrGetter<...>`             | 清空规则，支持类型默认值与按顶层字段名的覆盖值；`clear()` / `resetForm()` 生效      | `{ string: null, number: null, boolean: null }` |
+| `syncValues` | `boolean`                                                        | 是否将内部表单值回写到外部 `values` Ref，仅在传入 Ref 时生效，默认关闭              | `false`                                         |
 
 #### 返回值
 
@@ -89,6 +90,7 @@ export type UseNaiveFormOptions<T extends DataObject> = {
   values?: MaybeRefOrGetter<T>
   rules?: MaybeRefOrGetter<UseNaiveFormRules<T>>
   clearRules?: MaybeRefOrGetter<UseNaiveFormClearRules<T>>
+  syncValues?: boolean
 }
 
 export type UseNaiveFormReturns<T extends DataObject = DataObject> = ReturnType<typeof useNaiveForm<T>>
@@ -184,6 +186,26 @@ function saveAndLock() {
     保存
   </n-button>
 </template>
+```
+
+### 双向同步外部 Ref
+
+```vue
+<script setup>
+import { useNaiveForm } from '@oiij/naive-ui'
+import { ref, useTemplateRef } from 'vue'
+
+const values = ref({ name: '' })
+
+// 仅当 values 传入 Ref 且显式开启 syncValues 时，内部修改才会回写到 values
+const { formProps, formValues } = useNaiveForm(useTemplateRef('form'), {
+  values,
+  syncValues: true,
+})
+
+// values 与 formValues 保持同构：回写为原地深度同步，外部引用不变
+// 注意 undefined 会被归一化为 null，setValue / clear / resetForm 同样会回写
+</script>
 ```
 
 ### 自定义 clearRules + 清空监听

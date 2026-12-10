@@ -105,6 +105,8 @@ export type PresetFormProps<V extends DataObject = DataObject> = {
   options?: PresetFormOptions<V>
   /** 表单值 */
   values?: V
+  /** 是否将内部表单值回写到 values 对象（原地深度同步），默认 false */
+  syncValues?: boolean
   /** 验证规则 */
   rules?: UseNaiveFormRules<V>
   /** 清空规则，支持按类型默认值、按字段名指定，或由字段选项的 clearValue 汇总 */
