@@ -54,6 +54,7 @@
     "@oiij/emoji-picker": "workspace:*",
     "@oiij/hucre": "workspace:*",
     "@oiij/js-pdf": "workspace:*",
+    "@oiij/liquid-glass": "workspace:*",
     "@oiij/math-curve-loaders": "workspace:*",
     "@oiij/naive-ui": "workspace:*",
     "@oiij/ogl": "workspace:*",

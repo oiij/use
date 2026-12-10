@@ -70,6 +70,12 @@ export default defineConfig({
         ],
       },
       {
+        text: 'Liquid Glass',
+        items: [
+          ...conversionPath('packages/liquid-glass/demos', '/liquid-glass'),
+        ],
+      },
+      {
         text: 'addons',
         items: [
           ...conversionPath('packages/ai-editor/demos', '/ai-editor'),

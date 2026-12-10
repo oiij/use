@@ -38,6 +38,9 @@ importers:
       '@oiij/js-pdf':
         specifier: workspace:*
         version: link:packages/js-pdf
+      '@oiij/liquid-glass':
+        specifier: workspace:*
+        version: link:packages/liquid-glass
       '@oiij/math-curve-loaders':
         specifier: workspace:*
         version: link:packages/math-curve-loaders
@@ -319,6 +322,15 @@ importers:
       pdfjs-dist:
         specifier: ^6.3.289
         version: 6.5.438
+
+  packages/liquid-glass:
+    devDependencies:
+      '@oiij/css-render':
+        specifier: workspace:*
+        version: link:../css-render
+      vue:
+        specifier: ^3.5.42
+        version: 3.5.46(typescript@6.0.3)
 
   packages/math-curve-loaders:
     devDependencies:

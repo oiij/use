@@ -13,5 +13,6 @@ export default antfu({
   },
   ignores: [
     '.agents',
+    'packages/liquid-glass/src/engine/**',
   ],
 })
