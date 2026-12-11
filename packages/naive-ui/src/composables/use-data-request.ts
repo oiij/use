@@ -148,6 +148,9 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
 
   const onPaginationChangeEvent = createEventHook<[UseDataRequestPagination]>()
 
+  // manual 模式首次请求前还没有 params 对象，暂存 setParams 的增量，交由 getQuery 合并
+  let pendingParams: Partial<P> | undefined
+
   const onBeforeEvent = createEventHook<[P[]]>()
   const onSuccessEvent = createEventHook<[D, P[]]>()
   const onErrorEvent = createEventHook<[Error, P[]]>()
@@ -166,6 +169,8 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
     ...requestOptions,
     // 事件钩子顺序：先触发封装层的 EventHook（允许列表组件在此清空/更新状态），再透传用户显式传入的 requestOptions 钩子
     onBefore: (p) => {
+      // 请求即将发出，暂存参数已完成使命
+      pendingParams = undefined
       onBeforeEvent.trigger(p)
       requestOptions?.onBefore?.(p)
     },
@@ -211,19 +216,26 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   /**
    * 安全读取当前请求参数（params[0]）
    * 比 params.value?.[0] as P 更干净，不会因为 params 为 undefined 而报类型错误
-   * @returns 当前参数对象的副本；params 不存在时返回 {}
+   * manual 模式首次请求前 params 尚未播种，此时返回 defaultParams、内置分页参数与 setParams 暂存值组成的种子，保证增量合并语义一致
+   * @returns 当前参数对象；尚未发起过请求时返回默认参数种子
    * @example
    * ```ts
    * const currentParams = getQuery()
    * ```
    */
   function getQuery(): P {
-    return (params.value?.[0] ?? {}) as P
+    return (params.value?.[0] ?? {
+      [_fields.page]: paginationState.page,
+      [_fields.pageSize]: paginationState.pageSize,
+      ...toValue(defaultParams),
+      ...pendingParams,
+    }) as P
   }
 
   /**
    * 合并当前参数（**不发起请求**）
-   * 基于 runParams 的参数构造逻辑，但不会调用 run；不原地修改 params 内部对象
+   * 已有 params 时原地合并，保证与 useRequest 内部参数引用保持一致
+   * manual 模式首次请求前没有 params 对象，增量会暂存并在 getQuery / 后续 runParams 中合并生效
    * @param next 要合并的参数
    * @example
    * ```ts
@@ -235,7 +247,9 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   function setParams(next: Partial<P>): void {
     if (params.value?.[0]) {
       Object.assign(params.value[0], next)
+      return
     }
+    pendingParams = { ...pendingParams, ...next }
   }
 
   /**

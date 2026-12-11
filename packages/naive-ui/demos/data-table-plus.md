@@ -76,7 +76,7 @@ yarn add @oiij/naive-ui
 | `paginationProps`      | `ComputedRef<{ page, pageSize, itemCount, showSizePicker, pageSizes }>` | 可直接丢给 `<n-pagination v-bind>` 或 `<n-data-table :pagination>` 的 props 对象                    |
 | `runParams(next)`      | `(next: Partial<P>) => void`                                            | 基于当前参数 + 增量参数发起请求                                                                     |
 | `runParamsAsync(next)` | `(next: Partial<P>) => Promise<D>`                                      | 同上，返回 Promise                                                                                  |
-| `getQuery()`           | `() => P`                                                               | 安全读取当前请求参数（等价于 `params.value?.[0]`）                                                  |
+| `getQuery()`           | `() => P`                                                               | 安全读取当前请求参数；尚未发起请求（manual 模式）时返回 `defaultParams` + 分页兜底组成的种子        |
 | `setParams(next)`      | `(next: Partial<P>) => void`                                            | 合并当前参数（**不**发起请求，需手动调用 `run` / `runParams`）                                      |
 | `dataTableInst`        | `Ref<DataTableInst \| null>`                                            | Naive UI DataTable 原生实例（可调用 `clearSorter` / `clearFilters` / `clearChecked` 等）            |
 | `filters`              | `Ref<DataTableFilterState \| undefined>`                                | 当前筛选状态                                                                                        |

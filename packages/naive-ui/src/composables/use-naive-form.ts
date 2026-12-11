@@ -205,8 +205,15 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
 
   const formValuesRef = ref(cloneDeep(cacheValue)) as Ref<T>
 
+  // 记录上一次外部 values 的内容快照，用于区分「内容真的变了」与「只是引用变了」
+  let lastExternalValue = cloneDeep(cacheValue) as T
+
   watch(() => toValue(values), (newValues) => {
     const next = normalizeUndefined(cloneDeep(newValues) ?? {}) as T
+    // 模板内联对象字面量等场景会传入内容相同的新引用，此时不覆盖用户正在编辑的表单值
+    if (isEqual(next, lastExternalValue))
+      return
+    lastExternalValue = cloneDeep(next)
     if (isEqual(next, formValuesRef.value))
       return
     formValuesRef.value = next

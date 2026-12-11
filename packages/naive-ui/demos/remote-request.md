@@ -65,7 +65,7 @@ yarn add @oiij/naive-ui
 | `runAsync(params)`     | `(params?: P) => Promise<D>`                                                       | 发起一次请求（返回 Promise）                                                     |
 | `runParams(next)`      | `(next: Partial<P>) => void`                                                       | 基于当前参数 + 增量参数发起请求                                                  |
 | `runParamsAsync(next)` | `(next: Partial<P>) => Promise<D>`                                                 | 同上，返回 Promise                                                               |
-| `getQuery()`           | `() => P`                                                                          | 安全读取当前请求参数（等价于 `params.value?.[0]`）                               |
+| `getQuery()`           | `() => P`                                                                          | 安全读取当前请求参数；尚未发起请求（manual 模式）时返回默认参数种子              |
 | `setParams(next)`      | `(next: Partial<P>) => void`                                                       | 合并当前参数（**不**发起请求，需手动调用 `run` / `runParams`）                   |
 | `refresh()`            | `() => void`                                                                       | 用当前参数重新发起请求                                                           |
 | `cancel()`             | `() => void`                                                                       | 取消请求                                                                         |
