@@ -1,0 +1,42 @@
+<script setup lang="ts">
+import { GlassIcon, iconNames } from '@oiij/liquid-glass'
+</script>
+
+<template>
+  <div class="gi-demo">
+    <div v-for="name in iconNames" :key="name" class="gi-demo__item">
+      <GlassIcon :name="name" :size="22" />
+      <span class="gi-demo__name">{{ name }}</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.gi-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 24px;
+  border-radius: 20px;
+  background-color: #eef2ff;
+  background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
+}
+
+.gi-demo__item {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 88px;
+  padding: 12px 8px;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.72);
+  color: #171717;
+}
+
+.gi-demo__name {
+  font-size: 11px;
+  color: rgb(23 23 23 / 0.6);
+}
+</style>

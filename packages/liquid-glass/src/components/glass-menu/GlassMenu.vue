@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import type { VNodeChild } from 'vue'
+import type { GlassTempo } from '../../engine/engine'
+import type { GlassPopupAlign, GlassPopupSide } from '../glass-popup/popup-position'
+import { computed, ref } from 'vue'
+import GlassPopup from '../glass-popup/GlassPopup.vue'
+import GlassPopupList from '../glass-popup/GlassPopupList.vue'
+
+defineOptions({ name: 'GlassMenu' })
+
+const props = withDefaults(defineProps<{
+  /** 非受控时的初始展开状态 */
+  defaultOpen?: boolean
+  /** 菜单相对触发器的方位，默认 `bottom` */
+  placement?: GlassPopupSide
+  /** 沿方位轴的对齐方式，默认 `start` */
+  align?: GlassPopupAlign
+  /** 与触发器的间距（px），默认 8 */
+  sideOffset?: number
+  /** 局部快慢，不传时跟随页面 */
+  tempo?: GlassTempo
+  /** 禁用触发器 */
+  disabled?: boolean
+  /** 内容容器的附加类名 */
+  contentClass?: string
+}>(), {
+  placement: 'bottom',
+  align: 'start',
+  sideOffset: 8,
+  disabled: false,
+})
+
+const emit = defineEmits<{ updateValue: [value: boolean] }>()
+
+defineSlots<{
+  /** 触发按钮；把 `attrs` 铺到自己的元素上即可 */
+  trigger?: (props: { attrs: Record<string, unknown>, open: boolean }) => VNodeChild
+  /** 菜单内容；`close()` 关闭并把焦点还给触发器 */
+  default?: (props: { close: () => void, open: boolean }) => VNodeChild
+}>()
+
+const model = defineModel<boolean>('open')
+const inner = ref(props.defaultOpen ?? false)
+
+const open = computed<boolean>({
+  get: () => model.value ?? inner.value,
+  set: (next) => {
+    if (model.value === undefined)
+      inner.value = next
+    else
+      model.value = next
+    emit('updateValue', next)
+  },
+})
+</script>
+
+<template>
+  <GlassPopup
+    v-model:open="open"
+    opening="grow"
+    :placement="placement"
+    :align="align"
+    :side-offset="sideOffset"
+    :tempo="tempo"
+    :disabled="disabled"
+    haspopup="menu"
+    :content-class="['lg-menu__content', contentClass].filter(Boolean).join(' ')"
+  >
+    <template #trigger="{ attrs }">
+      <slot name="trigger" :attrs="attrs" :open="open" />
+    </template>
+
+    <template #content="{ close, open: isOpen }">
+      <GlassPopupList role="menu" :close="close">
+        <slot :close="close" :open="isOpen" />
+      </GlassPopupList>
+    </template>
+  </GlassPopup>
+</template>

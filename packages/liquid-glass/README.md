@@ -17,6 +17,7 @@
 - **文字切换**：标签变化时逐字从模糊中浮出，图标整体升起
 - **优雅降级**：不支持 WebGL2 时保留宿主 CSS 外观；尊重 `prefers-reduced-motion`
 - **样式自包含**：组件样式通过 `useStyle` 注入，`class` / `style` 仍可自由透传
+- **统一受控 API**：双向绑定统一用 `v-model:value`（浮层用 `v-model:open`），变更时同时触发 `update:value` 与 `updateValue`
 
 ## 安装
 
@@ -50,6 +51,30 @@ import { GlassButton, GlassCard } from '@oiij/liquid-glass'
   </GlassCard>
 </template>
 ```
+
+## 受控用法
+
+所有双向绑定组件统一使用 `v-model:value`（浮层类使用 `v-model:open`），值变化时同时触发 `update:value` 与 `updateValue`，两者参数一致，可任选其一监听：
+
+```vue
+<script setup lang="ts">
+import { GlassInput, GlassSwitch } from '@oiij/liquid-glass'
+import { ref } from 'vue'
+
+const email = ref('')
+const notify = ref(true)
+</script>
+
+<template>
+  <GlassInput v-model:value="email" placeholder="Email" />
+  <GlassSwitch v-model:value="notify" label="通知" @update:value="save" />
+
+  <!-- 与 v-model:value 等价的展开写法 -->
+  <GlassInput :value="email" @update:value="email = $event" />
+</template>
+```
+
+非受控时用 `defaultValue` / `defaultChecked` / `defaultOpen` 提供初始值。
 
 ## 组件
 
@@ -193,6 +218,171 @@ New
 </GlassSwap>
 ```
 
+### GlassInput
+
+玻璃输入框，带清透边框与清除液滴，校验失败时可横向抖动。
+
+| 属性        | 类型                   | 默认值 | 说明                   |
+| ----------- | ---------------------- | ------ | ---------------------- |
+| `value`     | `string`               | -      | `v-model:value` 绑定值 |
+| `size`      | `'sm' \| 'md' \| 'lg'` | `md`   | 高度 32 / 40 / 48 px   |
+| `clearable` | `boolean`              | `true` | 有内容时显示清除按钮   |
+| `shake`     | `boolean`              | `true` | 校验失败时横向抖动     |
+
+值变化时触发 `update:value` 与 `updateValue`，点击清除额外触发 `clear`。
+
+```vue
+<GlassInput v-model:value="email" type="email" placeholder="Email" />
+```
+
+### GlassSelect
+
+下拉选择器，选项在玻璃表面中展开，支持键盘导航与首字母跳转。
+
+```vue
+<GlassSelect v-model:value="value" label="配送方式" placeholder="选择一种" :options="options" />
+```
+
+`options` 为 `{ value, label }[]`；`value` 为 `string | null`。
+
+### GlassSlider
+
+可以用指针拖动、也可以点击轨道跳转的玻璃滑块。
+
+```vue
+<GlassSlider v-model:value="volume" label="音量" :min="0" :max="100" :step="1" />
+```
+
+值变化时触发 `update:value` / `updateValue` 与 `change`。
+
+### GlassSwitch
+
+带标签与说明的玻璃开关。
+
+```vue
+<GlassSwitch v-model:value="wifi" label="Wi-Fi" description="连接可用网络" />
+```
+
+`value` 为 `boolean`，非受控时用 `default-checked` 设置初始状态。
+
+### GlassCheckbox
+
+玻璃复选框，选中时对勾沿填充进度描绘。
+
+```vue
+<GlassCheckbox v-model:value="remember" label="记住我" />
+```
+
+### GlassTabs
+
+带滑动玻璃镜片的标签栏，支持横向 / 纵向排列与三种尺寸。
+
+```vue
+<GlassTabs v-model:value="view" :options="views" />
+```
+
+`options` 为 `{ value, label, icon? }[]`，`T` 从 `value` 自动推断；切换时触发 `update:value` / `updateValue` 与 `change`。
+
+### GlassPopup
+
+浮层底座：内容 `Teleport` 到 `body`，用 `position: fixed` 贴着触发器，不会被父级 `overflow: hidden` 裁掉。出场方式有 `stretch`（默认）、`morph`（触发器自己变成表面，配合 `over`）与 `grow`。
+
+```vue
+<GlassPopup v-model:open="open" opening="morph" over="center">
+  <template #trigger="{ attrs }">
+    <button v-bind="attrs">提醒我</button>
+  </template>
+
+  <template #content="{ close }">
+    <div data-glass-list class="lg-popup__list">
+      <button role="menuitem" :style="{ '--glass-i': 0 }" @click="close">
+        一小时后
+      </button>
+    </div>
+  </template>
+</GlassPopup>
+```
+
+内容容器加 `data-glass-list`（或 `role="listbox"` / `role="menu"`），每一项加 `role="menuitem"` / `role="option"` 并用 `--glass-i` 标明出场顺序，内容才会跟着玻璃一起入场。
+
+### GlassPopover
+
+气泡卡片，结构与 `GlassPopup` 一致，内容整体跟随玻璃淡入并缩放。
+
+```vue
+<GlassPopover v-model:open="open">
+  <template #trigger="{ attrs }">
+    <button v-bind="attrs">详情</button>
+  </template>
+
+  气泡内容
+</GlassPopover>
+```
+
+### GlassMenu / GlassDropdownMenu
+
+带玻璃菜单表面的菜单与下拉菜单，`v-model:open` 控制展开。配合 `GlassMenuItem`、`GlassMenuCheckboxItem`、`GlassMenuRadioGroup` + `GlassMenuRadioItem`、`GlassMenuLabel`、`GlassMenuGroup`、`GlassMenuSeparator`、`GlassMenuShortcut`、`GlassMenuSub` 使用。
+
+```vue
+<GlassMenu v-model:open="open">
+  <template #trigger="{ attrs }">
+    <button v-bind="attrs">视图</button>
+  </template>
+
+  <GlassMenuGroup>
+    <GlassMenuLabel>显示</GlassMenuLabel>
+    <GlassMenuCheckboxItem v-model:value="sidebar" :index="0">
+      侧边栏
+    </GlassMenuCheckboxItem>
+  </GlassMenuGroup>
+
+  <GlassMenuSeparator :index="1" />
+
+  <GlassMenuRadioGroup v-model:value="sort">
+    <GlassMenuRadioItem value="name" :index="2">
+      名称
+    </GlassMenuRadioItem>
+  </GlassMenuRadioGroup>
+</GlassMenu>
+```
+
+### GlassLens
+
+把标签栏的选中高亮变成一块会移动、膨胀、折射的玻璃镜片。镜片必须作为容器的**第一个子元素**，容器处在定位上下文中：
+
+```vue
+<div role="radiogroup" data-glass-host class="bar">
+  <GlassLens :value="value" />
+  <button v-for="option in options" :key="option.value" role="radio" :aria-checked="value === option.value" @click="value = option.value">
+    <span v-if="value === option.value" data-glass-highlight class="highlight" />
+    <span class="label">{{ option.label }}</span>
+  </button>
+</div>
+```
+
+### GlassReveal
+
+图标与词之间的展开/叠化切换，按钮按内容生长，边缘裁切词。
+
+```vue
+<GlassReveal :shown="open" keep>
+  <GlassIcon name="bell" :size="18" />
+  <template #word>
+    通知
+  </template>
+</GlassReveal>
+```
+
+`GlassButtonGroupItem` 的 `reveal` 内部已经使用 `keep` 模式，通常无需手动组合。
+
+### GlassIcon
+
+随玻璃色调自动配色的图标。
+
+```vue
+<GlassIcon name="bell" :size="18" />
+```
+
 ## 明暗与色调
 
 玻璃绘制完成后，宿主会自动获得：
@@ -237,6 +427,19 @@ New
 - [GlassButtonGroup](https://oiij-use.vercel.app/liquid-glass/glass-button-group)
 - [GlassLayer](https://oiij-use.vercel.app/liquid-glass/glass-layer)
 - [GlassSwap](https://oiij-use.vercel.app/liquid-glass/glass-swap)
+- [GlassInput](https://oiij-use.vercel.app/liquid-glass/glass-input)
+- [GlassSelect](https://oiij-use.vercel.app/liquid-glass/glass-select)
+- [GlassSlider](https://oiij-use.vercel.app/liquid-glass/glass-slider)
+- [GlassSwitch](https://oiij-use.vercel.app/liquid-glass/glass-switch)
+- [GlassCheckbox](https://oiij-use.vercel.app/liquid-glass/glass-checkbox)
+- [GlassTabs](https://oiij-use.vercel.app/liquid-glass/glass-tabs)
+- [GlassPopup](https://oiij-use.vercel.app/liquid-glass/glass-popup)
+- [GlassPopover](https://oiij-use.vercel.app/liquid-glass/glass-popover)
+- [GlassMenu](https://oiij-use.vercel.app/liquid-glass/glass-menu)
+- [GlassDropdownMenu](https://oiij-use.vercel.app/liquid-glass/glass-dropdown-menu)
+- [GlassLens](https://oiij-use.vercel.app/liquid-glass/glass-lens)
+- [GlassReveal](https://oiij-use.vercel.app/liquid-glass/glass-reveal)
+- [GlassIcon](https://oiij-use.vercel.app/liquid-glass/glass-icon)
 
 ## 许可
 

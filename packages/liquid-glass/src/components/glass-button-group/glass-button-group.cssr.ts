@@ -155,30 +155,12 @@ export function glassButtonGroupCssr() {
       opacity: '0.4',
       cursor: 'not-allowed',
     }),
-    // 图标项展开成图标 + 词：宽度、间距与内边距一起过渡
+    // 图标项展开成图标 + 词：内边距与词一起过渡（词宽由 GlassReveal 测量）
     c('.lg-group-item--reveal', {
-      paddingInline: 'calc(var(--lg-pad, 14px) * var(--lg-open, 0))',
-      columnGap: 'calc(var(--lg-gap, 8px) * var(--lg-open, 0))',
       transition: 'padding-inline .32s cubic-bezier(.4, 0, .6, 1)',
     }),
-    c('.lg-group-item__word', {
-      display: 'inline-grid',
-      gridTemplateColumns: '0fr',
-      overflow: 'hidden',
-      opacity: '0',
-      transition: 'grid-template-columns .32s cubic-bezier(.4, 0, .6, 1), opacity .32s cubic-bezier(.4, 0, .6, 1)',
-    }),
-    c('.lg-group-item__word[data-open="true"]', {
-      gridTemplateColumns: '1fr',
-      opacity: '1',
-    }),
-    c('.lg-group-item__word-inner', {
-      overflow: 'hidden',
-      whiteSpace: 'nowrap',
-      paddingInlineStart: 'var(--lg-gap, 8px)',
-    }),
     c('@media (prefers-reduced-motion: reduce)', [
-      c('.lg-group-item--reveal, .lg-group-item__word', {
+      c('.lg-group-item--reveal', {
         transition: 'none',
       }),
     ]),

@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import type { GlassButtonGroupSize } from './types'
 import { computed, inject, onBeforeUnmount, ref } from 'vue'
+import GlassReveal from '../glass-layer/GlassReveal.vue'
 import GlassSwap from '../glass-layer/GlassSwap.vue'
 import { glassButtonGroupKey } from './context'
 
 defineOptions({ name: 'GlassButtonGroupItem' })
 
 const props = withDefaults(defineProps<{
-  /** 图标旁的词：悬停或键盘聚焦时展开 */
+  /** 图标旁的词：悬停或键盘聚焦时展开；祖先上的 `--glass-open: 1` 可强制展开 */
   reveal?: string
   /** 渲染的标签名，默认 `button`，可传 `a` 等 */
   tag?: string
@@ -24,6 +26,9 @@ const group = inject(glassButtonGroupKey, null)
 const size = computed(() => group?.size ?? 'md')
 const isDisabled = computed(() => props.disabled === true || group?.disabled === true)
 
+/** 图标与词之间的间距（px），展开时随词一起出现 */
+const GAPS: Record<GlassButtonGroupSize, number> = { sm: 6, md: 8, lg: 8 }
+
 const open = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -35,14 +40,23 @@ function show() {
 
 function hide(delay = 0) {
   clearTimeout(timer)
-  if (!delay) {
+  const close = () => {
     open.value = false
-    return
+    group?.follow()
   }
-  timer = setTimeout(() => {
-    open.value = false
-  }, delay)
+  if (!delay)
+    return close()
+  // 触屏没有悬停，点过后把词多留一会儿
+  timer = setTimeout(close, delay)
 }
+
+// 展开时内边距与词一起过渡；祖先的 `--glass-open` 同样生效
+const itemStyle = computed(() => props.reveal === undefined
+  ? undefined
+  : {
+      '--glass-gap': `${GAPS[size.value]}px`,
+      'paddingInline': `calc(var(--lg-pad, 14px) * max(var(--glass-open, 0), ${open.value ? 1 : 0}))`,
+    })
 
 function onFocus(event: FocusEvent) {
   const target = event.target as HTMLElement | null
@@ -51,7 +65,6 @@ function onFocus(event: FocusEvent) {
 }
 
 function onLeave(event: PointerEvent) {
-  // 触屏没有悬停，点过后把词多留一会儿
   hide(event.pointerType === 'touch' ? 1200 : 0)
 }
 
@@ -68,7 +81,7 @@ onBeforeUnmount(() => clearTimeout(timer))
       `lg-group-item--${size}`,
       reveal ? 'lg-group-item--reveal' : '',
     ]"
-    :style="reveal ? { '--lg-open': open ? '1' : '0' } : undefined"
+    :style="itemStyle"
     :type="tag === 'button' ? type : undefined"
     :disabled="tag === 'button' && isDisabled ? true : undefined"
     :aria-disabled="tag !== 'button' && isDisabled ? 'true' : undefined"
@@ -78,12 +91,12 @@ onBeforeUnmount(() => clearTimeout(timer))
     @focus="onFocus"
     @blur="hide()"
   >
-    <template v-if="reveal">
+    <GlassReveal v-if="reveal" :shown="open" keep>
       <slot />
-      <span class="lg-group-item__word" :data-open="open ? 'true' : 'false'">
-        <span class="lg-group-item__word-inner">{{ reveal }}</span>
-      </span>
-    </template>
+      <template #word>
+        {{ reveal }}
+      </template>
+    </GlassReveal>
     <GlassSwap v-else>
       <slot />
     </GlassSwap>

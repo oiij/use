@@ -81,7 +81,7 @@ const classes = computed(() => {
 </script>
 
 <template>
-  <div data-glass-host data-glass-card :class="classes" :style="look">
+  <div data-glass-host data-glass-card :data-glass-material="material" :class="classes" :style="look">
     <GlassLayer
       :material="material"
       :tint="tint ?? TINT"

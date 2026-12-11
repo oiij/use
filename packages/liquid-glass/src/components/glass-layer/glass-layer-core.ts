@@ -308,8 +308,8 @@ ${TEMPO_CSS}
 `
 
 const EXTRA_CSS = `
-[data-glass-card]{background-color:rgb(255 255 255 / var(--glass-card-tint,.85));border-color:transparent}
-.dark [data-glass-card]{background-color:rgb(40 40 40 / var(--glass-card-tint-dark,.62));border-color:rgb(255 255 255 / .45)}
+[data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(255 255 255 / var(--glass-card-tint,.85));border-color:transparent}
+.dark [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(40 40 40 / var(--glass-card-tint-dark,.62));border-color:rgb(255 255 255 / .45)}
 [data-glass-card][data-glass-tone=dark]{color:#fff}
 [data-glass-card][data-glass-tone=light]{color:#171717}
 `

@@ -31,8 +31,8 @@ yarn add @oiij/naive-ui
 
 | 属性         | 类型                                          | 说明                                                                     |
 | ------------ | --------------------------------------------- | ------------------------------------------------------------------------ |
-| `values`     | `MaybeRefOrGetter<V>`                         | 表单初始值；响应式，外部变化会同步到内部 formValues                      |
-| `syncValues` | `boolean`                                     | 是否将表单值回写到 `values` 对象（原地深度同步），默认关闭               |
+| `value`      | `V`                                           | 表单值，支持 `v-model:value`；外部变化会同步到内部 formValues            |
+| `syncValues` | `boolean`                                     | 是否将表单值回写到 `value` 对象（原地深度同步），默认关闭                |
 | `options`    | `PresetFormOptions<V>`                        | 表单项配置数组                                                           |
 | `rules`      | `UseNaiveFormRules<V>`                        | Naive UI 点路径规则（`FormRules & Partial<Record<keyof V, ...>>`）       |
 | `clearRules` | `MaybeRefOrGetter<UseNaiveFormClearRules<V>>` | 清空规则：支持类型默认值与按字段名指定，字段选项的 clearValue 会合并进来 |
@@ -41,10 +41,11 @@ yarn add @oiij/naive-ui
 
 #### Events
 
-| 事件          | 参数         | 说明                 |
-| ------------- | ------------ | -------------------- |
-| `validated`   | `(value: V)` | 校验成功时触发       |
-| `updateValue` | `(value: V)` | 表单值发生变化时触发 |
+| 事件           | 参数         | 说明                                               |
+| -------------- | ------------ | -------------------------------------------------- |
+| `validated`    | `(value: V)` | 校验成功时触发                                     |
+| `update:value` | `(value: V)` | 表单值发生变化时触发，配合 `v-model:value`         |
+| `updateValue`  | `(value: V)` | 表单值发生变化时触发（与 `update:value` 同时触发） |
 
 #### Expose（通过 ref 访问，继承自 `UseNaiveFormReturns<V>`）
 
@@ -162,8 +163,8 @@ export type PresetFormItemProps = Omit<FormItemProps & GridItemProps, 'label' | 
 export type PresetFormProps<V extends DataObject = DataObject> = {
   /** 表单选项 */
   options?: PresetFormOptions<V>
-  /** 表单值 */
-  values?: V
+  /** 表单值，支持 v-model:value */
+  value?: V
   /** 校验规则（支持 keyof V 和点路径） */
   rules?: UseNaiveFormRules<V>
   /** 清空规则（类型默认值 + 按字段名） */
@@ -213,7 +214,7 @@ function handleValidated(value) {
 
 <template>
   <NPresetForm
-    :values="values"
+    :value="values"
     :options="options"
     @validated="handleValidated"
   />
@@ -243,7 +244,7 @@ const rules = {
 </script>
 
 <template>
-  <NPresetForm :values="values" :options="options" :rules="rules" />
+  <NPresetForm :value="values" :options="options" :rules="rules" />
 </template>
 ```
 
@@ -318,7 +319,7 @@ const options = [
 </script>
 
 <template>
-  <NPresetForm :values="values" :options="options" />
+  <NPresetForm :value="values" :options="options" />
 </template>
 ```
 
@@ -379,15 +380,17 @@ const options = [
 </script>
 
 <template>
-  <NPresetForm :values="values" :options="options" />
+  <NPresetForm :value="values" :options="options" />
 </template>
 ```
 
-### 双向同步与 updateValue 事件
+### 双向绑定与 update 事件
 
-`sync-values` 开启后，表单内部修改会原地回写到传入的 `values` 对象；`update-value` 会在表单值发生变化时触发，适合做联动、自动保存或日志。
+受控值为 `value`，更新事件为 `update:value`，配合 `v-model:value` 即可双向绑定；`updateValue` 与 `update:value` 同时触发，保留给需要具名监听（`@update-value`）的场景。
 
-> `values` 需要是响应式对象（`ref` / `reactive`），否则数据会更新但视图不会响应。回写会保持外部对象引用不变。
+也可以只传 `:value` 并开启 `sync-values`：内部修改会原地回写到 `value` 对象，保持外部引用不变。
+
+> `value` 需要是响应式对象（`ref` / `reactive`），否则数据会更新但视图不会响应。
 
 ```vue
 <script setup>
@@ -404,10 +407,9 @@ const options = [
 
 <template>
   <NPresetForm
-    :values="values"
+    v-model:value="values"
     :options="options"
-    sync-values
-    @update-value="(v) => console.log('表单值变化', v)"
+    @update:value="(v) => console.log('表单值变化', v)"
   />
 </template>
 ```

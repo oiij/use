@@ -641,6 +641,11 @@ function clipShape(value: string, box: Box): Path2D | null {
   return shape
 }
 
+type Point = [x: number, y: number]
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const
+/** The point as far past `p` as `q` is before it. */
+const past = (p: Point, q: Point): Point => [2 * p[0] - q[0], 2 * p[1] - q[1]]
+
 /** Screen-reader-only text (a 1 px square) and empty boxes: never painted. */
 const isEmpty = (rect: DOMRect) => rect.width <= 0 || rect.height <= 0 || (rect.width <= 1 && rect.height <= 1)
 
@@ -781,15 +786,45 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       paintBackgrounds(ctx, style, area, bounds, onStale)
       ctx.restore()
     }
-    const borderWidth = parseFloat(style.borderTopWidth) || 0
-    if (borderWidth > 0 && style.borderTopStyle !== 'none' && isVisibleColor(style.borderTopColor)) {
-      ctx.beginPath()
-      ctx.roundRect(box.x + borderWidth / 2, box.y + borderWidth / 2, box.w - borderWidth, box.h - borderWidth, Math.max(0, radius - borderWidth / 2))
-      ctx.lineWidth = borderWidth
-      ctx.strokeStyle = style.borderTopColor
-      ctx.setLineDash(style.borderTopStyle === 'dashed' ? [4, 3] : [])
-      ctx.stroke()
-      ctx.setLineDash([])
+    // Each side has its own width, style and colour: a divider is a box with one side.
+    // (Most boxes have no border: one read of the four widths together says so.)
+    if (style.borderWidth !== '0px') {
+      const sides = SIDES.map((side) => ({ width: parseFloat(style[`border${side}Width`]) || 0, line: style[`border${side}Style`], color: style[`border${side}Color`] }))
+      const [top, right, bottom, left] = sides.map((side) => side.width)
+      const even = sides.every((side) => side.width === top && side.line === sides[0].line && side.color === sides[0].color)
+      // The corners of the box and of what its border surrounds, clockwise from the top left.
+      const outer: Point[] = [[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]]
+      const inner: Point[] = [[box.x + left, box.y + top], [box.x + box.w - right, box.y + top], [box.x + box.w - right, box.y + box.h - bottom], [box.x + left, box.y + box.h - bottom]]
+      sides.forEach(({ width, line, color }, i) => {
+        // Sides that are all alike are one outline, drawn once.
+        if (!(width > 0) || line === 'none' || !isVisibleColor(color) || (even && i > 0)) return
+        ctx.save()
+        ctx.beginPath()
+        if (even) ctx.roundRect(box.x + width / 2, box.y + width / 2, box.w - width, box.h - width, Math.max(0, radius - width / 2))
+        else {
+          // A side of its own is a line down the middle of its band, longer than the band, cut where
+          // the band ends: on a mitre where it meets a neighbour, square where it has none. The cut is
+          // the band stretched to three times its depth, so that it takes nothing off the line's long edges.
+          const [a, b, c, d] = [outer[i], outer[(i + 1) % 4], inner[(i + 1) % 4], inner[i]]
+          if (radius > 0) {
+            ctx.roundRect(box.x, box.y, box.w, box.h, radius)
+            ctx.clip()
+            ctx.beginPath()
+          }
+          for (const [x, y] of [past(a, d), past(b, c), past(c, b), past(d, a)]) ctx.lineTo(x, y)
+          ctx.clip()
+          ctx.beginPath()
+          const from: Point = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2]
+          const to: Point = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2]
+          ctx.moveTo(...past(from, to))
+          ctx.lineTo(...past(to, from))
+        }
+        ctx.lineWidth = width
+        ctx.strokeStyle = color
+        ctx.setLineDash(line === 'dashed' ? [4, 3] : [])
+        ctx.stroke()
+        ctx.restore()
+      })
     }
     if (element instanceof SVGSVGElement) {
       drawSvg(ctx, element, style.color, box, onStale, cacheKey)

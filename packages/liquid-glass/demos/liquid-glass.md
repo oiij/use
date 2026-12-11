@@ -8,12 +8,27 @@
 
 ## 组件
 
-| 组件                             | 说明                                   |
-| -------------------------------- | -------------------------------------- |
-| [GlassButton](./glass-button.md) | 会随指针膨胀、可拖动的玻璃按钮         |
-| [GlassCard](./glass-card.md)     | 磨砂玻璃卡片，卡片边缘会弯曲背后的内容 |
-| [GlassLayer](./glass-layer.md)   | 玻璃渲染层，可放在任意定位宿主元素中   |
-| [GlassSwap](./glass-swap.md)     | 标签或图标变化时的模糊入场动画         |
+| 组件                                          | 说明                                     |
+| --------------------------------------------- | ---------------------------------------- |
+| [GlassButton](./glass-button.md)              | 会随指针膨胀、可拖动的玻璃按钮           |
+| [GlassButtonGroup](./glass-button-group.md)   | 共享同一块玻璃的按钮组                   |
+| [GlassCard](./glass-card.md)                  | 磨砂玻璃卡片，卡片边缘会弯曲背后的内容   |
+| [GlassCheckbox](./glass-checkbox.md)          | 玻璃盖悬在凹陷盒子上、透过镜片看对勾     |
+| [GlassInput](./glass-input.md)                | 末端清除按钮会分离成液滴的玻璃输入框     |
+| [GlassSlider](./glass-slider.md)              | 拇指可按住膨胀、拖动会挤压拉伸的滑杆     |
+| [GlassSwitch](./glass-switch.md)              | 旋钮可拖动、可甩动的玻璃开关             |
+| [GlassTabs](./glass-tabs.md)                  | 分段控件，选中高亮由滑动镜片接管         |
+| [GlassBadge](./glass-badge.md)                | 文字从玻璃中循环流动的徽标               |
+| [GlassLayer](./glass-layer.md)                | 玻璃渲染层，可放在任意定位宿主元素中     |
+| [GlassLens](./glass-lens.md)                  | 分段控件里滑动、膨胀的玻璃镜片           |
+| [GlassPopup](./glass-popup.md)                | 从触发器长出来的浮层，整条浮层家族的地基 |
+| [GlassPopover](./glass-popover.md)            | 触发器展开成的气泡卡片                   |
+| [GlassSelect](./glass-select.md)              | 从触发器长出的选择列表                   |
+| [GlassDropdownMenu](./glass-dropdown-menu.md) | 从触发器长出的菜单                       |
+| [GlassMenu](./glass-menu.md)                  | 触发器玻璃直接长成的菜单                 |
+| [GlassSwap](./glass-swap.md)                  | 标签或图标变化时的模糊入场动画           |
+| [GlassReveal](./glass-reveal.md)              | 图标与词之间的展开 / 叠化切换            |
+| [GlassIcon](./glass-icon.md)                  | 与 canvas 共用路径数据的描边图标集       |
 
 ## 基本使用
 

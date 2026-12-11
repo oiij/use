@@ -54,17 +54,18 @@ yarn add @oiij/naive-ui
 
 #### Events
 
-| 事件            | 参数                                      | 说明               |
-| --------------- | ----------------------------------------- | ------------------ |
-| `update:value`  | `(val: V \| null, raw: R \| R[] \| null)` | 值更新时           |
-| `afterEnter`    | -                                         | 弹窗进入动画结束时 |
-| `afterLeave`    | -                                         | 弹窗离开动画结束时 |
-| `esc`           | -                                         | 按下 esc 键时      |
-| `maskClick`     | -                                         | 点击遮罩层时       |
-| `update:show`   | `(val: boolean)`                          | 弹窗显示状态更新时 |
-| `close`         | -                                         | 弹窗关闭时         |
-| `negativeClick` | -                                         | 取消按钮点击时     |
-| `positiveClick` | -                                         | 确定按钮点击时     |
+| 事件            | 参数                                      | 说明                   |
+| --------------- | ----------------------------------------- | ---------------------- |
+| `update:value`  | `(val: V \| null, raw: R \| R[] \| null)` | 值更新时               |
+| `updateValue`   | `(val: V \| null, raw: R \| R[] \| null)` | 值更新时（与上者同时） |
+| `afterEnter`    | -                                         | 弹窗进入动画结束时     |
+| `afterLeave`    | -                                         | 弹窗离开动画结束时     |
+| `esc`           | -                                         | 按下 esc 键时          |
+| `maskClick`     | -                                         | 点击遮罩层时           |
+| `update:show`   | `(val: boolean)`                          | 弹窗显示状态更新时     |
+| `close`         | -                                         | 弹窗关闭时             |
+| `negativeClick` | -                                         | 取消按钮点击时         |
+| `positiveClick` | -                                         | 确定按钮点击时         |
 
 > 多选时 `raw` 仅包含已加载到的行，数量可能少于 `keys`。
 

@@ -50,6 +50,7 @@ yarn add @oiij/naive-ui
 | 事件           | 参数                  | 说明                                          |
 | -------------- | --------------------- | --------------------------------------------- |
 | `update:value` | `(v: string) => void` | 输入内容变化时触发，配合 `v-model:value` 使用 |
+| `updateValue`  | `(v: string) => void` | 输入内容变化时触发（与 `update:value` 同时）  |
 | `submit`       | `(v: string) => void` | 提交时触发，`v` 为去除首尾空格后的内容        |
 | `cancel`       | `() => void`          | 发送中点击带有加载动画的发送按钮时触发        |
 

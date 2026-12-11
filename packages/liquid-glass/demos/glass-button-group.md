@@ -58,7 +58,7 @@ import {
 | --------- | -------------- |
 | `default` | 图标或文字内容 |
 
-没有 `reveal` 时，内容变化会经过 `GlassSwap` 的模糊入场动画；有 `reveal` 时，图标保持不动，词从右侧展开。
+没有 `reveal` 时，内容变化会经过 `GlassSwap` 的模糊入场动画；有 `reveal` 时，内部使用 `GlassReveal`（`keep` 模式），图标保持不动，词从右侧展开。在祖先上设置 `--glass-open: 1` 可强制展开，例如 `class="sm:[--glass-open:1]"` 在宽屏常显文字、窄屏只显示图标。
 
 ## GlassButtonGroupSeparator
 
