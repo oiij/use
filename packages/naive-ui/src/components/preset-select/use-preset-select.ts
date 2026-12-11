@@ -148,6 +148,12 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
       option,
       Array.isArray(raw) ? raw.map(item => toRaw(item)) : toRaw(raw),
     )
+    emit(
+      'updateValue',
+      val,
+      option,
+      Array.isArray(raw) ? raw.map(item => toRaw(item)) : toRaw(raw),
+    )
   }
 
   const pagination = useRemotePagination<P, D, R>(request, fields, () => props.pagination)

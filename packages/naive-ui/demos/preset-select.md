@@ -58,6 +58,7 @@ yarn add @oiij/naive-ui
 | `finally`         | `(params: P[], data?: D, err?: Error)`                                                    | 请求结束（无论成功失败）                                            |
 | `update:show`     | `(show: boolean)`                                                                         | 下拉显隐变化时                                                      |
 | `update:value`    | `(val: V \| null, option: SelectOption \| SelectOption[] \| null, raw: R \| R[] \| null)` | 值变更时（支持 `v-model:value`）                                    |
+| `updateValue`     | `(val: V \| null, option: SelectOption \| SelectOption[] \| null, raw: R \| R[] \| null)` | 值变更时（与 `update:value` 同时触发）                              |
 | `update:page`     | `(page: number)`                                                                          | 页码变更时                                                          |
 | `update:pageSize` | `(pageSize: number)`                                                                      | 每页数量变更时                                                      |
 

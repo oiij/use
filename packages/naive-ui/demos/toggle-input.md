@@ -41,9 +41,10 @@ yarn add @oiij/naive-ui
 
 #### Events
 
-| 事件           | 参数              | 说明                   |
-| -------------- | ----------------- | ---------------------- |
-| `update:value` | `(value: string)` | 输入框值停止输入时触发 |
+| 事件           | 参数              | 说明                                 |
+| -------------- | ----------------- | ------------------------------------ |
+| `update:value` | `(value: string)` | 输入框值停止输入时触发               |
+| `updateValue`  | `(value: string)` | 输入框值停止输入时触发（与上者同时） |
 
 ## 类型定义
 
@@ -61,6 +62,10 @@ export type ToggleInputProps = {
    * 输入框值更新时触发
    */
   'update:value'?: (value: string) => void
+  /**
+   * 输入框值更新时触发（与 update:value 同时）
+   */
+  'updateValue'?: (value: string) => void
 }
 ```
 

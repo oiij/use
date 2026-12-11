@@ -21,6 +21,7 @@ const {
 
 const emit = defineEmits<{
   (e: 'update:value', v: string): void
+  (e: 'updateValue', v: string): void
   (e: 'submit', v: string): void
   (e: 'cancel'): void
 }>()
@@ -50,6 +51,7 @@ watch(() => value, (v) => {
 function handleUpdateValue(v: string) {
   _value.value = v
   emit('update:value', v)
+  emit('updateValue', v)
 }
 
 function handleSubmit() {

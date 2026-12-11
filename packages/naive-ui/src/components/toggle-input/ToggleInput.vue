@@ -10,6 +10,7 @@ const { trigger = 'click', inputProps } = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'trigger'): void
+  (e: 'updateValue', val: string | number | undefined): void
 }>()
 const value = defineModel<string | number>('value')
 const showInput = ref(false)
@@ -38,6 +39,7 @@ function hideInput() {
 function onEmit() {
   hideInput()
   value.value = inputValue.value
+  emit('updateValue', inputValue.value)
 }
 </script>
 

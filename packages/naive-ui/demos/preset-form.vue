@@ -253,12 +253,12 @@ function handleShowNicknameToggle() {
     <!-- @vue-generic {UserForm} -->
     <NPresetForm
       ref="user-form"
-      :values="valuesRef"
+      v-model:value="valuesRef"
       :options="options"
       :rules="rules"
-      sync-values
       :form-props="{ labelPlacement: 'left', labelWidth: '80px' }"
       @validated="(v) => console.log('validated 事件:', v)"
+      @update:value="(v: UserForm) => console.log('update:value 事件:', v)"
       @update-value="(v) => console.log('updateValue 事件:', v)"
     >
       <template #header>
@@ -313,7 +313,7 @@ function handleShowNicknameToggle() {
       </template>
     </NPresetForm>
 
-    <NDivider>实时 values（sync-values 回写）</NDivider>
+    <NDivider>实时 value（v-model:value 双向绑定）</NDivider>
     <pre style="margin: 0; background: #f8f8f8; padding: 12px; border-radius: 4px; font-size: 13px; max-height: 300px; overflow: auto"><code>{{ JSON.stringify(valuesRef, null, 2) }}</code></pre>
   </NCard>
 </template>

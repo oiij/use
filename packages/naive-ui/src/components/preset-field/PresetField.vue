@@ -6,6 +6,7 @@ import { presetFieldConfigs, resolveFieldBindings } from './_presets'
 const { type, value, emptyValue, options } = defineProps<PresetFieldProps<K>>()
 const emit = defineEmits<{
   (e: 'update:value', val?: PresetFieldValueMap[K]): void
+  (e: 'updateValue', val?: PresetFieldValueMap[K]): void
 }>()
 
 const renderedInput = computed(() => {
@@ -22,7 +23,10 @@ const renderedInput = computed(() => {
     emptyValue,
     props,
     slots,
-    onUpdateValue: (val: any) => emit('update:value', val),
+    onUpdateValue: (val: any) => {
+      emit('update:value', val)
+      emit('updateValue', val)
+    },
   })
 
   return h(config.component, bindings, mergedSlots)

@@ -88,6 +88,8 @@ export type PresetPickerProps<V extends PresetPickerValue, R extends DataObject 
 export type PresetPickerEmits<V extends PresetPickerValue, R extends DataObject = DataObject> = {
   /** 更新值事件，多选时 raw 仅包含已加载到的行，数量可能少于 keys */
   (e: 'update:value', val: V | null, raw: R | R[] | null): void
+  /** 更新值事件（与 update:value 同时触发） */
+  (e: 'updateValue', val: V | null, raw: R | R[] | null): void
   /** 点击取消按钮事件 */
   (e: 'negativeClick'): void
   /** 点击确认按钮事件 */

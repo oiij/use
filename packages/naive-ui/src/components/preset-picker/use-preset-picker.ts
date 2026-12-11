@@ -119,17 +119,20 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
         .filter((row): row is R => !!row)
         .map(row => toRaw(row))
       emit('update:value', keys as V | null, rows)
+      emit('updateValue', keys as V | null, rows)
     }
     else {
       const key = checkedRowKeys.value[0] ?? null
       const row = checkedRows.value.find(item => item?.[fields.value] === key)
       emit('update:value', key as V | null, row ? toRaw(row) : null)
+      emit('updateValue', key as V | null, row ? toRaw(row) : null)
     }
     showModalFlag.value = false
   }
 
   function clearValue() {
     emit('update:value', null, null)
+    emit('updateValue', null, null)
   }
 
   function handleLoadedRows(rows: R[]) {

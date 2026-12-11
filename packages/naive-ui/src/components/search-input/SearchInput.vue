@@ -9,12 +9,17 @@ import MageSearch from '../icons/MageSearch.vue'
 const { value, type, placeholder = 'Type A Search', autoTrigger = true, searchButton, inputProps, buttonProps, loading } = defineProps<SearchInputProps>()
 const emit = defineEmits<{
   (e: 'update:value', v: typeof value): void
+  (e: 'updateValue', v: typeof value): void
 }>()
 const inputRef = useTemplateRef<InputInst>('input-ref')
 const _value = ref(value ?? null)
 const _searchButtonType = computed<'text' | 'icon'>(() => typeof searchButton === 'string' ? searchButton : 'text')
+function emitValue(v: typeof value) {
+  emit('update:value', v)
+  emit('updateValue', v)
+}
 const { start: startAutoEmit, stop: stopAutoEmit } = useTimeoutFn(() => {
-  emit('update:value', _value.value)
+  emitValue(_value.value)
 }, typeof autoTrigger === 'number' ? autoTrigger : 500)
 watch(() => value, (v) => {
   stopAutoEmit()
@@ -31,7 +36,7 @@ watch(() => loading, (v, oldV) => {
 })
 function handleClick() {
   stopAutoEmit()
-  emit('update:value', _value.value)
+  emitValue(_value.value)
 }
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.isComposing)

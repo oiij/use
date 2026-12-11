@@ -94,6 +94,8 @@ export type PresetSelectEmits<V extends PresetSelectValue, P extends DataObject 
   (e: 'update:show', show: boolean): void
   /** 更新值事件 */
   (e: 'update:value', val: V | null, option: SelectOption | SelectOption[] | null, raw: R | R[] | null): void
+  /** 更新值事件（与 update:value 同时触发） */
+  (e: 'updateValue', val: V | null, option: SelectOption | SelectOption[] | null, raw: R | R[] | null): void
   /** 更新页码事件 */
   (e: 'update:page', page: number): void
   /** 更新每页大小事件 */
