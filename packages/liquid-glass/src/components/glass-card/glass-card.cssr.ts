@@ -17,12 +17,9 @@ export function glassCardCssr() {
   return c([
     c(':where(.lg-card)', {
       border: '1px solid transparent',
-      color: '#171717',
+      color: 'var(--lg-fg, #171717)',
       backdropFilter: 'blur(var(--glass-card-blur)) saturate(1.5)',
       WebkitBackdropFilter: 'blur(var(--glass-card-blur)) saturate(1.5)',
-    }),
-    c('.dark :where(.lg-card)', {
-      color: '#fff',
     }),
     c('.lg-card--round', {
       borderRadius: '28px',

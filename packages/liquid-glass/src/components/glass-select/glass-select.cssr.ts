@@ -16,10 +16,7 @@ export function glassSelectCssr() {
       flexDirection: 'column',
       gap: '8px',
       fontSize: '15px',
-      color: '#171717',
-    }),
-    c('.dark .lg-select', {
-      color: '#fff',
+      color: 'var(--lg-fg, #171717)',
     }),
     c('.lg-select__label', {
       fontSize: '14px',
@@ -36,9 +33,9 @@ export function glassSelectCssr() {
       justifyContent: 'space-between',
       gap: '12px',
       padding: '0 16px 0 20px',
-      border: '1px solid rgb(0 0 0 / 10%)',
+      border: '1px solid var(--lg-clear-border, rgb(0 0 0 / .1))',
       borderRadius: '9999px',
-      backgroundColor: 'rgb(255 255 255 / 60%)',
+      backgroundColor: 'var(--lg-clear-bg, rgb(255 255 255 / .6))',
       color: 'inherit',
       fontSize: '15px',
       fontWeight: '500',
@@ -56,10 +53,6 @@ export function glassSelectCssr() {
     c('.lg-select__trigger:disabled', {
       cursor: 'not-allowed',
       opacity: '0.4',
-    }),
-    c('.dark .lg-select__trigger', {
-      borderColor: 'rgb(255 255 255 / 15%)',
-      backgroundColor: 'rgb(255 255 255 / 10%)',
     }),
     // 玻璃画出来之后按钮的外观褪去，只留下文字与玻璃
     c('[data-glass-host][data-glass-ready] .lg-select__trigger', {

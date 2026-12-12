@@ -118,6 +118,11 @@ function pick(action: Action, close: () => void) {
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gp-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gp-demo__blobs {
   position: absolute;
   inset: 0;
@@ -166,6 +171,10 @@ function pick(action: Action, close: () => void) {
   margin: 0;
   font-size: 13px;
   color: #52525b;
+}
+
+.dark .gp-demo__picked {
+  color: #a1a1aa;
 }
 
 .gp-demo__row {

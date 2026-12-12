@@ -19,6 +19,7 @@ import {
   surfaceColorOf,
   TEMPO_CSS,
 } from '../../engine/engine'
+import { ensureGlassTheme } from '../../internal/theme'
 
 /** 玻璃外观：清透或带底色 */
 export type GlassMaterial = 'clear' | 'tinted'
@@ -309,7 +310,11 @@ ${TEMPO_CSS}
 
 const EXTRA_CSS = `
 [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(255 255 255 / var(--glass-card-tint,.85));border-color:transparent}
-.dark [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(40 40 40 / var(--glass-card-tint-dark,.62));border-color:rgb(255 255 255 / .45)}
+:is(.dark,[data-theme=dark]) [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(40 40 40 / var(--glass-card-tint-dark,.62));border-color:rgb(255 255 255 / .45)}
+@supports (color:light-dark(#fff,#000)){
+:root:not(.dark):not(.light):not([data-theme]) [data-glass-card]:not([data-glass-material=tinted]){background-color:light-dark(rgb(255 255 255 / var(--glass-card-tint,.85)),rgb(40 40 40 / var(--glass-card-tint-dark,.62)));border-color:light-dark(transparent,rgb(255 255 255 / .45))}
+}
+:is(.light,[data-theme=light]) [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(255 255 255 / var(--glass-card-tint,.85));border-color:transparent}
 [data-glass-card][data-glass-tone=dark]{color:#fff}
 [data-glass-card][data-glass-tone=light]{color:#171717}
 `
@@ -332,7 +337,10 @@ let stylesInstalled = false
  * 无返回值。
  */
 export function ensureGlassStyles(): void {
-  if (stylesInstalled || typeof document === 'undefined')
+  if (typeof document === 'undefined')
+    return
+  ensureGlassTheme()
+  if (stylesInstalled)
     return
   if (document.querySelector('style[data-liquid-glass]'))
     return

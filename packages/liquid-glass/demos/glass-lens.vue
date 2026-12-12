@@ -96,6 +96,11 @@ const frozenItems = [
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gl-lens-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gl-lens-demo__blobs {
   position: absolute;
   inset: 0;
@@ -151,6 +156,12 @@ const frozenItems = [
   background: rgb(255 255 255 / 0.45);
 }
 
+.dark .gl-lens-demo__bar,
+.dark .gl-lens-demo__column {
+  border-color: rgb(255 255 255 / 0.15);
+  background: rgb(255 255 255 / 0.1);
+}
+
 .gl-lens-demo__column {
   flex-direction: column;
   width: 180px;
@@ -169,6 +180,14 @@ const frozenItems = [
   cursor: pointer;
 }
 
+.dark .gl-lens-demo__option {
+  color: #a1a1aa;
+}
+
+.dark .gl-lens-demo__option[aria-checked='true'] {
+  color: #fff;
+}
+
 .gl-lens-demo__option--full {
   text-align: left;
 }
@@ -178,6 +197,10 @@ const frozenItems = [
   inset: 0;
   border-radius: inherit;
   background: #fff;
+}
+
+.dark .gl-lens-demo__highlight {
+  background: #404040;
 }
 
 .gl-lens-demo__label {
@@ -194,5 +217,10 @@ const frozenItems = [
 .gl-lens-demo__bar[data-glass-traveling] .gl-lens-demo__option[aria-checked='true'] .gl-lens-demo__label,
 .gl-lens-demo__column[data-glass-traveling] .gl-lens-demo__option[aria-checked='true'] .gl-lens-demo__label {
   color: #3f3f46;
+}
+
+.dark .gl-lens-demo__bar[data-glass-traveling] .gl-lens-demo__option[aria-checked='true'] .gl-lens-demo__label,
+.dark .gl-lens-demo__column[data-glass-traveling] .gl-lens-demo__option[aria-checked='true'] .gl-lens-demo__label {
+  color: #a1a1aa;
 }
 </style>

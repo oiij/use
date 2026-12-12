@@ -60,22 +60,17 @@ export function glassButtonGroupCssr() {
     })),
     // 清透外观的兜底，玻璃绘制后由引擎接管
     c(':where(.lg-group--clear)', {
-      border: '1px solid rgb(0 0 0 / 0.1)',
-      backgroundColor: 'rgb(255 255 255 / 0.6)',
-      color: '#171717',
+      border: '1px solid var(--lg-clear-border, rgb(0 0 0 / .1))',
+      backgroundColor: 'var(--lg-clear-bg, rgb(255 255 255 / .6))',
+      color: 'var(--lg-fg, #171717)',
       boxShadow: '0 1px 2px rgb(0 0 0 / 0.05)',
       backdropFilter: 'blur(12px)',
       WebkitBackdropFilter: 'blur(12px)',
     }),
-    c('.dark :where(.lg-group--clear)', {
-      borderColor: 'rgb(255 255 255 / 0.15)',
-      backgroundColor: 'rgb(255 255 255 / 0.1)',
-      color: '#fff',
-    }),
     // 着色外观默认白色；使用方的 bg-* 可覆盖
     c(':where(.lg-group--tinted)', {
-      backgroundColor: '#fff',
-      color: '#171717',
+      backgroundColor: 'var(--lg-tinted-bg, #fff)',
+      color: 'var(--lg-fg, #171717)',
     }),
     c('.lg-group[data-glass-tone="dark"]', {
       color: '#fff',

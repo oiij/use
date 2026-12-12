@@ -35,7 +35,7 @@ const remember = ref(true)
 | `defaultChecked` | `boolean`               | `false`     | 非受控模式的初始选中状态                  |
 | `label`          | `string`                | -           | 文字标签，也可用默认插槽                  |
 | `description`    | `string`                | -           | 标签下方的说明，也可用 `description` 插槽 |
-| `theme`          | `'light' \| 'dark'`     | -           | 局部明暗覆盖，不传时跟随页面              |
+| `theme`          | `'light' \| 'dark'`     | -           | 局部明暗覆盖，不传时跟随页面或系统偏好    |
 | `color`          | `string`                | -           | 选中填充色，需为具体颜色，不能是 CSS 变量 |
 | `shape`          | `'rounded' \| 'circle'` | `'rounded'` | 30% 圆角或正圆                            |
 | `size`           | `'sm' \| 'md' \| 'lg'`  | `'md'`      | 盒子 18 / 22 / 28 px                      |

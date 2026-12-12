@@ -62,22 +62,12 @@ export function glassCheckboxCssr() {
       fontSize: '13px',
       lineHeight: '20px',
       fontWeight: '500',
-      color: '#171717',
+      color: 'var(--lg-fg, #171717)',
     }),
     c('.lg-checkbox__description', {
       fontSize: '12px',
       lineHeight: '16px',
-      color: '#6e6e75',
-    }),
-    // 深色页面与局部 data-theme 都能切换文字颜色
-    c('.dark .lg-checkbox__label', {
-      color: '#fff',
-    }),
-    c('.lg-checkbox[data-theme="dark"] .lg-checkbox__label', {
-      color: '#fff',
-    }),
-    c('.lg-checkbox[data-theme="light"] .lg-checkbox__label', {
-      color: '#171717',
+      color: 'var(--lg-fg-subtle, #6e6e75)',
     }),
   ])
 }

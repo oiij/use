@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useId, watch } fro
 import { drawTrack, scaleOptics } from '../../controls/glass/draw'
 import { PRESS, pressedLens, saturate, sliderOptics, stepSpring } from '../../controls/glass/physics'
 import { useGlassCanvas } from '../../controls/useGlassCanvas'
+import { ensureGlassTheme } from '../../internal/theme'
 import { GlassIcon } from '../icon'
 import { cName, glassSliderCssr } from './glass-slider.cssr'
 
@@ -91,6 +92,7 @@ const model = defineModel<number>('value')
 const attrs = useAttrs()
 
 useStyle(cName, glassSliderCssr())
+ensureGlassTheme()
 
 // 主滑杆的设计单位（与 hero slider 的 params / engine 一致）
 const TRACK = 32

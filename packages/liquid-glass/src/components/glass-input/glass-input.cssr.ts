@@ -42,17 +42,12 @@ export function glassInputCssr() {
     ]),
     // 清透外观的兜底，玻璃绘制后由引擎接管
     c(':where(.lg-input--clear)', {
-      border: '1px solid rgb(0 0 0 / 0.1)',
-      backgroundColor: 'rgb(255 255 255 / 0.7)',
-      color: '#171717',
+      border: '1px solid var(--lg-clear-border, rgb(0 0 0 / .1))',
+      backgroundColor: 'var(--lg-field-bg, rgb(255 255 255 / .7))',
+      color: 'var(--lg-fg, #171717)',
       boxShadow: '0 1px 2px rgb(0 0 0 / 0.05)',
       backdropFilter: 'blur(12px)',
       WebkitBackdropFilter: 'blur(12px)',
-    }),
-    c('.dark :where(.lg-input--clear)', {
-      borderColor: 'rgb(255 255 255 / 0.15)',
-      backgroundColor: 'rgb(23 23 23 / 0.7)',
-      color: '#fff',
     }),
     // 着色外观使用宿主自己的 bg-*；引擎只能读 solid / none 的边框
     c(':where(.lg-input--tinted)', {

@@ -39,7 +39,7 @@ const volume = ref(64)
 | `step`            | `number`                       | `1`      | 步长                                         |
 | `label`           | `string`                       | -        | 标签文字                                     |
 | `name`            | `string`                       | -        | 随表单提交的字段名                           |
-| `theme`           | `'light' \| 'dark'`            | -        | 局部明暗覆盖                                 |
+| `theme`           | `'light' \| 'dark'`            | -        | 局部明暗覆盖，不传时跟随页面或系统偏好       |
 | `color`           | `string`                       | -        | 已填充轨道颜色，需为具体颜色                 |
 | `size`            | `'sm' \| 'md' \| 'lg' \| 'xl'` | `'md'`   | 轨道 8 / 12 / 18 / 26 px 高                  |
 | `startIcon`       | `IconName \| 'none'`           | `'none'` | 起始图标                                     |

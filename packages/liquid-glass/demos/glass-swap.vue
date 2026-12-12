@@ -59,6 +59,11 @@ const icon = computed(() => icons[iconIndex.value % icons.length])
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gs-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gs-demo__blobs {
   position: absolute;
   inset: 0;
@@ -117,6 +122,12 @@ const icon = computed(() => icons[iconIndex.value % icons.length])
   color: #171717;
 }
 
+.dark .gs-demo__panel {
+  border-color: rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+
 .gs-demo__control {
   cursor: pointer;
   border: 1px solid rgb(0 0 0 / 0.12);
@@ -125,5 +136,11 @@ const icon = computed(() => icons[iconIndex.value % icons.length])
   padding: 6px 14px;
   font-size: 12px;
   color: #171717;
+}
+
+.dark .gs-demo__control {
+  border-color: rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
 }
 </style>

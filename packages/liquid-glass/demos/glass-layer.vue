@@ -66,6 +66,11 @@ const pulses = ref(0)
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gl-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gl-demo__blobs {
   position: absolute;
   inset: 0;
@@ -119,5 +124,11 @@ const pulses = ref(0)
   padding: 6px 14px;
   font-size: 12px;
   color: #171717;
+}
+
+.dark .gl-demo__control {
+  border-color: rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
 }
 </style>

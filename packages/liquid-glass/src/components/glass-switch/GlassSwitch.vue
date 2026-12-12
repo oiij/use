@@ -7,6 +7,7 @@ import { computed, ref, useAttrs, useId, useSlots, watch } from 'vue'
 import { drawTrack, scaleOptics } from '../../controls/glass/draw'
 import { PRESS, pressedLens, saturate, sliderOptics, stepSpring } from '../../controls/glass/physics'
 import { useGlassCanvas } from '../../controls/useGlassCanvas'
+import { ensureGlassTheme } from '../../internal/theme'
 import { cName, glassSwitchCssr } from './glass-switch.cssr'
 
 defineOptions({ name: 'GlassSwitch', inheritAttrs: false })
@@ -63,6 +64,7 @@ const slots = useSlots()
 const attrs = useAttrs()
 
 useStyle(cName, glassSwitchCssr())
+ensureGlassTheme()
 
 // 设计单位：60 高的轨道 + 51 高的磨砂旋钮（iOS 比例）
 const TRACK = { w: 137, h: 60 }

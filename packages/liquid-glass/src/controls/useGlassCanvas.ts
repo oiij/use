@@ -16,7 +16,8 @@ import { drawAround } from '../engine/dom-snapshot'
  * ```
  *
  * `options.backdrop` 返回 true 时（默认），绘制前会先把画布背后的页面画进折射层，
- * 跳过画布本身与其父元素，避免和控件自己的绘制重复。
+ * 跳过画布本身、其父元素以及其它玻璃控件的画布（那些画布只是页面的镜像，可能比页面旧一帧）。
+ * 这一层只供镜片折射：镜片之外的画布是透明的，真实页面直接透出，不会出现一整块重绘的背景。
  *
  * @param spec 每帧返回当前场景与镜片状态的函数
  *
@@ -41,21 +42,23 @@ export function useGlassCanvas(spec: () => GlassViewSpec, options?: {
     const canvas = canvasRef.value
     if (!canvas)
       return
+    // 折射层是页面的一份拷贝，控件画布本身也只是页面的镜像：拷进来的是别的控件上一帧的像素，
+    // 换主题、滚动之后可能就是过期的一块色。跳过它们，画布透明处会露出真实页面，画面一致。
+    canvas.setAttribute('data-glass-skip', '')
     const withBackdrop = (): GlassViewSpec => {
       const scene = spec()
       if (options?.backdrop && !options.backdrop())
         return scene
       return {
         ...scene,
-        draw(bg, fg, tokens, theme) {
+        backdrop(ctx) {
           const rect = canvas.getBoundingClientRect()
           if (rect.width > 0 && rect.height > 0) {
             const host = canvas.parentElement
-            drawAround(bg, document.body, { left: rect.left, top: rect.top, width: rect.width, height: rect.height }, 0, {
+            drawAround(ctx, document.body, { left: rect.left, top: rect.top, width: rect.width, height: rect.height }, 0, {
               skip: el => el === canvas || el === host || el.hasAttribute('data-glass-skip'),
             })
           }
-          return scene.draw(bg, fg, tokens, theme)
         },
       }
     }

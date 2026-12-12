@@ -15,7 +15,7 @@ export function glassSliderCssr() {
       maxWidth: '28rem',
       flexDirection: 'column',
       gap: '8px',
-      color: '#6e6e75',
+      color: 'var(--lg-fg-subtle, #6e6e75)',
     }),
     c('.lg-slider__header', {
       display: 'flex',
@@ -26,10 +26,10 @@ export function glassSliderCssr() {
       fontWeight: '500',
     }),
     c('.lg-slider__label', {
-      color: '#171717',
+      color: 'var(--lg-fg, #171717)',
     }),
     c('.lg-slider__value', {
-      color: '#6e6e75',
+      color: 'var(--lg-fg-subtle, #6e6e75)',
       fontVariantNumeric: 'tabular-nums',
     }),
     c('.lg-slider__row', {
@@ -78,15 +78,6 @@ export function glassSliderCssr() {
       position: 'relative',
       zIndex: '10',
       flexShrink: '0',
-    }),
-    c('.dark .lg-slider__label', {
-      color: '#fff',
-    }),
-    c('.lg-slider[data-theme="dark"] .lg-slider__label', {
-      color: '#fff',
-    }),
-    c('.lg-slider[data-theme="light"] .lg-slider__label', {
-      color: '#171717',
     }),
   ])
 }

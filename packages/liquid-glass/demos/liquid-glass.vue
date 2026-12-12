@@ -11,7 +11,7 @@ function toggleTheme() {
 </script>
 
 <template>
-  <div class="lg-demo" :class="{ 'lg-demo--dark': !light, 'dark': !light }">
+  <div class="lg-demo" :class="{ 'lg-demo--dark': !light, 'dark': !light, 'light': light }">
     <div class="lg-demo__blobs" aria-hidden="true">
       <span class="lg-demo__blob lg-demo__blob--sky" />
       <span class="lg-demo__blob lg-demo__blob--rose" />

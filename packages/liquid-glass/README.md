@@ -398,6 +398,24 @@ New
 
 暗色页面无需额外配置，引擎会按背景亮度自动判断；`GlassCard` 在暗色背景下的明暗切换需要重新挂载以重新取样。
 
+组件自身的配色（文字、轨道、浮层兜底底色等）按下面的顺序取明暗：
+
+1. 最近的 `data-theme="light"` / `data-theme="dark"`（局部覆盖）
+2. 页面上的 `.dark` / `.light` 类（Tailwind、shadcn、VitePress 等约定）
+3. 页面声明的 `color-scheme`：`dark` 用暗色，`light dark` 跟随系统偏好，未声明时用亮色
+
+```vue
+<!-- 跟随页面或系统 -->
+<GlassTabs :options="options" />
+
+<!-- 局部强制深色，页面其余部分不受影响 -->
+<div data-theme="dark">
+  <GlassTabs :options="options" />
+</div>
+```
+
+不做任何配置时，`.dark` 类的切换（文档站明暗开关）会立即生效；希望跟随系统偏好，在根节点声明一次 `color-scheme: light dark` 即可。需要局部固定时用 `.light` / `.dark` 或 `data-theme` 包一层。
+
 ## 样式覆盖
 
 组件基础样式由 `@oiij/css-render` 注入，并尽量降低了优先级，因此仍可直接用工具类覆盖：

@@ -58,21 +58,12 @@ export function glassSwitchCssr() {
     c('.lg-switch__label', {
       fontSize: '13px',
       fontWeight: '500',
-      color: '#171717',
+      color: 'var(--lg-fg, #171717)',
     }),
     c('.lg-switch__description', {
       fontSize: '12px',
       lineHeight: '16px',
-      color: '#6e6e75',
-    }),
-    c('.dark .lg-switch__label', {
-      color: '#fff',
-    }),
-    c('.lg-switch[data-theme="dark"] .lg-switch__label', {
-      color: '#fff',
-    }),
-    c('.lg-switch[data-theme="light"] .lg-switch__label', {
-      color: '#171717',
+      color: 'var(--lg-fg-subtle, #6e6e75)',
     }),
   ])
 }

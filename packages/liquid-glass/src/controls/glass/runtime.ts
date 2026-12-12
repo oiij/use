@@ -9,6 +9,7 @@
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine/engine'
+import { resolveGlassTheme } from '../../internal/theme'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
 
@@ -20,8 +21,14 @@ export type GlassViewSpec = {
   unit: number
   /** Advance animation; return true while anything still moves. */
   step?: (dt: number, reducedMotion: boolean) => boolean
+  /**
+   * 画控件下面的页面，供镜片折射。它只在镜片内部被采样：镜片外这一层不输出，
+   * 所以画布其余部分是透明的，真实页面直接透出来，而不是重绘一整块背景。
+   */
+  backdrop?: (ctx: CanvasRenderingContext2D) => void
   /** Paint both layers (contexts are cleared and scaled to CSS px) and return the lens. */
   draw: (bg: CanvasRenderingContext2D, fg: CanvasRenderingContext2D, tokens: GlassTokens, theme: GlassThemeName) => LensState
+
   /** 1 = foreground hides inside the clear lens so the refracted backdrop shows (segmented labels). */
   fgUnderLens?: number
   /** Rim highlight leans toward the cursor. Off = fixed studio lighting. */
@@ -45,9 +52,15 @@ type View = {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
   spec: () => GlassViewSpec
+  /** 自绘层（轨道、填充、标记）与折射层（页面拷贝）合成后的底图。 */
   bgCanvas: HTMLCanvasElement
+  /** 控件自己的绘制，透镜外直接显示它。 */
+  ownCanvas: HTMLCanvasElement
+  /** 页面拷贝，只供镜片折射采样。 */
+  pageCanvas: HTMLCanvasElement
   fgCanvas: HTMLCanvasElement
   bgTex: WebGLTexture | null
+  ownTex: WebGLTexture | null
   fgTex: WebGLTexture | null
   u: ReturnType<typeof createUniforms>
   devW: number
@@ -177,6 +190,7 @@ layout( std140 ) uniform Lens {
 };
 uniform sampler2D uBack;
 uniform sampler2D uFront;
+uniform sampler2D uOwn;
 
 in vec2 vUv;
 out vec4 outColor;
@@ -184,9 +198,6 @@ out vec4 outColor;
 vec2 px;
 vec2 p;
 vec2 st;
-vec2 stBack;
-vec4 baseTexel;
-vec4 base;
 vec2 local;
 vec2 q;
 float dist;
@@ -239,15 +250,14 @@ vec4 fg;
 vec2 qNear;
 vec2 qFar;
 float keep;
+vec2 stOwn;
+vec4 ownTexel;
 vec4 col;
 
 void main() {
   px = ( vec2( vUv.x, ( 1.0 - vUv.y ) ) * uSize );
   p = ( px / vec2( uUnit ) );
   st = vec2( vUv.x, vUv.y );
-  stBack = st;
-  baseTexel = texture( uBack, stBack );
-  base = baseTexel;
 
   // The lens: this pixel from its centre, and how far outside its edge (negative inside)
   local = ( ( p - uCenter ) / uStretch );
@@ -339,8 +349,12 @@ void main() {
   qFar = ( ( abs( ( local - vec2( 0.0, ( uShOff * 1.6 ) ) ) ) - uHalf ) + vec2( uRadius ) );
   keep = pow( clamp( ( 1.0 - ( ( clamp( ( ( ( ( ( 1.0 - smoothstep( -6.0, uShSoft, ( ( length( max( qNear, 0.0 ) ) + min( max( qNear.x, qNear.y ), 0.0 ) ) - uRadius ) ) ) * uShOp ) + ( ( 1.0 - smoothstep( -10.0, ( uShSoft * 1.5 ), ( ( length( max( qFar, 0.0 ) ) + min( max( qFar.x, qFar.y ), 0.0 ) ) - uRadius ) ) ) * uShOp ) ) * ( ( smoothstep( -0.1, 0.9, ( local.y / uHalf.y ) ) * 0.92 ) + 0.08 ) ) * smoothstep( -4.0, 14.0, dist ) ), 0.0, 0.85 ) * smoothstep( 0.0, 14.0, min( min( px.x, px.y ), min( ( uSize.x - px.x ), ( uSize.y - px.y ) ) ) ) ) * uLensOn ) ), 0.0, 1.0 ), 0.45454545454545453 );
 
-  // Outside the lens the backdrop under its shadow, inside it the glass, and the foreground over both
-  col = ( fg + ( mix( vec4( ( base.xyz * vec3( keep ) ), ( base.w + ( ( 1.0 - base.w ) * ( 1.0 - keep ) ) ) ), vec4( clamp( glass, vec3( 0.0 ), vec3( 1.0 ) ), 1.0 ), mask ) * vec4( ( 1.0 - fg.w ) ) ) );
+  // Outside the lens the control's own paint under its shadow, inside it the glass, and the
+  // foreground over both. What the lens refracts (the page copy) is never output: the pixels it
+  // would cover stay clear, so the page itself shows there instead of a re-painted rectangle.
+  stOwn = st;
+  ownTexel = texture( uOwn, stOwn );
+  col = ( fg + ( mix( vec4( ( ownTexel.xyz * vec3( keep ) ), ( ownTexel.w * keep ) + ( 1.0 - keep ) ), vec4( clamp( glass, vec3( 0.0 ), vec3( 1.0 ) ), 1.0 ), mask ) * vec4( ( 1.0 - fg.w ) ) ) );
   outColor = max( vec4( col.xyz, col.w ), 0.0 );
 }
 `
@@ -356,10 +370,8 @@ function makeLayer() {
 }
 
 function themeOf(el: HTMLElement): GlassThemeName {
-  // The nearest data-theme wins; otherwise a Tailwind/shadcn-style class="dark" on <html>.
-  const scoped = el.closest('[data-theme]')?.getAttribute('data-theme')
-  if (scoped) return scoped === 'dark' ? 'dark' : 'light'
-  return document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  // 最近的 data-theme 优先，其次是页面的 .dark / .light，最后跟随系统偏好。
+  return resolveGlassTheme(el) === 'dark' ? 'dark' : 'light'
 }
 
 function setVec3(u: Vec3, hex: string) {
@@ -420,6 +432,7 @@ async function createRuntime() {
     gl.bufferData(gl.UNIFORM_BUFFER, block.byteLength, gl.DYNAMIC_DRAW)
     gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
     gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
+    gl.uniform1i(gl.getUniformLocation(program, 'uOwn'), 2)
     // The glass is opaque where it draws and the canvas is see-through elsewhere: nothing blends.
     gl.disable(gl.BLEND)
     gl.disable(gl.DEPTH_TEST)
@@ -465,7 +478,7 @@ async function createRuntime() {
   })
   glCanvas.addEventListener('webglcontextrestored', () => {
     for (const v of views) {
-      v.bgTex = v.fgTex = null
+      v.bgTex = v.ownTex = v.fgTex = null
       v.dirty = true
     }
     glW = glCanvas.width
@@ -486,32 +499,41 @@ async function createRuntime() {
     wake()
   })
   // Theme switches anywhere re-render every view.
-  const themeChanged = () => {
+  const refreshAll = () => {
     views.forEach((v) => (v.dirty = true))
     wake()
   }
-  new MutationObserver(themeChanged).observe(document.documentElement, {
+  new MutationObserver(refreshAll).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
     subtree: true,
   })
   // class="dark" is only watched on <html> (a subtree class watch would fire on every re-render).
-  new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  new MutationObserver(refreshAll).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  // 系统明暗偏好变化时，跟随系统的控件重新取色。
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refreshAll)
+  // 折射层拷贝的是画布在视口中的位置，页面或任意滚动容器一滚动，拷贝就对不上了，
+  // 会露出旧位置的背景色块；滚动时让所有控件重新取景。
+  addEventListener('scroll', refreshAll, { passive: true, capture: true })
+  // 窗口尺寸变化同样会让拷贝错位，尺寸一变也重新取景（只在窗口缩放时发生，不跟随内容重排）。
+  addEventListener('resize', refreshAll, { passive: true })
 
-  function resizeLayers(v: View, spec: GlassViewSpec) {
+  /** 尺寸变化时图层的像素会被清空，需要重新取景；返回是否重建了图层。 */
+  function resizeLayers(v: View, spec: GlassViewSpec): boolean {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const devW = Math.max(2, Math.round(spec.width * dpr))
     const devH = Math.max(2, Math.round(spec.height * dpr))
-    if (devW === v.devW && devH === v.devH && dpr === v.dpr) return
+    if (devW === v.devW && devH === v.devH && dpr === v.dpr) return false
     v.devW = devW
     v.devH = devH
     v.dpr = dpr
     v.canvas.width = devW
     v.canvas.height = devH
-    for (const c of [v.bgCanvas, v.fgCanvas]) {
+    for (const c of [v.bgCanvas, v.ownCanvas, v.pageCanvas, v.fgCanvas]) {
       c.width = devW
       c.height = devH
     }
+    return true
   }
 
   // Cursor light, shared by every view. `mix` fades in on the first move and out when the
@@ -667,7 +689,7 @@ async function createRuntime() {
   }
 
   function present(v: View) {
-    if (!alive || !v.bgTex || !v.fgTex) return
+    if (!alive || !v.bgTex || !v.fgTex || !v.ownTex) return
     // The shared GL canvas only grows, and each view is drawn into its top-left corner. Sizing
     // it to every view in turn gave it a new drawing buffer for each control on each frame: the
     // costliest call of a page with several controls.
@@ -680,6 +702,8 @@ async function createRuntime() {
     gl.bindTexture(gl.TEXTURE_2D, v.bgTex)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, v.fgTex)
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, v.ownTex)
     const u = v.u
     block.set(u.size, at.uSize)
     block[at.uUnit] = u.unit
@@ -721,21 +745,41 @@ async function createRuntime() {
   function render(v: View, refresh: boolean) {
     const t0 = performance.now()
     const spec = v.spec()
-    resizeLayers(v, spec)
+    const resized = resizeLayers(v, spec)
     const theme = themeOf(v.canvas)
     const tokens = glassTokens[theme]
 
     const bg = v.bgCanvas.getContext('2d')!
+    const own = v.ownCanvas.getContext('2d')!
+    const page = v.pageCanvas.getContext('2d')!
     const fg = v.fgCanvas.getContext('2d')!
-    for (const ctx of [bg, fg]) {
+    for (const ctx of [own, fg]) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, v.devW, v.devH)
       ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0)
     }
-    const lens = spec.draw(bg, fg, tokens, theme)
+    // 页面拷贝只在页面真的变了（滚动、换主题、尺寸变化、首帧）时重做：
+    // 拖动、回弹这类纯动画帧复用上一份，省掉每帧一次 DOM 快照。
+    if (refresh || resized) {
+      page.setTransform(1, 0, 0, 1, 0, 0)
+      page.clearRect(0, 0, v.devW, v.devH)
+      page.setTransform(v.dpr, 0, 0, v.dpr, 0, 0)
+      spec.backdrop?.(page)
+    }
+    const lens = spec.draw(own, fg, tokens, theme)
+    // 折射层 = 控件自己的绘制 + 页面拷贝（页面在下，只在控件没画到的地方露出），
+    // 镜片按这一层折射；镜片外则只输出「自绘 + 投影」，页面由真实 DOM 透出。
+    bg.setTransform(1, 0, 0, 1, 0, 0)
+    bg.clearRect(0, 0, v.devW, v.devH)
+    bg.globalCompositeOperation = 'source-over'
+    bg.drawImage(v.ownCanvas, 0, 0)
+    bg.globalCompositeOperation = 'destination-over'
+    bg.drawImage(v.pageCanvas, 0, 0)
+    bg.globalCompositeOperation = 'source-over'
     if (alive) {
       v.bgTex = upload(v.bgTex, 0, v.bgCanvas, true)
       v.fgTex = upload(v.fgTex, 1, v.fgCanvas, false)
+      v.ownTex = upload(v.ownTex, 2, v.ownCanvas, false)
     }
 
     const u = v.u
@@ -829,8 +873,11 @@ async function createRuntime() {
         ctx: canvas.getContext('2d', { willReadFrequently: false })!,
         spec,
         bgCanvas: makeLayer(),
+        ownCanvas: makeLayer(),
+        pageCanvas: makeLayer(),
         fgCanvas: makeLayer(),
         bgTex: null,
+        ownTex: null,
         fgTex: null,
         u: createUniforms(),
         devW: 0,
@@ -862,6 +909,7 @@ async function createRuntime() {
           views.delete(view)
           io.unobserve(canvas)
           gl.deleteTexture(view.bgTex)
+          gl.deleteTexture(view.ownTex)
           gl.deleteTexture(view.fgTex)
         },
       }

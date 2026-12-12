@@ -65,6 +65,11 @@ const swapped = ref(false)
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gr-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gr-demo__blobs {
   position: absolute;
   inset: 0;
@@ -127,6 +132,12 @@ const swapped = ref(false)
   transition: padding-inline 0.32s cubic-bezier(0.4, 0, 0.6, 1);
 }
 
+.dark .gr-demo__pill {
+  border-color: rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+}
+
 .gr-demo__control {
   display: inline-flex;
   align-items: center;
@@ -134,5 +145,9 @@ const swapped = ref(false)
   cursor: pointer;
   font-size: 12px;
   color: #171717;
+}
+
+.dark .gr-demo__control {
+  color: #fff;
 }
 </style>

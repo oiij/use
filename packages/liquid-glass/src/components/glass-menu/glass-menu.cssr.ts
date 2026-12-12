@@ -14,10 +14,7 @@ export function glassMenuCssr() {
       minWidth: '176px',
     }),
     c('.lg-menu__row--destructive', {
-      color: '#dc2626',
-    }),
-    c('.dark .lg-menu__row--destructive', {
-      color: '#f87171',
+      color: 'var(--lg-danger, #dc2626)',
     }),
     c('.lg-menu__group', {
       display: 'flex',
@@ -63,10 +60,7 @@ export function glassMenuCssr() {
       opacity: '0.15',
     }),
     c('.lg-menu__subtrigger[aria-expanded="true"]', {
-      backgroundColor: 'rgb(0 0 0 / 8%)',
-    }),
-    c('.dark .lg-menu__subtrigger[aria-expanded="true"]', {
-      backgroundColor: 'rgb(255 255 255 / 12%)',
+      backgroundColor: 'var(--lg-hover, rgb(0 0 0 / .08))',
     }),
     c('.lg-menu__chevron', {
       width: '16px',

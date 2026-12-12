@@ -14,10 +14,7 @@ export function glassDropdownMenuCssr() {
       minWidth: '176px',
     }),
     c('.lg-dropdown__item--destructive', {
-      color: '#dc2626',
-    }),
-    c('.dark .lg-dropdown__item--destructive', {
-      color: '#f87171',
+      color: 'var(--lg-danger, #dc2626)',
     }),
     c('.lg-dropdown__separator', {
       flexShrink: '0',

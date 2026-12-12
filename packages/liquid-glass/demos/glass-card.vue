@@ -6,7 +6,7 @@ const light = ref(true)
 </script>
 
 <template>
-  <div class="gc-demo" :class="{ 'gc-demo--dark': !light, 'dark': !light }">
+  <div class="gc-demo" :class="{ 'gc-demo--dark': !light, 'dark': !light, 'light': light }">
     <div class="gc-demo__blobs" aria-hidden="true">
       <span class="gc-demo__blob gc-demo__blob--sky" />
       <span class="gc-demo__blob gc-demo__blob--rose" />
@@ -140,7 +140,7 @@ const light = ref(true)
   color: #171717;
 }
 
-.dark .gc-demo__toggle {
+.gc-demo--dark .gc-demo__toggle {
   border-color: rgb(255 255 255 / 0.2);
   background: rgb(255 255 255 / 0.12);
   color: #fff;
@@ -161,7 +161,7 @@ const light = ref(true)
   color: #171717;
 }
 
-.dark .gc-demo__card {
+.gc-demo--dark .gc-demo__card {
   color: #fff;
 }
 </style>

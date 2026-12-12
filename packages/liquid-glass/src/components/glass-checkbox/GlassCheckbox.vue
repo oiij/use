@@ -4,6 +4,7 @@ import type { GlassCheckboxShape, GlassCheckboxSize, GlassCheckboxTheme } from '
 import { useStyle } from '@oiij/css-render'
 import { computed, ref, useId, useSlots, watch } from 'vue'
 import { GLASS_CAP_BOX, useGlassCap } from '../../controls/useGlassCap'
+import { ensureGlassTheme } from '../../internal/theme'
 import { cName, glassCheckboxCssr } from './glass-checkbox.cssr'
 
 defineOptions({ name: 'GlassCheckbox' })
@@ -54,6 +55,7 @@ const model = defineModel<boolean>('value')
 const slots = useSlots()
 
 useStyle(cName, glassCheckboxCssr())
+ensureGlassTheme()
 
 const BOX_SIZES: Record<GlassCheckboxSize, number> = { sm: 18, md: 22, lg: 28 }
 

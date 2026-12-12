@@ -8,7 +8,7 @@ import {
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-10 overflow-hidden rounded-3xl bg-gradient-to-br from-sky-50 via-white to-rose-50 p-10">
+  <div class="gbg-demo flex flex-col items-center gap-10 overflow-hidden rounded-3xl p-10">
     <!-- 图标项：悬停或键盘聚焦时展开词 -->
     <div class="flex flex-col items-center gap-3">
       <span class="text-xs font-medium tracking-wide text-neutral-500">图标 + 展开词</span>
@@ -110,3 +110,15 @@ import {
     </div>
   </div>
 </template>
+
+<style scoped>
+.gbg-demo {
+  background-color: #eef2ff;
+  background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
+}
+
+.dark .gbg-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+</style>

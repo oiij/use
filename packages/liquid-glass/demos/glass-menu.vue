@@ -115,6 +115,14 @@ const message = ref('点开菜单试试')
     100% 100%;
 }
 
+.dark .menu-demo {
+  background-color: #0b1020;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 8%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 8%) 1px, transparent 1px),
+    linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .menu-demo__stage {
   position: relative;
   z-index: 1;
@@ -130,5 +138,9 @@ const message = ref('点开菜单试试')
   margin: 0;
   font-size: 13px;
   color: #52525b;
+}
+
+.dark .menu-demo__hint {
+  color: #a1a1aa;
 }
 </style>

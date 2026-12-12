@@ -12,7 +12,7 @@ export type GlassCheckboxSize = 'sm' | 'md' | 'lg'
 export type GlassCheckboxShape = 'rounded' | 'circle'
 
 /**
- * 局部明暗覆盖，不传时跟随页面（`class="dark"`）或最近的 `data-theme`。
+ * 局部明暗覆盖，不传时跟随页面（`class="dark"` / `class="light"`）、最近的 `data-theme` 或系统偏好。
  *
  * @example
  * ```vue

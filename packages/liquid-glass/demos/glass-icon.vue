@@ -22,6 +22,11 @@ import { GlassIcon, iconNames } from '@oiij/liquid-glass'
   background-image: linear-gradient(135deg, #f8fafc 0%, #eef2ff 48%, #fdf2f8 100%);
 }
 
+.dark .gi-demo {
+  background-color: #0b1020;
+  background-image: linear-gradient(135deg, #0b1020 0%, #171233 48%, #2a0f2e 100%);
+}
+
 .gi-demo__item {
   display: inline-flex;
   flex-direction: column;
@@ -35,8 +40,18 @@ import { GlassIcon, iconNames } from '@oiij/liquid-glass'
   color: #171717;
 }
 
+.dark .gi-demo__item {
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+
 .gi-demo__name {
   font-size: 11px;
   color: rgb(23 23 23 / 0.6);
+}
+
+.dark .gi-demo__name {
+  color: rgb(255 255 255 / 0.6);
 }
 </style>

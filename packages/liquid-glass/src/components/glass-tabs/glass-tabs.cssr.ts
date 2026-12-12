@@ -16,7 +16,7 @@ export function glassTabsCssr() {
       display: 'inline-flex',
       gap: '4px',
       padding: '4px',
-      backgroundColor: 'rgb(0 0 0 / 0.05)',
+      backgroundColor: 'var(--lg-track, rgb(0 0 0 / .05))',
     }),
     c(':where(.lg-tabs--horizontal)', {
       alignItems: 'center',
@@ -35,9 +35,6 @@ export function glassTabsCssr() {
     c(':where(.lg-tabs--vertical.lg-tabs--lg)', {
       borderRadius: '24px',
     }),
-    c(':where(.dark .lg-tabs)', {
-      backgroundColor: 'rgb(255 255 255 / 0.08)',
-    }),
     c(':where(.lg-tabs__option)', {
       position: 'relative',
       display: 'inline-flex',
@@ -46,7 +43,7 @@ export function glassTabsCssr() {
       border: '0',
       borderRadius: '999px',
       background: 'transparent',
-      color: '#737373',
+      color: 'var(--lg-fg-muted, #737373)',
       fontWeight: '600',
       whiteSpace: 'nowrap',
       cursor: 'pointer',
@@ -55,26 +52,14 @@ export function glassTabsCssr() {
       transition: 'color .2s',
     }),
     c(':where(.lg-tabs__option:hover)', {
-      color: '#171717',
+      color: 'var(--lg-fg, #171717)',
     }),
     c(':where(.lg-tabs__option[aria-checked="true"])', {
-      color: '#171717',
-    }),
-    c(':where(.dark .lg-tabs__option)', {
-      color: '#a3a3a3',
-    }),
-    c(':where(.dark .lg-tabs__option:hover)', {
-      color: '#fff',
-    }),
-    c(':where(.dark .lg-tabs__option[aria-checked="true"])', {
-      color: '#fff',
+      color: 'var(--lg-fg, #171717)',
     }),
     // 镜片清透移动时，选中标签按未选中颜色绘制，才能在玻璃下读出来
     c(':where(.lg-tabs[data-glass-traveling] .lg-tabs__option[aria-checked="true"])', {
-      color: '#737373',
-    }),
-    c(':where(.dark .lg-tabs[data-glass-traveling] .lg-tabs__option[aria-checked="true"])', {
-      color: '#a3a3a3',
+      color: 'var(--lg-fg-muted, #737373)',
     }),
     c(':where(.lg-tabs[data-glass-moving] .lg-tabs__option)', {
       transition: 'none',
@@ -121,10 +106,7 @@ export function glassTabsCssr() {
       position: 'absolute',
       inset: '0',
       borderRadius: '999px',
-      background: '#fff',
-    }),
-    c(':where(.dark .lg-tabs__highlight)', {
-      background: '#404040',
+      background: 'var(--lg-surface-highlight, #fff)',
     }),
     c(':where(.lg-tabs[data-glass-moving] .lg-tabs__highlight)', {
       opacity: '0',
