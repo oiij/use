@@ -17,6 +17,7 @@
 - **文字切换**：标签变化时逐字从模糊中浮出，图标整体升起
 - **优雅降级**：不支持 WebGL2 时保留宿主 CSS 外观；尊重 `prefers-reduced-motion`
 - **样式自包含**：组件样式通过 `useStyle` 注入，`class` / `style` 仍可自由透传
+- **整页转场**：`sweepPage` 在关键跳转时用一道波浪把旧页面推走，可挂在按钮或滑杆上
 - **统一受控 API**：双向绑定统一用 `v-model:value`（浮层用 `v-model:open`），变更时同时触发 `update:value` 与 `updateValue`
 
 ## 安装
@@ -112,6 +113,39 @@ const notify = ref(true)
 ```
 
 着色玻璃的通透程度由背景色自身的透明度决定，例如 `bg-sky-500/60`。
+
+### GlassActionButton
+
+把一次异步动作交给液滴：点击后按钮末端分离出一颗液滴，进行中它转动，成功时化开成勾。
+
+| 属性           | 类型                          | 默认值  | 说明                                        |
+| -------------- | ----------------------------- | ------- | ------------------------------------------- |
+| `action`       | `() => unknown`               | -       | 必填；返回 Promise 时保持 pending 到 settle |
+| `material`     | `'clear' \| 'tinted'`         | `clear` | 玻璃外观                                    |
+| `size`         | `'sm' \| 'md' \| 'lg'`        | `md`    | 高度 32 / 40 / 48 px                        |
+| `tint`         | `number`                      | -       | 底色覆盖程度（0–1）                         |
+| `pendingLabel` | `VNodeChild`                  | -       | 进行中的标签，缺省沿用空闲标签              |
+| `successLabel` | `VNodeChild`                  | -       | 成功后的标签                                |
+| `errorLabel`   | `VNodeChild`                  | -       | 失败后、下次点击前的标签                    |
+| `resetAfter`   | `number`                      | `0`     | 成功后多少毫秒回到空闲，`0` 表示一直保持    |
+| `resetKey`     | `unknown`                     | -       | 传入新值立即回到空闲，并丢弃进行中的结果    |
+| `sweep`        | `boolean \| GlassActionSweep` | `false` | 成功时接一段整页转场                        |
+| `disabled`     | `boolean`                     | `false` | 禁用                                        |
+
+| 事件    | 参数               | 说明                     |
+| ------- | ------------------ | ------------------------ |
+| `error` | `(error: unknown)` | 动作抛错或 reject 时触发 |
+
+```vue
+<GlassActionButton
+  :action="save"
+  pending-label="保存中"
+  success-label="已保存"
+  :reset-after="2000"
+>
+  保存
+</GlassActionButton>
+```
 
 ### GlassCard
 
@@ -235,6 +269,56 @@ New
 <GlassInput v-model:value="email" type="email" placeholder="Email" />
 ```
 
+### GlassSearch
+
+多层搜索字段：查询会同时打分并合并各层的结果，空字段停留片刻后，其余层会变成液滴从末端冒出来。
+
+| 属性           | 类型                       | 默认值     | 说明                                                   |
+| -------------- | -------------------------- | ---------- | ------------------------------------------------------ |
+| `layers`       | `GlassSearchLayer[]`       | -          | 必填；层内的 `items` 会排序，`search` 的结果到达后并入 |
+| `label`        | `string`                   | -          | 必填；字段的无障碍名称                                 |
+| `placeholder`  | `string`                   | -          | 占位文案，放不下时循环流动                             |
+| `action`       | `(item, layer) => unknown` | -          | 选中结果；返回 Promise 时等它结束再清空                |
+| `defaultQuery` | `string`                   | `''`       | 非受控初始查询                                         |
+| `defaultLayer` | `string \| null`           | `null`     | 初始只看这一层                                         |
+| `layersAfter`  | `number`                   | `2000`     | 空字段聚焦/悬停多久后冒出液滴（ms）                    |
+| `arrive`       | `boolean`                  | `false`    | 挂载时播放入场动画（略大、带模糊）                     |
+| `empty`        | `string`                   | `没有结果` | 没有匹配时的提示                                       |
+| `limit`        | `number`                   | `50`       | 最多同时列出的结果数                                   |
+| `tempo`        | `'default' \| 'quick'`     | -          | `quick` 时展开/收起更快                                |
+
+| 事件          | 参数                      | 说明                            |
+| ------------- | ------------------------- | ------------------------------- |
+| `queryChange` | `(query: string)`         | 查询变化（`v-model:query`）     |
+| `layerChange` | `(layer: string \| null)` | 收窄到某一层（`v-model:layer`） |
+| `action`      | `(item, layer)`           | 选中一条结果                    |
+
+```vue
+<script setup lang="ts">
+import type { GlassSearchLayer } from '@oiij/liquid-glass'
+import { GlassSearch } from '@oiij/liquid-glass'
+
+const layers: GlassSearchLayer[] = [
+  {
+    value: 'pages',
+    label: '页面',
+    items: [{ value: 'start', label: '快速开始', description: '5 分钟' }],
+  },
+  {
+    value: 'people',
+    label: '成员',
+    search: (query, signal) => fetch(`/api/people?q=${query}`, { signal }).then(r => r.json()),
+  },
+]
+</script>
+
+<template>
+  <GlassSearch :layers="layers" label="搜索" placeholder="搜索页面、成员或命令" @action="go" />
+</template>
+```
+
+`GlassSearchItem` 为 `{ value, label, description?, icon?, keywords?, disabled? }`，`GlassSearchLayer` 为 `{ value, label, icon, items?, search? }`；`search(query, signal)` 收到中止信号，改输入或换层会取消上一次请求。
+
 ### GlassSelect
 
 下拉选择器，选项在玻璃表面中展开，支持键盘导航与首字母跳转。
@@ -254,6 +338,40 @@ New
 ```
 
 值变化时触发 `update:value` / `updateValue` 与 `change`。
+
+### GlassSlideToConfirm
+
+把危险的确认变成一次滑动：拇指走到末端才确认，中途松手会弹回原点。
+
+| 属性            | 类型                         | 默认值  | 说明                                           |
+| --------------- | ---------------------------- | ------- | ---------------------------------------------- |
+| `label`         | `string`                     | -       | 必填；轨道里的指令，同时作为可访问名称         |
+| `action`        | `() => unknown`              | -       | 必填；返回 Promise 时保持 pending 到 settle    |
+| `pendingLabel`  | `string`                     | -       | 进行中写在旋转图标旁的文字                     |
+| `successLabel`  | `string`                     | -       | 成功后写在旋转图标位置的文字                   |
+| `errorLabel`    | `string`                     | -       | 失败后替换指令，直到下次滑动                   |
+| `threshold`     | `number`                     | `0.9`   | 松手时拇指须走过的比例                         |
+| `resetAfter`    | `number`                     | `0`     | 成功后多少毫秒轨道重新打开，`0` 一直保持       |
+| `hint`          | `boolean`                    | `true`  | 被触碰前每隔几秒轻推一下拇指                   |
+| `shimmer`       | `boolean`                    | `true`  | 标签变暗并反复掠过一道光带                     |
+| `size`          | `'sm' \| 'md' \| 'lg'`       | `md`    | 尺寸                                           |
+| `fillClassName` | `string`                     | -       | 覆盖填充色的类，如 `bg-emerald-500 text-white` |
+| `fill`          | `boolean`                    | `true`  | 轨道上是否留填充色                             |
+| `mirror`        | `boolean`                    | `false` | 按住时拇指边缘映出周围的页面                   |
+| `sweep`         | `boolean \| GlassSlideSweep` | `false` | 确认时接一段整页转场                           |
+
+| 事件    | 参数               | 说明                        |
+| ------- | ------------------ | --------------------------- |
+| `error` | `(error: unknown)` | 动作抛错或 reject，拇指弹回 |
+
+```vue
+<GlassSlideToConfirm
+  label="滑动以发送 £240"
+  :action="transfer"
+  success-label="已发送"
+  fill-class-name="bg-emerald-500 text-white"
+/>
+```
 
 ### GlassSwitch
 
@@ -346,6 +464,63 @@ New
 </GlassMenu>
 ```
 
+### GlassDialog
+
+居中浮层或贴底抽屉：面板本身是玻璃，背后的页面被压暗并磨砂，打开期间焦点陷阱、滚动锁与 `inert` 都在组件内处理。
+
+| 属性                    | 类型                                    | 默认值          | 说明                                                                    |
+| ----------------------- | --------------------------------------- | --------------- | ----------------------------------------------------------------------- |
+| `size`                  | `'default' \| 'alert'`                  | `default`       | `alert` 更窄，并按 alert 对话框语义（`role="alertdialog"`、点遮罩不关） |
+| `variant`               | `'dialog' \| 'sheet'`                   | `dialog`        | 居中浮层或贴底抽屉                                                      |
+| `dragToClose`           | `boolean`                               | `true`          | 抽屉向下拖动关闭，仅 `sheet` 生效                                       |
+| `material` / `tint`     | `'clear' \| 'tinted'` / `number`        | `clear` / `0.6` | 玻璃外观与底色覆盖程度                                                  |
+| `dim` / `blur`          | `number`                                | `0.3` / `10.25` | 遮罩的不透明度与模糊量（px）                                            |
+| `optics`                | `GlassOptics`                           | -               | 光学微调                                                                |
+| `title` / `description` | `string`                                | -               | 标题与说明，同时绑定 `aria-labelledby` / `aria-describedby`             |
+| `icon`                  | `VNodeChild`                            | -               | 标题上方的圆形图标                                                      |
+| `closeOnEscape`         | `boolean`                               | `true`          | 按 Esc 关闭                                                             |
+| `closeOnOutsidePress`   | `boolean`                               | `true`          | 点遮罩关闭；`alert` 下默认关闭                                          |
+| `preventScroll`         | `boolean`                               | `true`          | 打开期间锁住页面滚动                                                    |
+| `initialFocus`          | `string \| (() => HTMLElement \| null)` | -               | 初始焦点；缺省取 `[data-autofocus]`，`alert` 下取操作区第一个按钮       |
+| `restoreFocus`          | `boolean`                               | `true`          | 关闭后把焦点还给打开前的元素                                            |
+
+| 事件                        | 参数               | 说明                                          |
+| --------------------------- | ------------------ | --------------------------------------------- |
+| `openChange`                | `(open: boolean)`  | 展开状态变化（`v-model:open`）                |
+| `close`                     | `(reason, value?)` | 原因：`close` / `escape` / `outside` / `drag` |
+| `afterEnter` / `afterLeave` | -                  | 入场 / 离场动画结束                           |
+
+| 插槽      | 参数              | 说明                                       |
+| --------- | ----------------- | ------------------------------------------ |
+| `trigger` | `{ attrs, open }` | 触发元素；把 `attrs` 铺到自己的元素上      |
+| `default` | `{ close }`       | 正文，内容区独立滚动                       |
+| `footer`  | `{ close }`       | 底部操作区，通常放一个 `GlassDialogFooter` |
+
+操作区由两个部件组成：`GlassDialogFooter` 让按钮等宽并排、超过两个时反向堆叠（`stack` 可强制）；`GlassDialogClose` 是会自动关闭的按钮，`variant` 为 `quiet` / `solid` / `destructive`，`value` 随 `close` 事件带出，`action` 返回 Promise 时按钮进入 pending、失败则不关。
+
+```vue
+<template>
+  <GlassDialog v-model:open="open" title="邀请协作者" description="对方会收到一封邮件。">
+    <template #trigger="{ attrs }">
+      <GlassButton v-bind="attrs">
+        邀请协作者
+      </GlassButton>
+    </template>
+
+    <template #footer>
+      <GlassDialogFooter>
+        <GlassDialogClose>取消</GlassDialogClose>
+        <GlassDialogClose variant="solid" :action="send" value="sent">
+          发送邀请
+        </GlassDialogClose>
+      </GlassDialogFooter>
+    </template>
+  </GlassDialog>
+</template>
+```
+
+不想写模板时用 `confirmGlassDialog()`：打开一个 `alert` 尺寸的对话框，确认 resolve `true`，取消 / Esc / 点遮罩 resolve `false`，离场结束后自动卸载。没有 WebGL2 时面板退回一块磨砂底（半透明白底 + 背景模糊 + 1px 发丝边），玻璃画出后自动让位。
+
 ### GlassLens
 
 把标签栏的选中高亮变成一块会移动、膨胀、折射的玻璃镜片。镜片必须作为容器的**第一个子元素**，容器处在定位上下文中：
@@ -382,6 +557,35 @@ New
 ```vue
 <GlassIcon name="bell" :size="18" />
 ```
+
+## 页面转场
+
+`sweepPage` 是「页面被要求做某件事、随后变成另一页」的那一个瞬间：页面向波浪来的方向倾身，动作结束时被再推入一次，一道彩色波浪横过屏幕、沿途弯曲并模糊旧页面，新页面在它背后出现。一处关键跳转用一次，而不是每个链接都播。
+
+```ts
+import { sweepFrom, sweepPage } from '@oiij/liquid-glass'
+
+const played = sweepPage({
+  ...sweepFrom(button),
+  work: save(), // 页面等待的事，等待期间持续倾身
+  change: () => router.push('/home'), // 真正的翻页，在 View Transitions 回调里执行
+})
+
+// 条件不满足（减弱动效、页面隐藏、没有 View Transitions / WebGL2、已有一次在播）时返回 false
+// 且不会调用 change，按原来的方式翻页即可
+if (!played)
+  router.push('/home')
+```
+
+| 导出                   | 说明                                                                 |
+| ---------------------- | -------------------------------------------------------------------- |
+| `sweepPage(options)`   | 播放一次转场；返回是否播放，`false` 时 `change` 未被调用             |
+| `sweepFrom(el, from?)` | 以控件为基准算出 `at` / `keep` / `under` / `span` / `above` / `from` |
+| `warmSweep(el?)`       | 空闲时预热倾身上下文、着色器与首帧快照；返回停止函数                 |
+| `pullPage(el)`         | 让页面随滑杆被拉动而倾身；返回停止函数                               |
+| `SWEEP` / `SWEEP_CSS`  | 默认时长与颜色、转场样式（样式一般不用手动插入）                     |
+
+`GlassActionButton` 与 `GlassSlideToConfirm` 的 `sweep` 属性已经把这一套接好，确认成功即翻页。
 
 ## 明暗与色调
 
@@ -433,6 +637,7 @@ New
 ## 浏览器支持
 
 - 需要 WebGL2；不可用时自动回退到宿主自身的 CSS 外观
+- `sweepPage` 需要 View Transitions 与 WebGL2，缺一即返回 `false`、不调用 `change`
 - 尊重 `prefers-reduced-motion`
 - 同一页面上的玻璃共享一个 WebGL2 引擎
 
@@ -440,14 +645,17 @@ New
 
 - [概览](https://oiij-use.vercel.app/liquid-glass/liquid-glass)
 - [GlassButton](https://oiij-use.vercel.app/liquid-glass/glass-button)
+- [GlassActionButton](https://oiij-use.vercel.app/liquid-glass/glass-action-button)
 - [GlassCard](https://oiij-use.vercel.app/liquid-glass/glass-card)
 - [GlassBadge](https://oiij-use.vercel.app/liquid-glass/glass-badge)
 - [GlassButtonGroup](https://oiij-use.vercel.app/liquid-glass/glass-button-group)
 - [GlassLayer](https://oiij-use.vercel.app/liquid-glass/glass-layer)
 - [GlassSwap](https://oiij-use.vercel.app/liquid-glass/glass-swap)
 - [GlassInput](https://oiij-use.vercel.app/liquid-glass/glass-input)
+- [GlassSearch](https://oiij-use.vercel.app/liquid-glass/glass-search)
 - [GlassSelect](https://oiij-use.vercel.app/liquid-glass/glass-select)
 - [GlassSlider](https://oiij-use.vercel.app/liquid-glass/glass-slider)
+- [GlassSlideToConfirm](https://oiij-use.vercel.app/liquid-glass/glass-slide-to-confirm)
 - [GlassSwitch](https://oiij-use.vercel.app/liquid-glass/glass-switch)
 - [GlassCheckbox](https://oiij-use.vercel.app/liquid-glass/glass-checkbox)
 - [GlassTabs](https://oiij-use.vercel.app/liquid-glass/glass-tabs)
@@ -455,6 +663,7 @@ New
 - [GlassPopover](https://oiij-use.vercel.app/liquid-glass/glass-popover)
 - [GlassMenu](https://oiij-use.vercel.app/liquid-glass/glass-menu)
 - [GlassDropdownMenu](https://oiij-use.vercel.app/liquid-glass/glass-dropdown-menu)
+- [GlassDialog](https://oiij-use.vercel.app/liquid-glass/glass-dialog)
 - [GlassLens](https://oiij-use.vercel.app/liquid-glass/glass-lens)
 - [GlassReveal](https://oiij-use.vercel.app/liquid-glass/glass-reveal)
 - [GlassIcon](https://oiij-use.vercel.app/liquid-glass/glass-icon)
