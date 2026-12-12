@@ -15,5 +15,6 @@ export default antfu({
     '.agents',
     'packages/liquid-glass/src/engine/**',
     'packages/liquid-glass/src/controls/glass/**',
+    'packages/liquid-glass/src/sweep/glass-**',
   ],
 })
