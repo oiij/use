@@ -282,7 +282,7 @@ const options = [
 </script>
 
 <template>
-  <PresetForm v-model:value="values" :options="options" />
+  <PresetForm v-model:values="values" :options="options" />
 </template>
 ```
 

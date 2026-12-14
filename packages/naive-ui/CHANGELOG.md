@@ -20,6 +20,7 @@
   - `PresetField.options.props` 不可覆盖 `value` / `onUpdate:value`。
   - `PresetForm.formProps` 不可覆盖 `model` / `rules`，`itemProps` 不可覆盖 `label` / `path` / `rule`。
 - `PresetPicker` 多选确认时，`update:value` 的 `raw` 仅包含已加载到的行，数量可能少于 keys。
+- `PresetForm` 的表单值 prop 由 `value` 更名为 `values`，对应双向绑定写作 `v-model:values`，更新事件为 `update:values`，具名监听事件由 `updateValue` 更名为 `updateValues`。
 - `RemoteRequest` 内部改用 `useRemoteRequest`，对外行为保持一致。
 
 ### 修复

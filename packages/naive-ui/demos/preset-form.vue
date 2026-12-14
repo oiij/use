@@ -253,13 +253,13 @@ function handleShowNicknameToggle() {
     <!-- @vue-generic {UserForm} -->
     <NPresetForm
       ref="user-form"
-      v-model:value="valuesRef"
+      v-model:values="valuesRef"
       :options="options"
       :rules="rules"
       :form-props="{ labelPlacement: 'left', labelWidth: '80px' }"
       @validated="(v) => console.log('validated 事件:', v)"
-      @update:value="(v: UserForm) => console.log('update:value 事件:', v)"
-      @update-value="(v) => console.log('updateValue 事件:', v)"
+      @update:values="(v: UserForm) => console.log('update:values 事件:', v)"
+      @update-values="(v: UserForm) => console.log('updateValues 事件:', v)"
     >
       <template #header>
         <NSpace justify="space-between" align="center" style="width: 100%">

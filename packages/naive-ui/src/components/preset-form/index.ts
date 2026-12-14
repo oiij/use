@@ -103,9 +103,9 @@ export type PresetFormOptions<V extends DataObject = DataObject> = PresetFormOpt
 export type PresetFormProps<V extends DataObject = DataObject> = {
   /** 表单选项 */
   options?: PresetFormOptions<V>
-  /** 表单值，支持 `v-model:value` */
-  value?: V
-  /** 是否将内部表单值回写到 value 对象（原地深度同步），默认 false */
+  /** 表单值，支持 `v-model:values` */
+  values?: V
+  /** 是否将内部表单值回写到 values 对象（原地深度同步），默认 false */
   syncValues?: boolean
   /** 验证规则 */
   rules?: UseNaiveFormRules<V>
