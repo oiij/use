@@ -113,6 +113,23 @@ function assignDeep(target: Record<string, unknown>, source: Record<string, unkn
   }
 }
 
+function patchDeep(target: Record<string, unknown>, next: Record<string, unknown>, prev: Record<string, unknown>) {
+  for (const key in target) {
+    if (!(key in next))
+      delete target[key]
+  }
+  for (const key in next) {
+    const nextValue = next[key]
+    if (isEqual(nextValue, prev[key]))
+      continue
+    const targetValue = target[key]
+    if (isPlainObject(nextValue) && isPlainObject(prev[key]) && isPlainObject(targetValue))
+      patchDeep(targetValue as Record<string, unknown>, nextValue as Record<string, unknown>, prev[key] as Record<string, unknown>)
+    else
+      target[key] = nextValue
+  }
+}
+
 function syncDeep(target: Record<string, unknown>, source: Record<string, unknown>) {
   for (const key in target) {
     if (!(key in source))
@@ -210,13 +227,16 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
 
   watch(() => toValue(values), (newValues) => {
     const next = normalizeUndefined(cloneDeep(newValues) ?? {}) as T
+    const prev = lastExternalValue
     // 模板内联对象字面量等场景会传入内容相同的新引用，此时不覆盖用户正在编辑的表单值
-    if (isEqual(next, lastExternalValue))
+    if (isEqual(next, prev))
       return
     lastExternalValue = cloneDeep(next)
     if (isEqual(next, formValuesRef.value))
       return
-    formValuesRef.value = next
+    // 只回填外部真正变更的字段，避免用外部快照整体替换内部值，
+    // 覆盖掉同一 tick 内表单内部刚写入的值（如字段回调里直接改外部 values 后紧跟 update:value）
+    patchDeep(formValuesRef.value as Record<string, unknown>, next as Record<string, unknown>, prev as Record<string, unknown>)
   }, { deep: true })
 
   watch(formValuesRef, (value) => {

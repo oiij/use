@@ -70,6 +70,19 @@ describe('useNaiveForm syncValues', () => {
     expect(values.value.name).toBe('张三')
   })
 
+  it('同一 tick 内先改外部 values 再 setValue，两者都生效', async () => {
+    const values = ref({ childProjectId: null as number | null, num: null as number | null })
+    const { formValues, setValue } = useNaiveForm(createFormInstRef(), { values })
+
+    // 模拟字段透传回调里改外部 values，紧接着由 update:value 触发内部 setValue
+    values.value.num = 5
+    setValue({ childProjectId: 42 })
+    await nextTick()
+
+    expect(formValues.value).toEqual({ childProjectId: 42, num: 5 })
+    expect(values.value).toEqual({ childProjectId: null, num: 5 })
+  })
+
   it('外部 values 内容未变化时不触发 onUpdateValue', async () => {
     const values = ref({ name: '张三' })
     const { formValues, onUpdateValue } = useNaiveForm(createFormInstRef(), { values })
