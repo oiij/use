@@ -1,6 +1,7 @@
 catalogMode: manual
 minimumReleaseAgeExcludePrune: true
 trustPolicy: no-downgrade
+autoInstallPeers: true
 shellEmulator: true
 
 packages:
