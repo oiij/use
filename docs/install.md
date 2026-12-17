@@ -32,6 +32,9 @@ pnpm add @oiij/tiptap
 pnpm add @oiij/v-charts
 pnpm add @oiij/hucre
 pnpm add @oiij/utils
+pnpm add -D @oiij/tsconfig
+pnpm add -D @oiij/unocss-preset
+pnpm add -D @oiij/vite-plugin-deploy
 ```
 
 ### 使用 npm
@@ -300,6 +303,51 @@ pnpm add @oiij/auto-router
 - `vue`
 - `vue-router`
 - `es-toolkit`
+
+## 工程工具
+
+### @oiij/tsconfig
+
+共享 TypeScript 配置，适用于 Vite / tsdown 等现代前端工程。
+
+```bash
+pnpm add -D @oiij/tsconfig
+```
+
+在 `tsconfig.json` 中继承：
+
+```json
+{
+  "extends": "@oiij/tsconfig/tsconfig.json"
+}
+```
+
+### @oiij/unocss-preset
+
+UnoCSS 预设，内置 `line-clamp-*` 规则与常用快捷类。
+
+```bash
+pnpm add -D @oiij/unocss-preset
+```
+
+**依赖：**
+
+- `@unocss/core`
+
+### @oiij/vite-plugin-deploy
+
+基于 ssh2-sftp-client 的 Vite 部署插件，构建完成后自动将产物部署到远端服务器。
+
+```bash
+pnpm add -D @oiij/vite-plugin-deploy
+```
+
+**依赖：**
+
+- `vite`（peerDependency）
+- `ssh2-sftp-client`
+- `ora`
+- `tar`
 
 ## Vue 项目配置
 

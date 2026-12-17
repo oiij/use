@@ -1,0 +1,52 @@
+{
+  "name": "@oiij/vite-plugin-deploy",
+  "type": "module",
+  "version": "0.0.5",
+  "description": "A Vite plugin for deploying static build output to a remote server over SFTP",
+  "author": "oiij",
+  "license": "MIT",
+  "homepage": "https://github.com/oiij/use",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:oiij/use.git"
+  },
+  "bugs": "https://github.com/oiij/use/issues",
+  "keywords": [
+    "@oiij/use",
+    "vite-plugin-deploy",
+    "vite",
+    "sftp",
+    "deploy"
+  ],
+  "sideEffects": false,
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "LICENSE",
+    "README.md",
+    "dist",
+    "package.json"
+  ],
+  "scripts": {
+    "dev": "tsdown --watch",
+    "build": "tsc --noEmit && tsdown",
+    "bumpp": "bumpp --no-push",
+    "prepublishOnly": "pnpm build"
+  },
+  "peerDependencies": {
+    "vite": "^7.0.4"
+  },
+  "dependencies": {
+    "@types/ssh2-sftp-client": "^9.0.6",
+    "ora": "^9.1.0",
+    "ssh2-sftp-client": "^12.0.1",
+    "tar": "^7.5.22"
+  },
+  "devDependencies": {
+    "vite": "^7.0.4"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

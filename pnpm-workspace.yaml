@@ -1,8 +1,12 @@
 catalogMode: manual
 minimumReleaseAgeExcludePrune: true
-# eslint-disable-next-line pnpm/yaml-enforce-settings
-trustPolicy: warn
+trustPolicy: no-downgrade
 shellEmulator: true
 
 packages:
   - packages/*
+
+allowBuilds:
+  core-js: false
+  esbuild: true
+  simple-git-hooks: true

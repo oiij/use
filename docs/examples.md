@@ -146,6 +146,18 @@ A Vue Composable for Tiptap
 
 访问 [TipTap 示例](/tiptap/use-tiptap) 查看完整示例列表
 
+### [@oiij/tsconfig](https://www.npmjs.com/package/@oiij/tsconfig)
+
+Shared TypeScript configuration for @oiij/use packages
+
+访问 [tsconfig 文档](/tsconfig/tsconfig) 查看完整配置说明
+
+### [@oiij/unocss-preset](https://www.npmjs.com/package/@oiij/unocss-preset)
+
+An UnoCSS preset providing line-clamp rules and common shortcuts
+
+访问 [UnoCSS Preset 示例](/unocss-preset/unocss-preset) 查看完整示例列表
+
 ### [@oiij/viselect](https://www.npmjs.com/package/@oiij/viselect)
 
 A Vue Composable for Viselect
@@ -157,6 +169,12 @@ A Vue Composable for Viselect
 A Vue Composable for VCharts
 
 访问 [VCharts 示例](/v-charts/use-v-charts) 查看完整示例列表
+
+### [@oiij/vite-plugin-deploy](https://www.npmjs.com/package/@oiij/vite-plugin-deploy)
+
+A Vite plugin for deploying static build output to a remote server over SFTP
+
+访问 [Vite Plugin Deploy 文档](/vite-plugin-deploy/vite-plugin-deploy) 查看完整配置说明
 
 ### [@oiij/hucre](https://www.npmjs.com/package/@oiij/hucre)
 

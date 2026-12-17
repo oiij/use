@@ -110,6 +110,12 @@ const { x, y } = useMouse()
 - **@oiij/auto-i18n** - Vue I18n 自动国际化管理工具
 - **@oiij/auto-router** - Vue Router 自动路由管理工具
 
+### 工程工具
+
+- **@oiij/tsconfig** - 共享 TypeScript 配置
+- **@oiij/unocss-preset** - UnoCSS 预设，内置 line-clamp 规则与常用快捷类
+- **@oiij/vite-plugin-deploy** - Vite 构建产物 SFTP 部署插件，支持原子部署与失败回滚
+
 ## 为什么选择 @OIIJ/USE？
 
 - **专注 Vue 3** - 深度集成 Vue 3 生态系统，充分利用 Composition API

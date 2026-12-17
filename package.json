@@ -73,8 +73,9 @@
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.5.1",
-    "@oiij/tsconfig": "^0.0.4",
-    "@oiij/unocss-preset": "^0.0.1",
+    "@oiij/tsconfig": "workspace:*",
+    "@oiij/unocss-preset": "workspace:*",
+    "@oiij/vite-plugin-deploy": "workspace:*",
     "@tsdown/css": "^0.23.0",
     "@types/node": "^26.5.0",
     "@types/three": "^0.185.4",

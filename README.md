@@ -195,6 +195,30 @@ pnpm add @oiij/tiptap
 
 [在线文档](https://oiij-use.vercel.app/tiptap/tiptap)
 
+### @oiij/tsconfig
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/tsconfig)](https://www.npmjs.com/package/@oiij/tsconfig)
+
+共享的 TypeScript 配置，适用于 Vite / tsdown 等现代前端工程。
+
+```bash
+pnpm add -D @oiij/tsconfig
+```
+
+[在线文档](https://oiij-use.vercel.app/tsconfig/tsconfig)
+
+### @oiij/unocss-preset
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/unocss-preset)](https://www.npmjs.com/package/@oiij/unocss-preset)
+
+UnoCSS 预设，内置 `line-clamp-*` 规则与常用快捷类。
+
+```bash
+pnpm add -D @oiij/unocss-preset
+```
+
+[在线文档](https://oiij-use.vercel.app/unocss-preset/unocss-preset)
+
 ### @oiij/utils
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/utils)](https://www.npmjs.com/package/@oiij/utils)
@@ -218,6 +242,18 @@ pnpm add @oiij/v-charts
 ```
 
 [在线文档](https://oiij-use.vercel.app/v-charts/v-charts)
+
+### @oiij/vite-plugin-deploy
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/vite-plugin-deploy)](https://www.npmjs.com/package/@oiij/vite-plugin-deploy)
+
+基于 ssh2-sftp-client 的 Vite 部署插件，支持原子部署与失败回滚。
+
+```bash
+pnpm add -D @oiij/vite-plugin-deploy
+```
+
+[在线文档](https://oiij-use.vercel.app/vite-plugin-deploy/vite-plugin-deploy)
 
 ## 在线文档
 

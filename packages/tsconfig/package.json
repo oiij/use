@@ -1,0 +1,27 @@
+{
+  "name": "@oiij/tsconfig",
+  "version": "0.0.4",
+  "description": "Shared TypeScript configuration for @oiij/use packages",
+  "author": "oiij",
+  "license": "MIT",
+  "homepage": "https://github.com/oiij/use",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:oiij/use.git"
+  },
+  "bugs": "https://github.com/oiij/use/issues",
+  "keywords": [
+    "@oiij/use",
+    "tsconfig",
+    "typescript",
+    "config"
+  ],
+  "files": [
+    "README.md",
+    "package.json",
+    "tsconfig.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}
