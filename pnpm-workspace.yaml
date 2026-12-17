@@ -8,5 +8,7 @@ packages:
 
 allowBuilds:
   core-js: false
+  cpu-features: false
   esbuild: true
   simple-git-hooks: true
+  ssh2: false
