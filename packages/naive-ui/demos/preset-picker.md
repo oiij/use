@@ -71,19 +71,20 @@ yarn add @oiij/naive-ui
 
 #### Expose（通过 ref 访问）
 
-| 属性/方法                    | 类型                                      | 说明                                                 |
-| ---------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| `showModalFlag`              | `Ref<boolean>`                            | 弹窗是否显示                                         |
-| `checkedRowKeys`             | `Ref<(string \| number)[]>`               | 选中行键                                             |
-| `checkedRows`                | `Ref<R[]>`                                | 选中行数据                                           |
-| `columns`                    | `DataTableColumns`                        | 响应式列数组（selection 列 + 用户 columns 实时同步） |
-| `showModal()`                | `() => void`                              | 打开弹窗                                             |
-| `updateCheckedRowKeysEffect` | `(keys, rows, meta, currentData) => void` | 同步选中行键 / 行数据（支持 checkAll / uncheckAll）  |
-| `clickRowEffect(row)`        | `(row: R) => void`                        | 行点击切换选中                                       |
-| `clearValue()`               | `() => void`                              | 清空值                                               |
-| `setCheckedRowKeys(keys)`    | `(keys: (string \| number)[]) => void`    | 设置选中行键                                         |
-| `setCheckedRows(rows)`       | `(rows: R[]) => void`                     | 设置选中行数据                                       |
-| `runPositiveClick()`         | `() => void`                              | 执行确定按钮逻辑                                     |
+| 属性/方法                    | 类型                                      | 说明                                                    |
+| ---------------------------- | ----------------------------------------- | ------------------------------------------------------- |
+| `showModalFlag`              | `Ref<boolean>`                            | 弹窗是否显示                                            |
+| `checkedRowKeys`             | `Ref<(string \| number)[]>`               | 选中行键                                                |
+| `checkedRows`                | `Ref<R[]>`                                | 选中行数据                                              |
+| `columns`                    | `DataTableColumns`                        | 响应式列数组（selection 列 + 用户 columns 实时同步）    |
+| `showModal()`                | `() => void`                              | 打开弹窗                                                |
+| `updateCheckedRowKeysEffect` | `(keys, rows, meta, currentData) => void` | 同步选中行键 / 行数据（支持 checkAll / uncheckAll）     |
+| `clickRowEffect(row)`        | `(row: R) => void`                        | 行点击切换选中                                          |
+| `clearValue()`               | `() => void`                              | 清空值                                                  |
+| `setCheckedRowKeys(keys)`    | `(keys: (string \| number)[]) => void`    | 设置选中行键                                            |
+| `setCheckedRows(rows)`       | `(rows: R[]) => void`                     | 设置选中行数据                                          |
+| `pruneSelection(keys)`       | `(keys: (string \| number)[]) => void`    | 移除本地指定选中项（不触发 value 更新），行被删除后调用 |
+| `runPositiveClick()`         | `() => void`                              | 执行确定按钮逻辑                                        |
 
 #### 行为说明
 

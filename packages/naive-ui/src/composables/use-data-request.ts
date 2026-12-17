@@ -5,9 +5,13 @@ import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
  * 基于 vue-hooks-plus 的 useRequest，提供分页管理、响应式参数、点路径字段解析等能力
  */
 import type { UseRequestOptions, UseRequestPlugin, useRequestResult } from 'vue-hooks-plus/es/useRequest/types'
+import type { DataRequestCacheOptions } from './_request-cache'
 import { createEventHook } from '@vueuse/core'
-import { computed, reactive, ref, toValue } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, toValue } from 'vue'
 import useRequest from 'vue-hooks-plus/es/useRequest'
+import { clearRequestCache, createRequestCache } from './_request-cache'
+
+export type { DataRequestCacheOptions, RequestCacheAdapter, RequestCacheStorage } from './_request-cache'
 
 /**
  * 数据对象类型
@@ -45,6 +49,27 @@ export type UseDataRequestOptions<P extends DataObject = DataObject, D extends D
   requestOptions?: UseRequestOptions<D, P[]>
   /** vue-hooks-plus useRequest 插件 */
   requestPlugins?: UseRequestPlugin<D, P[]>[]
+  /** 请求缓存配置，开启后相同参数在新鲜期内直接复用缓存 */
+  cache?: DataRequestCacheOptions<P>
+}
+
+/**
+ * 乐观更新配置
+ */
+export type RunOptimisticOptions = {
+  /** 请求失败时是否回滚到乐观更新前的数据，默认 true */
+  rollback?: boolean
+  /**
+   * 乐观阶段同步修正分页状态（如删除一行后 `itemCount - 1`），失败时随数据一起回滚
+   */
+  patchPagination?: Partial<UseDataRequestPagination>
+  /**
+   * 乐观更新后失效的缓存范围，默认 `'all'`
+   *
+   * 列表增删会改变数据的分页归属（第一页删除一行后，第二页的首行会被挤到第一页），
+   * 只失效当前页会让其它页继续命中旧缓存，出现重复行，因此默认清空整个命名空间。
+   */
+  invalidate?: 'all' | 'current'
 }
 
 /**
@@ -127,7 +152,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   api: (...args: P[]) => Promise<D>,
   options?: UseDataRequestOptions<P, D>,
 ): UseDataRequestReturns<P, D, R> {
-  const { defaultParams, manual, fields, requestOptions, requestPlugins } = options ?? {}
+  const { defaultParams, manual, fields, requestOptions, requestPlugins, cache } = options ?? {}
 
   // 字段配置默认值；page / pageSize 用于 params，list / count 支持点路径
   const _fields: Required<DataRequestFields> = {
@@ -156,7 +181,31 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   const onErrorEvent = createEventHook<[Error, P[]]>()
   const onFinallyEvent = createEventHook<[P[], D | undefined, Error | undefined]>()
 
-  const { loading, data, error, params, run, runAsync, refresh, refreshAsync, cancel, mutate } = useRequest<D, P[]>(api, {
+  // 当前数据是否来自缓存命中，供 UI 展示「已缓存」等状态
+  const fromCache = ref(false)
+  // 预取过程中不改变 fromCache，避免影响已展示数据的来源标记
+  let warming = false
+  // 乐观更新序号，用于避免过期请求失败后回滚掉更新的数据
+  let optimisticSeq = 0
+  // SWR 后台校验成功后把新数据写回请求状态的入口，需在 useRequest 初始化后才能赋值
+  let applyRevalidate: ((next: D, source: P[]) => void) | undefined
+
+  const requestCache = cache?.key
+    ? createRequestCache<P, D>({
+        ...cache,
+        api,
+        onCacheHit: (hit) => {
+          // 预取只写缓存，不改变当前数据来源标记
+          if (!warming)
+            fromCache.value = hit
+        },
+        onRevalidate: (next, source) => {
+          applyRevalidate?.(next, source)
+        },
+      })
+    : undefined
+
+  const { loading, data, error, params, run, runAsync, refresh, refreshAsync, cancel, mutate: rawMutate } = useRequest<D, P[]>(requestCache?.service ?? api, {
     // 内置分页字段作为兜底，用户显式传入的 defaultParams 优先，避免用户配置的 page / pageSize 被覆盖
     defaultParams: [
       {
@@ -192,6 +241,37 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
 
   // 列表数据 computed：支持点路径，undefined 时返回空数组
   const list = computed<R[]>(() => pathGet(data.value, _fields.list, []) ?? [])
+
+  applyRevalidate = (next, source) => {
+    fromCache.value = false
+    rawMutate(next)
+    parsePagination(source, next, _fields, paginationState)
+    onPaginationChangeEvent.trigger({ ...paginationState })
+    onSuccessEvent.trigger(next, source)
+    requestOptions?.onSuccess?.(next, source)
+  }
+
+  // 同一命名空间下的其它实例变更缓存后，同步数据或重新拉取当前页
+  if (requestCache) {
+    const unsubscribe = requestCache.subscribe((event) => {
+      if (event.source === requestCache.id)
+        return
+      if (event.type === 'write') {
+        // 未加载过的实例（如手动模式尚未展开）不被动接收数据，保持首次请求语义
+        if (data.value !== undefined && requestCache.entryKey(event.params) === requestCache.entryKey(getQuery()))
+          applyRevalidate?.(event.data, [event.params])
+        return
+      }
+      // 缓存被移除时，已加载过的实例重新拉取当前页；未加载过（如手动模式未展开）则保持不动
+      if (data.value === undefined || loading.value)
+        return
+      const affected = event.type === 'clear' || requestCache.entryKey(event.params) === requestCache.entryKey(getQuery())
+      if (affected)
+        void refreshAsync().catch(() => {})
+    })
+    if (getCurrentScope())
+      onScopeDispose(unsubscribe)
+  }
 
   /**
    * 分页状态 ref（向后兼容）
@@ -279,6 +359,142 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
     return runAsync({ ...getQuery(), ...next } as P)
   }
 
+  /**
+   * 直接修改响应数据（**不发起请求**），并把结果同步写回请求缓存
+   * 未开启缓存时行为与 useRequest 原生 mutate 一致
+   *
+   * 注意：仅同步当前参数对应的缓存；若修改影响其它分页的数据，请额外调用 `invalidateCache()`
+   * @param next 新的响应数据，或基于旧数据生成新数据的更新函数
+   * @example
+   * ```ts
+   * mutate(prev => ({ ...prev!, list: [] }))
+   * ```
+   */
+  function mutate(next?: D | ((oldData?: D) => D | undefined)): void {
+    rawMutate(next)
+    if (requestCache && data.value !== undefined)
+      requestCache.write(getQuery(), data.value as D)
+  }
+
+  /**
+   * 乐观更新：先修改本地数据与缓存，再发起请求，失败时自动回滚
+   *
+   * 更新函数必须是不可变更新（返回新对象），内部按引用保存快照，避免深拷贝大列表。
+   * 若 `next` 修改了参与缓存 key 的参数（分页、搜索、筛选等），乐观更新没有意义，会降级为普通请求。
+   * 列表增删会改变分页归属，因此默认清空整个命名空间的缓存，可用 `invalidate: 'current'` 只失效当前页。
+   * 需要乐观阶段就修正分页数字时，传 `patchPagination`（如 `{ itemCount: count - 1 }`），失败会一并回滚。
+   * @param next 本次请求的增量参数
+   * @param updater 乐观更新函数，接收当前数据并返回新数据
+   * @param optimisticOptions 乐观更新配置
+   * @returns 请求返回的响应数据
+   * @example
+   * ```ts
+   * // 删除一行：先本地移除，失败自动回滚
+   * await runOptimistic(
+   *   { page: pagination.value.page },
+   *   current => ({ ...current!, list: current!.list.filter(row => row.id !== id) }),
+   * )
+   * ```
+   */
+  async function runOptimistic(
+    next: Partial<P>,
+    updater: (current: D | undefined) => D,
+    optimisticOptions?: RunOptimisticOptions,
+  ): Promise<D> {
+    const rollback = optimisticOptions?.rollback ?? true
+    const current = getQuery()
+    const target = { ...current, ...next } as P
+
+    if (requestCache && requestCache.entryKey(target) !== requestCache.entryKey(current)) {
+      console.warn('[useDataRequest] runOptimistic 修改了参与缓存 key 的参数，已降级为普通请求')
+      return runParamsAsync(next)
+    }
+
+    const seq = ++optimisticSeq
+    const snapshot = data.value
+    const paginationSnapshot = { ...paginationState }
+    const invalidate = optimisticOptions?.invalidate ?? 'all'
+    mutate(updater(data.value))
+    if (optimisticOptions?.patchPagination) {
+      Object.assign(paginationState, optimisticOptions.patchPagination)
+      onPaginationChangeEvent.trigger({ ...paginationState })
+    }
+    // 乐观数据需要真实请求校验，先失效缓存，避免新鲜缓存直接命中把乐观值当成结果；
+    // 列表增删会改变分页归属，默认清空整个命名空间，否则其它页会继续返回旧数据
+    if (requestCache) {
+      if (invalidate === 'all')
+        requestCache.removeAll()
+      else
+        requestCache.remove(target)
+    }
+
+    try {
+      return await runParamsAsync(next)
+    }
+    catch (error) {
+      if (rollback && seq === optimisticSeq) {
+        rawMutate(snapshot)
+        if (optimisticOptions?.patchPagination) {
+          Object.assign(paginationState, paginationSnapshot)
+          onPaginationChangeEvent.trigger({ ...paginationState })
+        }
+        if (requestCache) {
+          if (snapshot === undefined)
+            requestCache.remove(target)
+          else
+            requestCache.write(target, snapshot)
+        }
+      }
+      throw error
+    }
+  }
+
+  /**
+   * 预热缓存：静默请求并写入缓存，**不改变当前数据、loading 与参数**
+   *
+   * 适用于手动模式（如 PresetSelect 默认 `manual: true`）在挂载或悬停时提前取数，
+   * 用户首次展开时可直接命中缓存。
+   * @param next 可选，按增量参数预热；不传则预热当前参数
+   * @example
+   * ```ts
+   * // 组件挂载后预取首屏下拉数据
+   * onMounted(() => warmCache({ page: 1, search: null }))
+   * ```
+   */
+  async function warmCache(next?: Partial<P>): Promise<void> {
+    if (!requestCache)
+      return
+    const target = { ...getQuery(), ...next } as P
+    warming = true
+    try {
+      await requestCache.service(target)
+    }
+    catch (error) {
+      console.warn('[useDataRequest] 缓存预热失败', error)
+    }
+    finally {
+      warming = false
+    }
+  }
+
+  /**
+   * 使请求缓存失效
+   * @param next 可选，按增量参数定位单条缓存；不传则清空当前命名空间下的全部缓存
+   * @example
+   * ```ts
+   * invalidateCache()
+   * invalidateCache({ page: 1 })
+   * ```
+   */
+  function invalidateCache(next?: Partial<P>): void {
+    if (!requestCache)
+      return
+    if (next)
+      requestCache.remove({ ...getQuery(), ...next } as P)
+    else
+      requestCache.removeAll()
+  }
+
   return {
     loading,
     data,
@@ -293,6 +509,11 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
     refreshAsync,
     cancel,
     mutate,
+    fromCache,
+    runOptimistic,
+    invalidateCache,
+    clearRequestCache,
+    warmCache,
     getQuery,
     setParams,
     runParams,
@@ -325,6 +546,16 @@ export type UseDataRequestReturns<P extends DataObject = DataObject, D extends D
   setParams: (next: Partial<P>) => void
   runParams: (next: Partial<P>) => void
   runParamsAsync: (next: Partial<P>) => Promise<D>
+  /** 当前数据是否命中缓存 */
+  fromCache: Ref<boolean>
+  /** 乐观更新：先改本地数据与缓存，再发起请求，失败自动回滚 */
+  runOptimistic: (next: Partial<P>, updater: (current: D | undefined) => D, options?: RunOptimisticOptions) => Promise<D>
+  /** 使请求缓存失效，不传参数时清空当前命名空间 */
+  invalidateCache: (next?: Partial<P>) => void
+  /** 清空全部请求缓存（内存与持久化存储） */
+  clearRequestCache: () => void
+  /** 预热缓存：静默请求并写入缓存，不改变当前数据、loading 与参数 */
+  warmCache: (next?: Partial<P>) => Promise<void>
   onBefore: EventHookOn<[P[]]>
   onSuccess: EventHookOn<[D, P[]]>
   onError: EventHookOn<[Error, P[]]>

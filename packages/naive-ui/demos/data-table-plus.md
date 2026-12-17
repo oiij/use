@@ -25,6 +25,35 @@ yarn add @oiij/naive-ui
 
 <demo vue="./data-table-plus.vue" title="DataTablePlus" />
 
+## 请求缓存与乐观更新
+
+<demo vue="./data-table-plus-cache.vue" title="请求缓存与乐观更新" />
+
+开启 `cache` 后，相同分页 / 搜索 / 筛选条件在新鲜期内直接复用缓存，翻回已访问的页码不会重新请求：
+
+```vue
+<NDataTablePlus
+  :api="api"
+  :columns="columns"
+  :cache="{ key: 'user-list', staleTime: 30_000, storage: 'session' }"
+/>
+```
+
+删除、编辑等操作可先用 `runOptimistic` 本地生效，服务端失败时自动回滚数据与缓存；配合 `patchPagination` 让分页器数字在乐观阶段就同步：
+
+```ts
+tableRef.value?.runOptimistic({}, current => ({
+  ...current,
+  list: current.list.filter(row => row.id !== id),
+  count: current.count - 1,
+}), {
+  // 乐观阶段同步分页数字，失败时随数据一起回滚
+  patchPagination: { itemCount: tableRef.value.pagination.itemCount - 1 },
+})
+```
+
+删除后默认清空整个命名空间缓存（分页归属会前移），同 `cache.key` 的其它表格实例也会自动同步数据或重新拉取。组件内部 `reset()` 会先丢弃当前命名空间缓存再重新请求。
+
 ## API
 
 ### `<DataTablePlus />`
@@ -46,6 +75,7 @@ yarn add @oiij/naive-ui
 | `dataTableProps`       | `DataTableProps<R>`                                                    | 透传给 Naive UI DataTable 的配置；不能覆盖 row-key / columns / data / loading 等受控属性（组件内部绑定在后）                                            |
 | `requestOptions`       | `UseRequestOptions`                                                    | vue-hooks-plus useRequest 原生配置                                                                                                                      |
 | `requestPlugins`       | `UseRequestPlugin[]`                                                   | vue-hooks-plus useRequest 插件                                                                                                                          |
+| `cache`                | `DataRequestCacheOptions`                                              | 请求缓存配置；分页、搜索、筛选天然分桶，详见 [RemoteRequest 请求缓存](./remote-request#请求缓存)                                                        |
 
 #### Events
 
@@ -81,7 +111,11 @@ yarn add @oiij/naive-ui
 | `dataTableInst`        | `Ref<DataTableInst \| null>`                                            | Naive UI DataTable 原生实例（可调用 `clearSorter` / `clearFilters` / `clearChecked` 等）            |
 | `filters`              | `Ref<DataTableFilterState \| undefined>`                                | 当前筛选状态                                                                                        |
 | `sorters`              | `Ref<Record<string, DataTableSortState> \| undefined>`                  | 当前排序状态                                                                                        |
-| `reset()`              | `() => void`                                                            | 清空 filters / sorters / 搜索，保留 defaultParams，回到第一页重新请求                               |
+| `reset()`              | `() => void`                                                            | 清空 filters / sorters / 搜索，丢弃缓存，保留 defaultParams，回到第一页重新请求                     |
+| `fromCache`            | `Ref<boolean>`                                                          | 当前数据是否命中缓存                                                                                |
+| `runOptimistic`        | `(next, updater, options?) => Promise<D>`                               | 乐观更新：先改本地数据与缓存，再发起请求，失败自动回滚                                              |
+| `invalidateCache`      | `(next?: Partial<P>) => void`                                           | 使缓存失效，不传参数时清空当前命名空间                                                              |
+| `clearRequestCache`    | `() => void`                                                            | 清空全部请求缓存（内存与持久化存储）                                                                |
 | … 其余                 | 同 `useDataRequest` 返回值                                              | `run / refresh / cancel / mutate / onBefore / onSuccess / onError / onFinally / onPaginationChange` |
 
 #### Slots（作用域 v-bind 为解包后的纯值）

@@ -5,7 +5,7 @@ import { useRemoteRequest } from '../../composables/use-remote-request'
 import { createExpose } from '../_utils/expose'
 import { mergeFields } from '../_utils/fields'
 
-const { api, defaultParams, manual, fields, requestOptions, requestPlugins } = defineProps<RemoteRequestProps<P, D>>()
+const { api, defaultParams, manual, fields, requestOptions, requestPlugins, cache } = defineProps<RemoteRequestProps<P, D>>()
 const emit = defineEmits<RemoteRequestEmits<P, D>>()
 
 const _fields = mergeFields<Required<RemoteRequestFields>>({
@@ -21,6 +21,7 @@ const request = useRemoteRequest<P, D, R>(api, {
   manual,
   requestOptions,
   requestPlugins,
+  cache,
 }, emit)
 
 const expose: RemoteRequestExpose<P, D, R> = request

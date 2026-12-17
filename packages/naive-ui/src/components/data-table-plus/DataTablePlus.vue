@@ -12,7 +12,7 @@ import { createExpose } from '../_utils/expose'
 import { mergeFields } from '../_utils/fields'
 import { NSearchInput } from '../search-input/index'
 
-const { api, defaultParams, title, manual, columns: initialColumns, fields, search, pagination: propsPagination, columnsFilterOptions, columnsSorterOptions, requestOptions, requestPlugins, dataTableProps } = defineProps<DataTablePlusProps<P, D, R>>()
+const { api, defaultParams, title, manual, columns: initialColumns, fields, search, pagination: propsPagination, columnsFilterOptions, columnsSorterOptions, requestOptions, requestPlugins, cache, dataTableProps } = defineProps<DataTablePlusProps<P, D, R>>()
 const emit = defineEmits<DataTablePlusEmits<P, D, R>>()
 
 const columnsReactive = reactive<DataTableColumns<R>>(initialColumns ?? [])
@@ -56,9 +56,10 @@ const request = useRemoteRequest<P, D, R>(api, {
   fields: _fields,
   requestOptions,
   requestPlugins,
+  cache,
 }, emit)
 
-const { loading, data, error, params, list, pagination: paginationRef, paginationProps, run, runAsync, refresh, refreshAsync, cancel, mutate, getQuery, setParams, runParams, runParamsAsync, onBefore, onSuccess, onError, onFinally, onPaginationChange } = request
+const { loading, data, error, params, list, pagination: paginationRef, paginationProps, run, runAsync, refresh, refreshAsync, cancel, mutate, fromCache, runOptimistic, invalidateCache, clearRequestCache, warmCache, getQuery, setParams, runParams, runParamsAsync, onBefore, onSuccess, onError, onFinally, onPaginationChange } = request
 
 const { handlers: paginationHandlers, bindings: paginationBindings } = useRemotePagination<P, D, R>(request, _fields, paginationConfig)
 
@@ -202,6 +203,8 @@ function reset() {
   filtersRef.value = undefined
   sortersRef.value = undefined
   updateColumnFiltersAndSorters()
+  // 重置语义要求丢弃缓存，避免直接命中旧的筛选/排序结果
+  invalidateCache()
   run({ [_fields.search]: null, ...defaultParams, [_fields.page]: 1 } as P)
 }
 
@@ -219,6 +222,11 @@ const expose: DataTablePlusExpose<P, D, R> = {
   refreshAsync,
   cancel,
   mutate,
+  fromCache,
+  runOptimistic,
+  invalidateCache,
+  clearRequestCache,
+  warmCache,
   getQuery,
   setParams,
   runParams,

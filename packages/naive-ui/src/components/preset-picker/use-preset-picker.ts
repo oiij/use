@@ -165,6 +165,17 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
 
   const checkedCount = computed(() => Array.isArray(props.value) ? props.value.length : undefined)
 
+  /**
+   * 移除本地的指定选中项（不触发 value 更新）
+   * 行被删除后调用，可避免 checkedRows / checkedRowKeys 继续保留已删除数据
+   */
+  function pruneSelection(keys: (string | number)[]) {
+    if (!keys.length)
+      return
+    checkedRowKeys.value = checkedRowKeys.value.filter(key => !keys.includes(key))
+    checkedRows.value = checkedRows.value.filter(row => !keys.includes(row?.[fields.value]))
+  }
+
   const expose: PresetPickerExpose<R> = {
     showModalFlag,
     checkedRowKeys,
@@ -180,6 +191,7 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     setCheckedRows: (rows: R[]) => {
       checkedRows.value = rows
     },
+    pruneSelection,
     runPositiveClick: onPositiveClick,
   }
 

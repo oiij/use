@@ -31,22 +31,24 @@ yarn add @oiij/naive-ui
 
 #### Props
 
-| 属性             | 类型                                                  | 说明                                                                                                   |
-| ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `api`            | `(params: P) => Promise<D>`                           | 异步接口方法，接收一个参数对象                                                                         |
-| `value`          | `PresetSelectValue`                                   | 选择器的值（支持 `v-model:value`）                                                                     |
-| `fallbackLabel`  | `string \| ((val: string \| number) => SelectOption)` | 字符串作为所有缺失项的统一占位文案，函数可按值返回选项                                                 |
-| `defaultParams`  | `Partial<P>`                                          | 默认请求参数；内置 page / pageSize 会在此值之后作为兜底，用户显式传入不会被覆盖                        |
-| `manual`         | `boolean`                                             | 是否手动触发请求，默认 `false`                                                                         |
-| `multiple`       | `boolean`                                             | 是否多选                                                                                               |
-| `disabled`       | `boolean`                                             | 是否禁用                                                                                               |
-| `debounce`       | `boolean \| number`                                   | 搜索防抖时间（毫秒）；传 `true` 使用默认 500ms                                                         |
-| `optionFormat`   | `OptionFormat<R>`                                     | 把响应列表项格式化为 Naive UI SelectOption / SelectGroupOption / false（过滤掉）                       |
-| `fields`         | `PresetSelectFields`                                  | 字段重命名；`list` / `count` 支持点路径（如 `'data.items'` / `'data.total'`）                          |
-| `pagination`     | `PaginationProps \| boolean`                          | 分页配置；传 `true` 使用默认配置；切换每页数量会自动回到第一页，用户配置优先于内部默认值               |
-| `selectProps`    | `PresetSelectPassThroughProps`                        | 透传给 Naive UI Select 的配置；已排除 value / options / multiple / loading / show 等受控字段，不可覆盖 |
-| `requestOptions` | `UseRequestOptions`                                   | vue-hooks-plus useRequest 原生配置                                                                     |
-| `requestPlugins` | `UseRequestPlugin[]`                                  | vue-hooks-plus useRequest 插件                                                                         |
+| 属性             | 类型                                                  | 说明                                                                                                                 |
+| ---------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `api`            | `(params: P) => Promise<D>`                           | 异步接口方法，接收一个参数对象                                                                                       |
+| `value`          | `PresetSelectValue`                                   | 选择器的值（支持 `v-model:value`）                                                                                   |
+| `fallbackLabel`  | `string \| ((val: string \| number) => SelectOption)` | 字符串作为所有缺失项的统一占位文案，函数可按值返回选项                                                               |
+| `defaultParams`  | `Partial<P>`                                          | 默认请求参数；内置 page / pageSize 会在此值之后作为兜底，用户显式传入不会被覆盖                                      |
+| `manual`         | `boolean`                                             | 是否手动触发请求，默认 `false`                                                                                       |
+| `multiple`       | `boolean`                                             | 是否多选                                                                                                             |
+| `disabled`       | `boolean`                                             | 是否禁用                                                                                                             |
+| `debounce`       | `boolean \| number`                                   | 搜索防抖时间（毫秒）；传 `true` 使用默认 500ms                                                                       |
+| `optionFormat`   | `OptionFormat<R>`                                     | 把响应列表项格式化为 Naive UI SelectOption / SelectGroupOption / false（过滤掉）                                     |
+| `fields`         | `PresetSelectFields`                                  | 字段重命名；`list` / `count` 支持点路径（如 `'data.items'` / `'data.total'`）                                        |
+| `pagination`     | `PaginationProps \| boolean`                          | 分页配置；传 `true` 使用默认配置；切换每页数量会自动回到第一页，用户配置优先于内部默认值                             |
+| `selectProps`    | `PresetSelectPassThroughProps`                        | 透传给 Naive UI Select 的配置；已排除 value / options / multiple / loading / show 等受控字段，不可覆盖               |
+| `requestOptions` | `UseRequestOptions`                                   | vue-hooks-plus useRequest 原生配置                                                                                   |
+| `requestPlugins` | `UseRequestPlugin[]`                                  | vue-hooks-plus useRequest 插件                                                                                       |
+| `cache`          | `DataRequestCacheOptions`                             | 请求缓存配置；搜索词参与参数分桶，重新展开下拉时可直接命中，详见 [RemoteRequest 请求缓存](./remote-request#请求缓存) |
+| `prefetch`       | `boolean`                                             | 是否在挂载时静默预取首屏数据，配合 `cache` 可在首次展开时直接命中                                                    |
 
 #### Events
 
@@ -66,19 +68,20 @@ yarn add @oiij/naive-ui
 
 继承自 `useDataRequest` 的全部返回值 + Select 实例：
 
-| 属性/方法              | 类型                                                                    | 说明                                                     |
-| ---------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------- |
-| `loading`              | `Readonly<Ref<boolean>>`                                                | 请求进行中                                               |
-| `data`                 | `Readonly<Ref<D \| undefined>>`                                         | 原始响应数据                                             |
-| `list`                 | `ComputedRef<R[]>`                                                      | 列表数据（按 `fields.list` 点路径解析）                  |
-| `pagination`           | `Ref<UseDataRequestPagination>`                                         | 分页状态（可手动写 `.value.page = 2`；包含 `pageCount`） |
-| `paginationProps`      | `ComputedRef<{ page, pageSize, itemCount, showSizePicker, pageSizes }>` | 可直接丢给 `<n-pagination v-bind>` 的 props 对象         |
-| `runParams(next)`      | `(next: Partial<P>) => void`                                            | 基于当前参数 + 增量参数发起请求                          |
-| `runParamsAsync(next)` | `(next: Partial<P>) => Promise<D>`                                      | 同上，返回 Promise                                       |
-| `getQuery()`           | `() => P`                                                               | 安全读取当前请求参数                                     |
-| `setParams(next)`      | `(next: Partial<P>) => void`                                            | 合并当前参数（不发起请求）                               |
-| `selectInst`           | `Ref<SelectInst \| null>`                                               | Naive UI Select 原生实例                                 |
-| … 其余                 | 同 `useDataRequest` 返回值                                              | ——                                                       |
+| 属性/方法              | 类型                                                                    | 说明                                                         |
+| ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `loading`              | `Readonly<Ref<boolean>>`                                                | 请求进行中                                                   |
+| `data`                 | `Readonly<Ref<D \| undefined>>`                                         | 原始响应数据                                                 |
+| `list`                 | `ComputedRef<R[]>`                                                      | 列表数据（按 `fields.list` 点路径解析）                      |
+| `pagination`           | `Ref<UseDataRequestPagination>`                                         | 分页状态（可手动写 `.value.page = 2`；包含 `pageCount`）     |
+| `paginationProps`      | `ComputedRef<{ page, pageSize, itemCount, showSizePicker, pageSizes }>` | 可直接丢给 `<n-pagination v-bind>` 的 props 对象             |
+| `runParams(next)`      | `(next: Partial<P>) => void`                                            | 基于当前参数 + 增量参数发起请求                              |
+| `runParamsAsync(next)` | `(next: Partial<P>) => Promise<D>`                                      | 同上，返回 Promise                                           |
+| `getQuery()`           | `() => P`                                                               | 安全读取当前请求参数                                         |
+| `setParams(next)`      | `(next: Partial<P>) => void`                                            | 合并当前参数（不发起请求）                                   |
+| `selectInst`           | `Ref<SelectInst \| null>`                                               | Naive UI Select 原生实例                                     |
+| `forgetSelected(keys)` | `(keys: (string \| number)[]) => void`                                  | 清除已选项缓存中的指定值，行被删除后调用避免继续展示旧 label |
+| … 其余                 | 同 `useDataRequest` 返回值                                              | ——                                                           |
 
 > 已选项会缓存，跨页 / 搜索后 label 与多选的 raw 仍可还原；从未加载过的值可能只有 fallback（或 `fallbackLabel`）。
 

@@ -42,6 +42,8 @@ export type PresetSelectFields = DataRequestFields & {
 export type PresetSelectExpose<P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject> = UseDataRequestReturns<P, D, R> & {
   /** 选择器实例 */
   selectInst: Readonly<ShallowRef<SelectInst | null>>
+  /** 清除已选项缓存中的指定值（行被删除后调用，避免继续展示旧 label） */
+  forgetSelected: (keys: (string | number)[]) => void
 }
 
 /**
@@ -78,6 +80,8 @@ export type PresetSelectProps<V extends PresetSelectValue, P extends DataObject 
   selectProps?: PresetSelectPassThroughProps
   /** 分页配置，用户配置优先于内部默认值 */
   pagination?: Omit<PaginationProps, 'page' | 'pageSize' | 'itemCount'> & ClassStyle | boolean
+  /** 是否在挂载时静默预取首屏数据（开启缓存后首次展开可直接命中） */
+  prefetch?: boolean
 }
 
 /**

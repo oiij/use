@@ -1,6 +1,6 @@
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import type { UseRequestOptions, UseRequestPlugin } from 'vue-hooks-plus/es/useRequest/types'
-import type { DataObject, DataRequestFields, UseDataRequestReturns } from '../../composables/use-data-request'
+import type { DataObject, DataRequestCacheOptions, DataRequestFields, UseDataRequestReturns } from '../../composables/use-data-request'
 import type RemoteRequest from './RemoteRequest.vue'
 
 export { default as NRemoteRequest } from './RemoteRequest.vue'
@@ -36,6 +36,8 @@ export type RemoteRequestProps<P extends DataObject = DataObject, D extends Data
   requestOptions?: UseRequestOptions<D, P[]>
   /** 请求插件 */
   requestPlugins?: UseRequestPlugin<D, P[]>[]
+  /** 请求缓存配置，开启后相同参数在新鲜期内直接复用缓存 */
+  cache?: DataRequestCacheOptions<P>
 }
 
 /**

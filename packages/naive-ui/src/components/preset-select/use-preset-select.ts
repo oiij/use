@@ -3,7 +3,7 @@ import type { ShallowRef } from 'vue'
 import type { DataObject } from '../../composables/use-data-request'
 import type { PresetSelectEmits, PresetSelectFields, PresetSelectProps, PresetSelectValue } from './index'
 import { useDebounceFn } from '@vueuse/core'
-import { computed, ref, shallowReactive, toRaw, watch } from 'vue'
+import { computed, onMounted, ref, shallowReactive, toRaw, watch } from 'vue'
 import { useRemotePagination } from '../../composables/use-remote-pagination'
 import { useRemoteRequest } from '../../composables/use-remote-request'
 import { createExpose } from '../_utils/expose'
@@ -51,6 +51,7 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
     fields,
     requestOptions: props.requestOptions,
     requestPlugins: props.requestPlugins,
+    cache: props.cache,
   }, emit)
 
   // 已选项缓存：跨页/搜索后仍能还原 label 与原始行
@@ -128,6 +129,16 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
     } as P
   }
 
+  function forgetSelected(keys: (string | number)[]) {
+    for (const key of keys)
+      selectedCache.delete(key)
+  }
+
+  onMounted(() => {
+    if (props.prefetch)
+      void request.warmCache(createInitialQuery())
+  })
+
   function onUpdateShow(show: boolean) {
     emit('update:show', show)
     if (show && !request.data.value && (props.manual ?? true))
@@ -171,6 +182,7 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
   const { expose, slotProps } = createExpose({
     ...request,
     selectInst: selectInstRef,
+    forgetSelected,
   })
 
   return {

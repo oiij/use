@@ -38,6 +38,8 @@ export type PresetPickerExpose<R extends DataObject = DataObject> = {
   setCheckedRowKeys: (keys: (string | number)[]) => void
   /** 设置选中行数据 */
   setCheckedRows: (rows: R[]) => void
+  /** 移除本地指定选中项（不触发 value 更新），行被删除后调用 */
+  pruneSelection: (keys: (string | number)[]) => void
   /** 运行确认点击事件 */
   runPositiveClick: () => void
 }
