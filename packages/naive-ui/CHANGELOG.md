@@ -38,6 +38,7 @@
 
 ### 移除
 
+- 移除 `PresetForm` 的 `collapsed` 折叠分区配置与实例暴露属性。
 - 移除未使用的公开类型 `ArrayAwareType`。
 - 移除 `PresetSelectFields.rowKey`，`PresetSelect` 不再支持 `rowKey` 字段配置。
 - 移除各组件空 `<style scoped>` 与无意义的 `void` 语句。

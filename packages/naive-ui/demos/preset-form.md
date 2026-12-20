@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-**PresetForm** 是一个基于 options 配置的动态表单组件，提供了表单生成、字段校验、折叠区（collapsed）、栅格布局、自定义渲染等能力。底层基于 [useNaiveForm] (#usenaiveform-表单) 组合式 API，继承其全部方法与事件，额外暴露 `collapsed` ref 支持外部控制折叠区展开/收起。
+**PresetForm** 是一个基于 options 配置的动态表单组件，提供了表单生成、字段校验、栅格布局、自定义渲染等能力。底层基于 [useNaiveForm] (#usenaiveform-表单) 组合式 API，继承其全部方法与事件。
 
 ## 安装
 
@@ -59,14 +59,13 @@ yarn add @oiij/naive-ui
 | `setValue(next)`      | `(next: Partial<V>) => void`                      | 合并设置表单值                                                                               |
 | `validate()`          | `() => Promise<{ warnings?: ValidateError[][] }>` | 整体校验（失败 reject），成功后触发 validated 事件                                           |
 | `validateField(path)` | `(path: string \| string[]) => Promise<void>`     | 单字段 / 点路径 / 多字段数组校验                                                             |
-| `resetForm()`         | `() => void`                                      | 恢复快照值（不清校验态），同时清空折叠区 filters / sorters（见 Demo）                        |
+| `resetForm()`         | `() => void`                                      | 恢复快照值（不清校验态）                                                                     |
 | `resetValidation()`   | `() => void`                                      | 仅恢复 Naive UI 校验态                                                                       |
 | `reset()`             | `() => void`                                      | resetValidation + resetForm                                                                  |
 | `clear()`             | `() => void`                                      | 按 clearRules 把所有字段清零                                                                 |
 | `updateCache()`       | `() => void`                                      | 把当前 formValues 拍为新快照，后续 resetForm() 恢复此快照                                    |
 | `onValidated`         | `(cb: (v: V) => void) => () => void`              | 订阅校验成功事件                                                                             |
-| `onUpdateValue`       | `(cb: (v: V) => void) => () => void`              | 订阅表单值变化事件                                                                           |
-| `collapsed`           | `Ref<boolean>`                                    | **PresetForm 特有**：折叠区是否展开，可从外部读写（`ref.value = true`）                      |
+| `onUpdateValue`       | `(cb: (v: V) => void) => () => void`              | 订阅表单值变化事件                                                                             |
 
 > 注意：Expose 里的 `formProps` 是 useNaiveForm 的计算属性（`{ model, rules }`），与组件 prop `formProps`（透传给 NForm 的配置）同名但含义不同。
 
@@ -78,7 +77,7 @@ yarn add @oiij/naive-ui
 | `footer` | 同 Expose 全部字段 | 表单底部操作区（空容器不生成）               |
 | 默认     | 同 Expose 全部字段 | 表单项区域                                   |
 
-> `header` / `footer` / 默认 slot 的参数是 PresetForm.vue 内部 `slotProps` 解包后的纯值（`formValues` / `dirty` / `collapsed` 等直接是值，不再是 ref）。而 `render` 的入参仍是 `PresetFormExpose<V> & { overflow: boolean }`（ref 形态），需要用 `.value` 访问。
+> `header` / `footer` / 默认 slot 的参数是 PresetForm.vue 内部 `slotProps` 解包后的纯值（例如 `formValues` / `dirty`）。而 `render` 的入参仍是 `PresetFormExpose<V> & { overflow: boolean }`（ref 形态），需要用 `.value` 访问。
 
 ## PresetFormOptionItem 配置
 
@@ -87,7 +86,6 @@ yarn add @oiij/naive-ui
 | `key`        | `keyof V \| number`                           | 字段键名（支持数字）                                                                                              |
 | `label`      | `MaybeRefOrGetter<string>`                    | 标签                                                                                                              |
 | `required`   | `MaybeRefOrGetter<boolean>`                   | 是否必填（会被 mergeRule 合入 FormItemRule.required）                                                             |
-| `collapsed`  | `MaybeRefOrGetter<boolean>`                   | 是否折叠（为 true 的字段会被移到展开区）                                                                          |
 | `span`       | `MaybeRefOrGetter<string \| number>`          | 栅格占位                                                                                                          |
 | `hidden`     | `MaybeRefOrGetter<boolean>`                   | 是否隐藏                                                                                                          |
 | `rule`       | `FormRules \| FormItemRule \| FormItemRule[]` | 校验规则（和 required 一起传给 mergeRule 合成）                                                                   |
@@ -133,8 +131,6 @@ type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
   label?: MaybeRefOrGetter<string>
   /** 是否必填（被 mergeRule 合入 rule.required，不直接透传给 NFormItem） */
   required?: MaybeRefOrGetter<boolean>
-  /** 是否折叠（为 true 时移到展开区） */
-  collapsed?: MaybeRefOrGetter<boolean>
   /** 栅格占位 */
   span?: MaybeRefOrGetter<string | number>
   /** 是否隐藏 */
@@ -149,10 +145,7 @@ type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
 
 export type PresetFormOptions<V extends DataObject = DataObject> = PresetFormOptionItem<V>[]
 
-export type PresetFormExpose<V extends DataObject = DataObject> = UseNaiveFormReturns<V> & {
-  /** 折叠区是否展开（可从外部读写） */
-  collapsed: Ref<boolean>
-}
+export type PresetFormExpose<V extends DataObject = DataObject> = UseNaiveFormReturns<V>
 
 /** 表单透传属性：已排除受控的 model / rules */
 export type PresetFormNativeProps = Omit<FormProps, 'model' | 'rules'> & ClassStyle
@@ -180,7 +173,6 @@ export type PresetFormProps<V extends DataObject = DataObject> = {
 
 | 行为               | 实现                                                                                                                                       | 说明                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| **collapsed 合并** | 所有 `collapsed: true` 的 option 移到底部展开区，用 `NDivider + NCollapseTransition` 包裹；默认展开（`collapsed` ref 初始 false → 展开态） | 外部 `presetFormRef.value.collapsed = true` 可强制收起                           |
 | **itemProps 拆分** | `offset` / `suffix` 提取出来传给 NGi；其余（labelPlacement / labelWidth / showFeedback 等）传给 NFormItem                                  | 用 PresetFormItem 的 itemProps 就能同时控制栅格和表单项                          |
 | **required 处理**  | **只**传给 mergeRule 合成 FormItemRule.required，不直接透传给 NFormItem（Naive UI NFormItem 没有 required prop，是个易踩的坑）             | 最终效果：`required: true` → `rule: { required: true }`                          |
 | **dirty 计算**     | `computed(() => !isEqual(formValues, cacheValue))`，cacheValue 在初始化和 updateCache 时更新                                               | updateCache 后 dirty 立刻变 false；resetForm 恢复 cacheValue 后 dirty 也变 false |
@@ -221,20 +213,18 @@ function handleValidated(value) {
 </template>
 ```
 
-### 带校验规则 + 折叠区
+### 带校验规则
 
 ```vue
 <script setup>
 import { NPresetForm } from '@oiij/naive-ui'
 import { ref } from 'vue'
 
-const values = ref({ name: '', email: '', extra: '' })
+const values = ref({ name: '', email: '' })
 
 const options = [
   { key: 'name', label: '姓名', type: 'input', required: true },
   { key: 'email', label: '邮箱', type: 'input', rule: { type: 'email', message: '请输入正确的邮箱' } },
-  // collapsed 字段会被自动移到底部展开区
-  { key: 'extra', label: '补充信息', type: 'textarea', collapsed: true },
 ]
 
 const rules = {
@@ -248,7 +238,7 @@ const rules = {
 </template>
 ```
 
-### dirty + 保存快照 + 外部控制折叠
+### dirty + 保存快照
 
 ```vue
 <script setup>
@@ -269,12 +259,6 @@ function handleSubmit() {
     .catch(err => console.warn('校验失败'))
 }
 
-function handleCollapse() {
-  // 外部控制折叠区
-  if (formRef.value) {
-    formRef.value.collapsed = !formRef.value.collapsed
-  }
-}
 </script>
 
 <template>
@@ -285,9 +269,6 @@ function handleCollapse() {
       </NButton>
       <NButton type="primary" @click="handleSubmit">
         提交
-      </NButton>
-      <NButton @click="handleCollapse">
-        折叠状态: {{ formRef?.collapsed ? '收起' : '展开' }}
       </NButton>
       <span style="margin-left: auto">dirty: {{ formRef?.dirty }}</span>
     </template>

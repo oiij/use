@@ -3,8 +3,8 @@ import type { FormInst, FormRules } from 'naive-ui'
 import type { DataObject } from '../../composables/use-data-request'
 import type { UseNaiveFormClearRules } from '../../composables/use-naive-form'
 import type { PresetFormExpose, PresetFormProps } from './index'
-import { NButton, NCollapseTransition, NDivider, NForm, NFormItem, NGi, NGrid } from 'naive-ui'
-import { computed, ref, toValue, useTemplateRef } from 'vue'
+import { NForm, NFormItem, NGi, NGrid } from 'naive-ui'
+import { computed, toValue, useTemplateRef } from 'vue'
 import { useNaiveForm } from '../../composables/use-naive-form'
 import { createExpose } from '../_utils/expose'
 import { NPresetField } from '../preset-field/index'
@@ -47,9 +47,7 @@ onUpdateValue((value) => {
   emit('updateValues', value)
 })
 
-const collapsed = ref(false)
-
-const { normalRenderProps: _optionsRenderProps, collapsedRenderProps: _collapsedRenderProps } = usePresetFormOptions<V>(() => options)
+const { renderProps } = usePresetFormOptions<V>(() => options)
 
 const expose: PresetFormExpose<V> = {
   // 状态
@@ -70,8 +68,6 @@ const expose: PresetFormExpose<V> = {
   // 事件
   onValidated,
   onUpdateValue,
-  // 组件特有
-  collapsed,
 }
 
 const { slotProps } = createExpose(expose)
@@ -93,37 +89,26 @@ defineExpose(expose)
   <NForm ref="form-ref" v-bind="formProps" :model="formValues" :rules="formRules as FormRules">
     <slot v-if="$slots.header" name="header" v-bind="slotProps" />
     <slot v-bind="slotProps">
-      <template v-for="[group, wrapped] in [[_optionsRenderProps, false], [_collapsedRenderProps, true]]" :key="wrapped ? 'collapsed' : 'normal'">
-        <template v-if="group.length">
-          <NDivider v-if="wrapped" :style="{ margin: '5px 0' }">
-            <NButton size="tiny" @click="collapsed = !collapsed">
-              {{ collapsed ? '折叠' : '展开' }}
-            </NButton>
-          </NDivider>
-          <NCollapseTransition :key="group.map(i => [i.key, i.label, i.required, i.span].join(':')).join('|')" :show="wrapped ? collapsed : true">
-            <NGrid v-bind="gridProps">
-              <NGi
-                v-for="({ span, offset, suffix, label, key, rule, itemProps, render, inputOption, rawKey, required, type, emptyValue }, index) in group"
-                :key="rawKey == null ? `preset-option-${index}` : String(rawKey)"
-                :span="span"
-                v-bind="{ offset, suffix }"
-              >
-                <template #default="{ overflow }">
-                  <NFormItem
-                    v-bind="itemProps"
-                    :label="label"
-                    :path="key"
-                    :rule="mergeRule({ key, label, required, rule })"
-                  >
-                    <component :is="render(createRenderArgs(overflow))" v-if="render" />
-                    <NPresetField v-else :type="type" :empty-value="emptyValue" :options="inputOption" :value="rawKey ? formValues[rawKey as keyof V] : undefined" @update:value="(val?: unknown) => onPresetFieldUpdate(val, rawKey as keyof V)" />
-                  </NFormItem>
-                </template>
-              </NGi>
-            </NGrid>
-          </NCollapseTransition>
-        </template>
-      </template>
+      <NGrid v-bind="gridProps">
+        <NGi
+          v-for="({ span, offset, suffix, label, key, rule, itemProps, render, inputOption, rawKey, optionIndex, required, type, emptyValue }) in renderProps"
+          :key="rawKey == null ? `preset-option-${optionIndex}` : String(rawKey)"
+          :span="span"
+          v-bind="{ offset, suffix }"
+        >
+          <template #default="{ overflow }">
+            <NFormItem
+              v-bind="itemProps"
+              :label="label"
+              :path="key"
+              :rule="mergeRule({ key, label, required, rule })"
+            >
+              <component :is="render(createRenderArgs(overflow))" v-if="render" />
+              <NPresetField v-else :type="type" :empty-value="emptyValue" :options="inputOption" :value="rawKey ? formValues[rawKey as keyof V] : undefined" @update:value="(val?: unknown) => onPresetFieldUpdate(val, rawKey as keyof V)" />
+            </NFormItem>
+          </template>
+        </NGi>
+      </NGrid>
     </slot>
     <slot v-if="$slots.footer" name="footer" v-bind="slotProps" />
   </NForm>

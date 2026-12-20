@@ -3,7 +3,7 @@
 import type { PresetFormOptions, UseNaiveFormRules } from '@oiij/naive-ui/components'
 import { NPresetForm } from '@oiij/naive-ui/components'
 import { NAlert, NButton, NCard, NDivider, NForm, NFormItem, NInput, NSpace, NTag, useMessage } from 'naive-ui'
-import { h, ref, useTemplateRef } from 'vue'
+import { computed, h, ref, useTemplateRef } from 'vue'
 
 const message = useMessage()
 
@@ -100,7 +100,7 @@ const options: PresetFormOptions<UserForm> = [
     key: 'nickname',
     span: 12,
     props: { placeholder: '显示/隐藏切换演示' },
-    hidden: showNickname,
+    hidden: computed(() => !showNickname.value),
   },
   {
     type: 'select',
@@ -162,16 +162,10 @@ const options: PresetFormOptions<UserForm> = [
     span: 24,
     props: { type: 'textarea', placeholder: '自我介绍...', rows: 3 },
   },
-  // —— collapsed 折叠区：以下字段会被移到底部展开区 ——
-  {
-    type: 'divider',
-    span: 24,
-    collapsed: true,
-  },
+  // —— 自定义渲染 ——
   {
     label: '自定义区域',
     span: 24,
-    collapsed: true,
     render: ({ overflow }) => {
       return h(NCard, { size: 'small', title: 'render 自定义渲染' }, {
         default: () => [
@@ -237,12 +231,6 @@ function handleUpdateCache() {
   message.success('updateCache()：当前值已存为新快照')
 }
 
-function handleCollapseToggle() {
-  if (formRef.value) {
-    formRef.value.collapsed = !formRef.value.collapsed
-  }
-}
-
 function handleShowNicknameToggle() {
   showNickname.value = !showNickname.value
 }
@@ -277,18 +265,12 @@ function handleShowNicknameToggle() {
             <NTag :bordered="false" type="info">
               dirty: <b>{{ formRef?.dirty }}</b>
             </NTag>
-            <NTag :bordered="false" type="warning">
-              collapsed: <b>{{ formRef?.collapsed }}</b>
-            </NTag>
           </NSpace>
 
           <!-- 右侧：操作按钮（演示全部 API） -->
           <NSpace wrap>
             <NButton size="small" @click="handleShowNicknameToggle">
               切换 nickname hidden {{ showNickname }}
-            </NButton>
-            <NButton size="small" @click="handleCollapseToggle">
-              外部控制折叠
             </NButton>
             <NButton size="small" @click="handleUpdateCache">
               保存快照

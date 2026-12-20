@@ -1,5 +1,5 @@
 import type { FormItemProps, FormItemRule, FormProps, FormRules, GridItemProps, GridProps } from 'naive-ui'
-import type { MaybeRefOrGetter, Ref, VNode } from 'vue'
+import type { MaybeRefOrGetter, VNode } from 'vue'
 import type { ComponentExposed } from 'vue-component-type-helpers'
 import type { DataObject } from '../../composables/use-data-request'
 import type { UseNaiveFormClearRules, UseNaiveFormReturns, UseNaiveFormRules } from '../../composables/use-naive-form'
@@ -15,10 +15,7 @@ export { default as NPresetForm } from './PresetForm.vue'
  * 预设表单暴露的方法
  * @template V 表单值类型
  */
-export type PresetFormExpose<V extends DataObject = DataObject> = UseNaiveFormReturns<V> & {
-  /** 折叠区是否展开（可从外部读写） */
-  collapsed: Ref<boolean>
-}
+export type PresetFormExpose<V extends DataObject = DataObject> = UseNaiveFormReturns<V>
 
 /**
  * 表单透传属性
@@ -76,8 +73,6 @@ type PresetFormOptionItemBase<V extends DataObject = DataObject> = {
   label?: MaybeRefOrGetter<string>
   /** 是否必填 */
   required?: MaybeRefOrGetter<boolean>
-  /** 是否折叠 */
-  collapsed?: MaybeRefOrGetter<boolean>
   /** 跨度 */
   span?: MaybeRefOrGetter<string | number>
   /** 是否隐藏 */
