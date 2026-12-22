@@ -852,7 +852,13 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     )
   }
 
+  let closed = false
+  let guard: ReturnType<typeof setTimeout> | undefined
   const finish = () => {
+    if (closed) return
+    closed = true
+    if (curtail === finish) curtail = null
+    clearTimeout(guard)
     lean?.end()
     lean = null
     sunk.end()
@@ -863,6 +869,10 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     playing = false
     giveBack()
   }
+  curtail = finish
+  // 帧被节流或停住时（后台标签页、休眠、GPU 卡住）波浪走不到结尾，`playing` 会一直为真，
+  // 之后每次 sweep 都被挡掉：到点就收场，让下一次还能播。
+  guard = setTimeout(finish, S.gather + S.snap + Math.max(total * 1_000, S.run) + 2_000)
   // (The page is given the time it takes to lean in, however soon the work is done.)
   Promise.all([work, wait(S.gather)]).then(after).then(
     () => {
@@ -1023,6 +1033,8 @@ function veilOf({ zone, along, lag, center, sideways, far }: { zone: number; alo
 }
 
 let playing = false
+/** 结束正在播放的那一场：转场途中再次按下时，先把上一场收干净，再播新的。 */
+let curtail: (() => void) | null = null
 
 /** Whether a sweep can play here and now: not on a hidden page, not under reduced motion, and with view transitions. */
 const canSweep = () => typeof document !== 'undefined' && !document.hidden && typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1124,7 +1136,14 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
   // A slide may have the page leaning already: that lean is this sweep's from here on.
   const taken = pulled
   pulled = null
-  const engine = canSweep() && !playing ? getGlassEngine() : null
+  // 上一场还没播完就被再次按下：先把它收干净（画布、倾身、inert），再接着播这一场，
+  // 而不是让这一次点击直接降级成"什么都没播"。
+  if (playing) {
+    curtail?.()
+    curtail = null
+    playing = false
+  }
+  const engine = canSweep() ? getGlassEngine() : null
   // The wave, where it can be drawn (WebGL2); the band where it cannot.
   const w = engine && S.look === 'wave' ? waveOf() : null
   if (engine && w) return turnBehindWave({ point, keep, under, span, above, work, change, S, from, colors: given?.length ? given : null, taken, engine, w })
@@ -1399,7 +1418,13 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
     )
   }
 
+  let closed = false
+  let guard: ReturnType<typeof setTimeout> | undefined
   const finish = () => {
+    if (closed) return
+    closed = true
+    if (curtail === finish) curtail = null
+    clearTimeout(guard)
     lean?.end()
     lean = null
     sunk.end()
@@ -1411,6 +1436,10 @@ export function sweepPage({ at: point, keep, under = keep, span, above, tune, wo
       if (focused?.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true })
     }
   }
+  curtail = finish
+  // 帧停住时（后台标签页、休眠、GPU 卡住）色带走不到结尾，`playing` 会一直为真，
+  // 之后每次 sweep 都被挡掉：到点就收场，让下一次还能播。
+  guard = setTimeout(finish, S.gather + S.snap + S.run + 2_000)
   // (The page is given the time it takes to lean in, however soon the work is done.)
   Promise.all([work, wait(S.gather)]).then(after).then(
     () => {
