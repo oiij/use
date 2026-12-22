@@ -118,6 +118,8 @@ type KernelConfig<
   readyStateMap: Record<number, State>
   /** 初始状态 */
   initialStatus: State
+  /** 销毁后的最终状态，destroy() 会中止监听、不再等待 close 事件，需直接落到该状态 */
+  closedStatus: State
   /** 外部传入的连接实例引用（由调用方命名为 socket / source） */
   connRef: ShallowRef<Conn | null>
   /** 创建底层连接的工厂函数 */
@@ -230,6 +232,7 @@ export function createRealtimeConnection<
     options,
     readyStateMap,
     initialStatus,
+    closedStatus,
     connRef,
     create,
     retryOn,
@@ -329,6 +332,19 @@ export function createRealtimeConnection<
     }
   }
 
+  /**
+   * 网络恢复或页面重新可见时恢复链路
+   * 连接仍是 OPEN 时先发心跳探活（中间设备可能已静默断链），其余状态直接重建连接
+   */
+  function resumeLink() {
+    if (heartbeatEnabled && connRef.value?.readyState === 1) {
+      probe()
+    }
+    else {
+      recoverIfBroken()
+    }
+  }
+
   function stopHeartbeat() {
     pauseHeartbeat()
     stopAliveTimer()
@@ -403,11 +419,8 @@ export function createRealtimeConnection<
       if (hiddenDuration > WAKE_HIDDEN_GAP) {
         handleWake()
       }
-      else if (heartbeatEnabled) {
-        probe()
-      }
       else {
-        recoverIfBroken()
+        resumeLink()
       }
     })
   }
@@ -416,12 +429,7 @@ export function createRealtimeConnection<
     useEventListener(window, 'online', () => {
       retryCount = 0
       stopRetryTimer()
-      if (heartbeatEnabled) {
-        probe()
-      }
-      else {
-        recoverIfBroken()
-      }
+      resumeLink()
     })
 
     useEventListener(window, 'pageshow', (ev) => {
@@ -511,6 +519,7 @@ export function createRealtimeConnection<
     close()
     controller.value.abort()
     connRef.value = null
+    status.value = closedStatus
   }
 
   function onOpen(ev: Event) {

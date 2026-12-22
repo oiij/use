@@ -115,6 +115,7 @@ export function useWebSocket<T extends HandlerType = HandlerType, D extends Mess
     options: restOptions,
     readyStateMap: ReadyState,
     initialStatus: 'PENDING',
+    closedStatus: 'CLOSED',
     connRef: socket,
     create: (u, o) => new WebSocket(u, o.protocols),
     retryOn: 'close',

@@ -86,6 +86,7 @@ export function useEventSource<T extends HandlerType = HandlerType, D extends Me
     options: options ?? {},
     readyStateMap: ReadyState,
     initialStatus: 'CLOSED',
+    closedStatus: 'CLOSED',
     connRef: source,
     create: (u, o) => new EventSource(u, o),
     retryOn: 'error',
