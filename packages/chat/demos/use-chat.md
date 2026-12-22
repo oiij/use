@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-**UseChat** 是统一的实时消息组合式函数，基于单条 WebSocket 连接管理一个或多个通道。它封装了连接管理、断线重连、心跳保活、离线队列、乐观更新、消息状态机、已读回执、输入状态、在线用户、@提及、引用回复与媒体上传，并统一维护各通道的消息、未读数与最后一条消息。
+**UseChat** 是统一的实时消息组合式函数，基于单条 WebSocket 连接管理一个或多个通道。它封装了连接管理、心跳存活判定、休眠恢复、断线重连、离线队列、乐观更新、消息状态机、已读回执、输入状态、在线用户、@提及、引用回复与媒体上传，并统一维护各通道的消息、未读数与最后一条消息。
 
 `useChat` 同时覆盖单通道页面与多会话布局：只传一个通道即为单通道用法，传入多个通道则自动获得未读数、切换与跨通道事件。
 
@@ -65,8 +65,8 @@ CHAT_PORT=4000 CHAT_DATA_DIR=./data pnpm --filter @oiij/chat dev:server
 | `channels`          | `(string \| ChatRoomInput)[]` | `[]`    | 初始订阅的通道列表，可通过 `join` 动态新增                 |
 | `token`             | `string`                      | —       | 握手令牌，透传到服务端 `onConnect` 钩子                    |
 | `autoConnect`       | `boolean`                     | `true`  | 创建时是否自动建立连接                                     |
-| `heartbeatInterval` | `number`                      | `25000` | 心跳发送间隔（毫秒）                                       |
-| `reconnect`         | `boolean`                     | `true`  | 断开后是否指数退避自动重连                                 |
+| `heartbeatInterval` | `number`                      | `25000` | 心跳间隔（毫秒），超时未收到消息即判定链路已断并重连     |
+| `reconnect`         | `boolean`                     | `true`  | 断开后是否指数退避自动重连，唤醒后自动恢复               |
 | `offlineQueueKey`   | `string`                      | —       | 离线队列 localStorage 键名，提供后刷新页面可恢复未送达消息 |
 | `typingTimeout`     | `number`                      | `4000`  | 他人「正在输入」状态的超时时间（毫秒）                     |
 | `presign`           | `ChatUploadPresign`           | —       | 预签名直传回调，提供后启用 `uploadFile` / `sendMedia`      |
@@ -108,6 +108,14 @@ CHAT_PORT=4000 CHAT_DATA_DIR=./data pnpm --filter @oiij/chat dev:server
 | `onMention(cb)`                        | `(cb) => () => void`                                        | 收到 @我的消息事件，参数含 `channelId`   |
 | `onConnected(cb)`                      | `(cb) => () => void`                                        | 连接建立事件                             |
 | `onError(cb)`                          | `(cb) => () => void`                                        | 连接错误事件                             |
+
+## 连接与休眠恢复
+
+- **心跳存活判定**：连接建立后按 `heartbeatInterval` 发送 `{"type":"ping"}`，服务端回 `pong`；若存活超时（8 秒）内没有收到任何下行消息，即判定链路已断（此时 `readyState` 仍可能是 `OPEN`）并重建连接，避免"假在线"导致消息静默丢失。页面隐藏期间心跳按浏览器节流后的频率继续发送但不做存活判定，避免后台节流误判。
+- **服务端清理**：`ChatBus` 会在收到消息时记录连接活跃时间，并按 `heartbeat`（默认 30s）周期扫描，连续 3 个周期没有消息的连接会被服务端以 `1001` 主动断开，从而回收休眠或断网后残留的死连接。
+- **休眠恢复**：监听 `visibilitychange`、`online`、`pageshow`，并结合定时器跨越度识别浏览器休眠；机器休眠、标签页冻结、网络恢复或 bfcache 恢复后会自动重建连接，`onConnected` 会再次触发以便重新订阅通道。
+- **重连与离线队列**：异常断开后按指数退避重连（1s 起，上限 30s，带随机抖动，不限次数）；断线期间 `send` 的消息进入离线队列，重连成功后按序补发，配置 `offlineQueueKey` 后还会写入 localStorage 以支持刷新恢复。
+- **主动断开**：调用 `disconnect()` 后不会自动重连，也不会响应休眠恢复。
 
 ## 类型定义
 

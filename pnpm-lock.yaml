@@ -241,6 +241,9 @@ importers:
         specifier: ^1.10.1
         version: 1.10.1(srvx@1.0.10)
     devDependencies:
+      '@oiij/use':
+        specifier: workspace:*
+        version: link:../core
       '@vueuse/core':
         specifier: ^14.4.0
         version: 14.4.0(vue@3.5.47(typescript@6.0.3))

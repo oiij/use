@@ -8,7 +8,7 @@
 ## 特点
 
 - **前后端一体**：`useChat` 与 `createChatServer` 共用协议类型，接入即用
-- **连接可靠**：断线指数退避重连、心跳保活、离线发送队列（可持久化到 localStorage）
+- **连接可靠**：断线指数退避重连、心跳存活判定、休眠/断网恢复、离线发送队列（可持久化到 localStorage）
 - **消息能力完整**：乐观更新、发送状态、已读回执、编辑、删除、撤回、输入中提示
 - **@提及与引用**：发送时可 @ 多个用户并引用回复历史消息，服务端生成昵称与引用快照
 - **媒体消息**：图片、视频、音频与文件通过预签名直传对象存储，消息只携带附件引用
@@ -110,8 +110,8 @@ send('大家好')
 | `channels`          | `(string \| ChatRoomInput)[]` | `[]`    | 初始订阅的通道列表           |
 | `token`             | `string`                      | —       | 握手令牌                     |
 | `autoConnect`       | `boolean`                     | `true`  | 创建时是否自动连接           |
-| `heartbeatInterval` | `number`                      | `25000` | 心跳间隔（毫秒）             |
-| `reconnect`         | `boolean`                     | `true`  | 断开后是否自动重连           |
+| `heartbeatInterval` | `number`                      | `25000` | 心跳间隔（毫秒），超时无消息即判定断链重连 |
+| `reconnect`         | `boolean`                     | `true`  | 断开后是否指数退避重连，唤醒后自动恢复 |
 | `offlineQueueKey`   | `string`                      | —       | 离线队列 localStorage 键名   |
 | `typingTimeout`     | `number`                      | `4000`  | 输入中状态超时（毫秒）       |
 | `presign`           | `function`                    | —       | 预签名直传回调，启用媒体上传 |
@@ -249,7 +249,7 @@ const { app, bus } = createChatServer({
   onConnect: ({ userId, token, request }) => Boolean(userId),
   // 消息业务钩子，持久化与广播前调用，可修改或拦截消息
   onMessage: (ctx, message) => message,
-  // 心跳超时（毫秒）
+  // 失活扫描周期（毫秒），连续 3 个周期无消息的连接会被断开
   heartbeat: 30_000,
   // 跨实例广播适配器
   broadcaster: undefined,

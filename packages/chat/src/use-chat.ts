@@ -4,7 +4,7 @@ import type { ChatAttachment, ChatAvailability, ChatMention, ChatMessage, ChatMe
 import type { ChatUploadPresign } from './upload'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref } from 'vue'
-import { createLocalQueuePersistence, WsClient } from './_internal/ws-client'
+import { createLocalQueuePersistence, createWsClient } from './_internal/ws-client'
 import { uploadChatFile } from './upload'
 
 const TYPING_THROTTLE = 2_000
@@ -131,9 +131,9 @@ export type UseChatOptions = {
   token?: string
   /** 是否在 composable 创建时自动建立连接，默认为 true */
   autoConnect?: boolean
-  /** 心跳发送间隔（毫秒），默认为 25000 */
+  /** 心跳间隔（毫秒），默认为 25000，存活超时内未收到任意消息会判定链路已断并重连 */
   heartbeatInterval?: number
-  /** 连接断开后是否指数退避自动重连，默认为 true */
+  /** 连接断开后是否指数退避自动重连，默认为 true；休眠、标签页冻结与断网恢复后内核会自动恢复连接 */
   reconnect?: boolean
   /** 离线发送队列的 localStorage 键名，提供后刷新页面仍可恢复未送达消息，默认为 undefined（不持久化） */
   offlineQueueKey?: string
@@ -146,7 +146,7 @@ export type UseChatOptions = {
 /**
  * 实时消息管理
  *
- * 复用单条 WebSocket 连接订阅多个通道，统一管理连接、断线重连、心跳保活、离线队列、
+ * 复用单条 WebSocket 连接订阅多个通道，统一管理连接、心跳存活判定、休眠恢复、断线重连、离线队列、
  * 乐观更新、消息状态机、已读回执、输入状态、用户可用状态与媒体上传，同时维护各通道的未读数与在线用户。
  *
  * @example
@@ -401,7 +401,7 @@ export function useChat(options: UseChatOptions): UseChatReturns {
     }
   }
 
-  const client = new WsClient({
+  const client = createWsClient({
     url: wsUrl,
     heartbeatInterval,
     reconnect,

@@ -1,8 +1,10 @@
 import type { ClientWireMessage, ServerWireMessage } from '../types'
+import { useWebSocket } from '@oiij/use'
 
 const DEFAULT_HEARTBEAT = 25_000
 const RECONNECT_BASE = 1_000
 const RECONNECT_MAX = 30_000
+const HEARTBEAT_FRAME = JSON.stringify({ type: 'ping' })
 
 export type WsClientHandlers = {
   onMessage: (message: ServerWireMessage) => void
@@ -31,7 +33,7 @@ export type WsQueuePersistence = {
  * 创建基于 localStorage 的离线队列持久化适配器
  * 仅在存在 localStorage 的环境生效，持久化内容只包含 `send` 类型消息
  * @param key localStorage 键名
- * @returns 可直接传给 WsClient 的持久化适配器
+ * @returns 可直接传给 createWsClient 的持久化适配器
  * @example
  * ```ts
  * const persistence = createLocalQueuePersistence('__CHAT_QUEUE__')
@@ -97,139 +99,112 @@ export type WsClientOptions = WsClientHandlers & {
 
 /**
  * 内部 WebSocket 客户端
- * 封装连接管理、指数退避重连、心跳保活与离线消息队列，不对外直接暴露
+ * 基于 `@oiij/use` 的 `useWebSocket` 内核，复用其心跳存活判定、唤醒恢复（休眠/冻结/断网）与
+ * 指数退避重连能力，并在其上维护离线消息队列与持久化
  */
-export class WsClient {
-  private readonly url: string
-  private readonly reconnect: boolean
-  private readonly heartbeatInterval: number
-  private readonly handlers: WsClientHandlers
-  private readonly queuePersistence?: WsQueuePersistence
-  private ws: WebSocket | null = null
-  private reconnectAttempts = 0
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null
-  private queue: ClientWireMessage[] = []
-  private manuallyClosed = false
-
-  constructor(options: WsClientOptions) {
-    this.url = options.url
-    this.reconnect = options.reconnect ?? true
-    this.heartbeatInterval = options.heartbeatInterval ?? DEFAULT_HEARTBEAT
-    this.queuePersistence = options.queuePersistence
-    this.handlers = {
-      onMessage: options.onMessage,
-      onConnected: options.onConnected,
-      onDisconnected: options.onDisconnected,
-      onError: options.onError,
-    }
-    const restored = this.queuePersistence?.load()
-    if (restored) {
-      this.queue = restored.filter(wire => wire?.type === 'send')
-    }
-  }
-
+export type WsClient = {
   /** 当前是否处于已连接状态 */
-  get isConnected(): boolean {
-    return this.ws?.readyState === WebSocket.OPEN
-  }
-
-  /** 建立连接，若已手动关闭则重置标志允许重连 */
-  connect(): void {
-    this.manuallyClosed = false
-    this.open()
-  }
-
-  /** 主动断开连接，停止重连与心跳 */
-  disconnect(): void {
-    this.manuallyClosed = true
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer)
-      this.reconnectTimer = null
-    }
-    this.stopHeartbeat()
-    this.ws?.close()
-    this.ws = null
-  }
-
+  readonly isConnected: boolean
+  /** 建立连接，会先销毁旧连接 */
+  connect: () => void
+  /** 主动断开连接，停止心跳、唤醒恢复与自动重连 */
+  disconnect: () => void
   /** 发送一条协议消息；未连接时进入离线队列，连接恢复后自动补发 */
-  send(wire: ClientWireMessage): void {
-    if (this.isConnected) {
-      this.ws!.send(JSON.stringify(wire))
-    }
-    else {
-      this.queue.push(wire)
-      this.persistQueue()
-    }
+  send: (wire: ClientWireMessage) => void
+}
+
+/**
+ * 创建内部 WebSocket 客户端
+ * 复用 `useWebSocket` 内核处理重连（指数退避）、心跳存活判定与休眠恢复，本函数只负责
+ * 协议消息的序列化、离线队列与持久化
+ * @param options 客户端配置
+ * @returns WebSocket 客户端实例
+ * @example
+ * ```ts
+ * const client = createWsClient({
+ *   url: 'ws://localhost:3000/ws?userId=user-1',
+ *   onMessage: message => console.log(message),
+ * })
+ * client.connect()
+ * client.send({ type: 'subscribe', channelId: 'lobby' })
+ * ```
+ */
+export function createWsClient(options: WsClientOptions): WsClient {
+  const { onMessage, onConnected, onDisconnected, onError } = options
+  const persistence = options.queuePersistence
+  const queue: ClientWireMessage[] = persistence?.load()?.filter(wire => wire?.type === 'send') ?? []
+
+  const {
+    socket,
+    connect,
+    close,
+    sendRaw,
+    onOpen,
+    onMessage: onSocketMessage,
+    onClose,
+    onError: onSocketError,
+  } = useWebSocket(options.url, {
+    manual: true,
+    autoRetry: (options.reconnect ?? true)
+      ? { retries: Infinity, delay: RECONNECT_BASE, maxDelay: RECONNECT_MAX }
+      : undefined,
+    heartbeat: {
+      interval: options.heartbeatInterval ?? DEFAULT_HEARTBEAT,
+      message: HEARTBEAT_FRAME,
+    },
+  })
+
+  function persistQueue() {
+    persistence?.save(queue)
   }
 
-  private open(): void {
-    const ws = new WebSocket(this.url)
-    this.ws = ws
-    ws.onopen = () => {
-      this.reconnectAttempts = 0
-      this.startHeartbeat()
-      this.flushQueue()
-      this.handlers.onConnected?.()
-    }
-    ws.onmessage = (event) => {
-      try {
-        const message = JSON.parse(event.data as string) as ServerWireMessage
-        this.handlers.onMessage(message)
-      }
-      catch {
-        // 忽略格式错误的消息
-      }
-    }
-    ws.onclose = () => {
-      this.stopHeartbeat()
-      this.handlers.onDisconnected?.()
-      if (!this.manuallyClosed && this.reconnect) {
-        this.scheduleReconnect()
-      }
-    }
-    ws.onerror = (error) => {
-      this.handlers.onError?.(error)
-    }
-  }
-
-  private flushQueue(): void {
-    while (this.queue.length > 0 && this.isConnected) {
-      const wire = this.queue.shift()
+  function flushQueue() {
+    while (queue.length > 0 && socket.value?.readyState === WebSocket.OPEN) {
+      const wire = queue.shift()
       if (wire) {
-        this.ws!.send(JSON.stringify(wire))
+        sendRaw(JSON.stringify(wire))
       }
     }
-    this.persistQueue()
+    persistQueue()
   }
 
-  private persistQueue(): void {
-    this.queuePersistence?.save(this.queue)
-  }
+  onOpen(() => {
+    flushQueue()
+    onConnected?.()
+  })
 
-  private startHeartbeat(): void {
-    this.stopHeartbeat()
-    this.heartbeatTimer = setInterval(() => {
-      this.send({ type: 'ping' })
-    }, this.heartbeatInterval)
-  }
-
-  private stopHeartbeat(): void {
-    if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer)
-      this.heartbeatTimer = null
+  onSocketMessage((event) => {
+    try {
+      onMessage(JSON.parse(String(event.data)) as ServerWireMessage)
     }
-  }
-
-  private scheduleReconnect(): void {
-    if (this.reconnectTimer) {
-      return
+    catch {
+      // 忽略格式错误的消息
     }
-    const delay = Math.min(RECONNECT_BASE * 2 ** this.reconnectAttempts, RECONNECT_MAX)
-    this.reconnectAttempts += 1
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null
-      this.open()
-    }, delay)
+  })
+
+  onClose(() => {
+    onDisconnected?.()
+  })
+
+  onSocketError((event) => {
+    onError?.(event)
+  })
+
+  return {
+    get isConnected() {
+      return socket.value?.readyState === WebSocket.OPEN
+    },
+    connect,
+    disconnect() {
+      close()
+    },
+    send(wire) {
+      if (socket.value?.readyState === WebSocket.OPEN) {
+        sendRaw(JSON.stringify(wire))
+        return
+      }
+      queue.push(wire)
+      persistQueue()
+    },
   }
 }

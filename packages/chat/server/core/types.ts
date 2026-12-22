@@ -102,7 +102,7 @@ export type ChatServerOptions = {
   onMessage?: (ctx: ChatMessageContext, message: ChatMessage) => ChatMessage | void | Promise<ChatMessage | void>
   /** 连接鉴权钩子，同时作用于 WebSocket 握手与 REST 接口，返回 false 时拒绝访问，默认为 undefined（全部放行） */
   onConnect?: ChatAuthHook
-  /** 心跳间隔（毫秒），超过该间隔未收到客户端消息则视为失活，默认为 30000 */
+  /** 失活扫描周期（毫秒），连续 3 个周期未收到任何消息的连接会被断开，默认为 30000 */
   heartbeat?: number
   /** 跨实例广播适配器，多实例部署时接入后可让消息在所有实例间同步，默认为 undefined（仅本地广播） */
   broadcaster?: ChatBroadcaster

@@ -10,6 +10,8 @@ const DEFAULT_HEARTBEAT = 30_000
 const DEFAULT_HISTORY_LIMIT = 50
 const DEFAULT_SEARCH_LIMIT = 20
 const MAX_MENTIONS = 50
+/** 连续多少个心跳周期没有消息视为失活 */
+const IDLE_HEARTBEAT_FACTOR = 3
 
 function send(peer: Peer, message: ServerWireMessage): void {
   peer.send(JSON.stringify(message))
@@ -87,6 +89,8 @@ export class ChatBus {
   private readonly broadcaster?: ChatBroadcaster
   private readonly subscribers = new Map<string, Set<Peer>>()
   private readonly presenceStates = new Map<string, { availability: ChatAvailability, statusText?: string }>()
+  private readonly lastSeen = new Map<Peer, number>()
+  private sweepTimer: ReturnType<typeof setInterval> | undefined
 
   constructor(options: ChatServerOptions = {}) {
     this.options = options
@@ -182,6 +186,7 @@ export class ChatBus {
    * @param wire 解析后的客户端协议消息
    */
   async handleMessage(peer: Peer, wire: ClientWireMessage): Promise<void> {
+    this.touch(peer)
     switch (wire.type) {
       case 'subscribe':
         return this.handleSubscribe(peer, wire.channelId)
@@ -205,6 +210,44 @@ export class ChatBus {
         return
       case 'ping':
         send(peer, { type: 'pong' })
+    }
+  }
+
+  /** 记录连接活跃时间，并在首个连接接入时启动失活扫描 */
+  private touch(peer: Peer): void {
+    this.lastSeen.set(peer, Date.now())
+    if (this.sweepTimer) {
+      return
+    }
+    this.sweepTimer = setInterval(() => this.sweep(), this.heartbeat)
+  }
+
+  /** 断开连续多个心跳周期没有消息的连接，休眠或断网残留的死连接会在此被清理 */
+  private sweep(): void {
+    const now = Date.now()
+    const threshold = this.heartbeat * IDLE_HEARTBEAT_FACTOR
+    for (const [peer, seenAt] of this.lastSeen) {
+      if (now - seenAt <= threshold) {
+        continue
+      }
+      this.lastSeen.delete(peer)
+      this.removePeer(peer)
+      try {
+        peer.close(1001, 'heartbeat timeout')
+      }
+      catch {
+        // 连接已断开时忽略
+      }
+    }
+    if (this.lastSeen.size === 0) {
+      this.stopSweep()
+    }
+  }
+
+  private stopSweep(): void {
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer)
+      this.sweepTimer = undefined
     }
   }
 
@@ -287,6 +330,7 @@ export class ChatBus {
    * @param peer 即将关闭的 crossws Peer
    */
   removePeer(peer: Peer): void {
+    this.lastSeen.delete(peer)
     const userId = this.getUserId(peer)
     for (const [channelId, peers] of this.subscribers) {
       peers.delete(peer)
@@ -310,6 +354,8 @@ export class ChatBus {
    * 释放跨实例广播适配器占用的订阅资源
    */
   async close(): Promise<void> {
+    this.stopSweep()
+    this.lastSeen.clear()
     this.subscribers.clear()
     this.presenceStates.clear()
     await this.broadcaster?.close?.()
