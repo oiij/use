@@ -5,219 +5,243 @@
 
 ## 简介
 
-Use Core 是一个功能丰富的 Vue 3 组合式 API 工具库，提供了一系列实用的 composables，帮助开发者更高效地构建 Vue 应用。
+`@oiij/use` 是面向 Vue 3 的组合式函数集合，覆盖状态与主题、实时通信、流式 AI、媒体可视化、输入交互与通用工具六大方向，共 18 个 composable。
+
+实时通信与流式 AI 部分内置了**断线自愈**能力：浏览器休眠、系统挂起、标签页冻结、网络切换或链路静默断开后，会自动探测、重建连接并补齐发送队列，无需业务侧额外处理。
 
 ## 特点
 
-### 🎯 功能丰富
-
-- 📦 提供 17+ 个实用的组合式函数
-- 🌐 涵盖音频、动画、网络、UI、主题等多个领域
-- 🔌 支持 WebSocket、WebRTC、EventSource 等实时通信
-
-### 🔒 类型安全
-
-- 📝 完整的 TypeScript 类型定义
-- 💡 提供准确的类型推断和代码提示
-- ⚡ 支持 Vue 3 的 Composition API 类型系统
-
-### 🚀 轻量高效
-
-- 🪶 核心代码精简，支持按需导入
-- ⚡ 优化的性能表现，最小化运行时开销
-- 📉 支持 Tree Shaking，进一步减小打包体积
+- **组合式优先**：全部基于 Composition API + TypeScript，返回值均为 `ref` / `computed` / 事件钩子，天然适配 `<script setup>`。
+- **类型完备**：泛型化的消息类型、处理器类型与选项类型，支持消息按 `type` 自动分发。
+- **按需引入**：`sideEffects: false`，支持 Tree Shaking，仅打包用到的能力。
+- **断线自愈**：WebSocket / SSE 内置唤醒检测、指数退避重连、可选的业务心跳与断线发送队列。
+- **流式可续**：`useLLM` / `useChat` 提供分片空闲看门狗与自动重试，休眠导致的流中断可自动恢复。
+- **减少重复造轮子**：在 `@vueuse/core` 之上封装，定时器、事件监听与作用域清理均复用其实现。
 
 ## 安装
 
 ```bash
-# 使用 pnpm
 pnpm add @oiij/use
-
-# 使用 npm
-npm install @oiij/use
-
-# 使用 yarn
-yarn add @oiij/use
 ```
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.42
+- `@vueuse/core`: ^14.4.0
 
-## 组合式 API 列表
+## 组合式 API 总览
 
-| API                     | 说明                         |
-| ----------------------- | ---------------------------- |
-| `useBoolean`            | 布尔值状态管理               |
-| `useTheme`              | 主题管理（暗黑模式切换）     |
-| `useThemeTransition`    | 主题切换（圆形遮罩扩散动画） |
-| `useTypeWriter`         | 打字机效果                   |
-| `useWebSocket`          | WebSocket 连接管理           |
-| `useEventSource`        | SSE 服务器发送事件           |
-| `useAudio`              | 音频播放控制                 |
-| `useAudioContext`       | Web Audio API 封装           |
-| `useAudioContextBuffer` | AudioBuffer 处理             |
-| `useAutoRatio`          | 自动比例计算                 |
-| `useContextMenu`        | 右键菜单                     |
-| `useImageVerify`        | 图片验证码                   |
-| `useNumberAnimation`    | 数字动画                     |
-| `useScanCode`           | 扫码枪输入                   |
-| `useScrollView`         | 滚动视图控制                 |
-| `useSpectrum`           | 音频频谱可视化               |
+### 状态与主题
 
-## API
+| API                  | 说明                                      |
+| -------------------- | ----------------------------------------- |
+| `useBoolean`         | 布尔值状态管理                            |
+| `useTheme`           | 主题管理，支持暗黑模式与跟随系统          |
+| `useThemeTransition` | 基于 View Transitions API 的主题切换动画  |
 
-### `useBoolean(initValue?)`
+### 动画与反馈
 
-布尔值状态管理。
+| API                  | 说明                            |
+| -------------------- | ------------------------------- |
+| `useTypeWriter`      | 打字机效果，支持暂停、继续、重播 |
+| `useNumberAnimation` | 数字滚动动画                    |
 
-```vue
-<script setup>
-import { useBoolean } from '@oiij/use'
+### 实时通信
 
-const { value, toggle, setTrue, setFalse } = useBoolean(false)
-</script>
+| API              | 说明                                                       |
+| ---------------- | ---------------------------------------------------------- |
+| `useWebSocket`   | WebSocket 连接管理，支持心跳、休眠恢复、退避重连、发送队列 |
+| `useEventSource` | SSE 服务器发送事件，支持休眠恢复与退避重连                 |
 
-<template>
-  <button @click="toggle">
-    切换
-  </button>
-  <p>当前值: {{ value }}</p>
-</template>
-```
+### 流式 AI
 
-### `useTheme(options?)`
+| API        | 说明                                                       |
+| ---------- | ---------------------------------------------------------- |
+| `useLLM`   | 流式对话请求，兼容 OpenAI / DeepSeek / Ollama / Anthropic  |
+| `useChat`  | 多会话流式对话，含持久化、重新生成、失败重试与思考过程     |
 
-主题管理，支持暗黑模式切换和平滑过渡动画。
+### 媒体与可视化
 
-```vue
-<script setup>
-import { useTheme } from '@oiij/use'
+| API                     | 说明                                      |
+| ----------------------- | ----------------------------------------- |
+| `useAudio`              | 音频播放控制（进度、音量、倍速、缓存进度） |
+| `useAudioContext`       | Web Audio API 封装，含均衡器与分析器       |
+| `useAudioContextBuffer` | AudioBuffer 加载、解码与裁剪               |
+| `useSpectrum`           | 音频频谱可视化，支持柱状/线性/环形         |
 
-const { isDark, toggleDark, setDark, setLight } = useTheme()
-</script>
+### 输入与交互
 
-<template>
-  <button @click="toggleDark">
-    切换主题
-  </button>
-</template>
-```
+| API              | 说明                              |
+| ---------------- | --------------------------------- |
+| `useContextMenu` | 右键菜单定位与显隐                |
+| `useScanCode`    | 扫码枪输入监听                    |
+| `useScrollView`  | 容器滚动定位与上/下一个切换        |
 
-### `useThemeTransition(theme, options?)`
+### 通用工具
 
-给 `useTheme` 实例加带过渡动画的主题切换，基于 View Transitions API。主题状态与配置都由传入的 `useTheme` 持有；动画支持 `reveal`（模糊圆形扩散，默认）、`circle`、`fade`、`wipe`。
+| API              | 说明                             |
+| ---------------- | -------------------------------- |
+| `useAutoRatio`   | 按比例自动计算元素高度           |
+| `useImageVerify` | Canvas 图片验证码生成与校验      |
+
+## 快速上手
+
+### 状态与主题
 
 ```vue
-<script setup>
-import { useTheme, useThemeTransition } from '@oiij/use'
+<script setup lang="ts">
+import { useBoolean, useTheme, useThemeTransition } from '@oiij/use'
 
+const { value: dark, toggle } = useBoolean(false)
 const theme = useTheme()
-const { isDark } = theme
-const { toggle, setMode } = useThemeTransition(theme, { animation: 'reveal', duration: 820 })
+const transition = useThemeTransition(theme, { animation: 'reveal', duration: 820 })
 </script>
 
 <template>
+  <button @click="transition.toggle">
+    {{ theme.isDark.value ? '切换到亮色' : '切换到暗色' }}
+  </button>
   <button @click="toggle">
-    {{ isDark ? '切换到亮色' : '切换到暗色' }}
-  </button>
-  <button @click="setMode('dark', $event)">
-    暗色
+    布尔值：{{ dark }}
   </button>
 </template>
 ```
 
-### `useTypeWriter(value, options?)`
+### WebSocket（心跳 + 休眠恢复 + 断线队列）
 
-打字机效果。
-
-```vue
-<script setup>
-import { useTypeWriter } from '@oiij/use'
-import { ref } from 'vue'
-
-const text = ref('Hello World!')
-const { typedValue, isTyping, start, pause, resume, stop } = useTypeWriter(text, {
-  interval: 50,
-  step: 1
-})
-</script>
-
-<template>
-  <p>{{ typedValue }}</p>
-  <button @click="pause">
-    暂停
-  </button>
-  <button @click="resume">
-    继续
-  </button>
-</template>
-```
-
-### `useWebSocket(url?, options?)`
-
-WebSocket 连接管理。
-
-```vue
-<script setup>
+```ts
 import { useWebSocket } from '@oiij/use'
 
-const { status, data, send, onMessage } = useWebSocket('wss://echo.websocket.org', {
-  parseMessage: true,
-  autoRetry: { retries: 3, delay: 1000 }
+const { status, data, send, sendRaw, onOpen, onMessage } = useWebSocket('wss://example.com/ws', {
+  // 异常断开后指数退避重连，Infinity 表示不设上限
+  autoRetry: { retries: Infinity, delay: 1_000, maxDelay: 30_000 },
+  // 业务心跳：服务端需回显任意消息，超时未收到即判定链路已断并重连
+  heartbeat: { interval: 25_000, timeout: 8_000 },
+  // 断线期间 send 的消息进入队列，重连后自动补发
+  queue: { maxSize: 100 },
 })
 
+onOpen(() => send({ type: 'subscribe', channel: 'lobby' }))
 onMessage((event) => {
-  console.log('收到消息:', event.data)
+  console.log('收到:', event.data)
 })
 
-function sendPing() {
-  send({ type: 'ping', timestamp: Date.now() })
-}
+// 发送对象会自动 JSON 序列化，发送字符串用 sendRaw
+send({ type: 'ping', timestamp: Date.now() })
+sendRaw('raw text')
+```
+
+`wake`（默认开启）负责浏览器休眠、标签页冻结、网络恢复与 bfcache 恢复后的自动重连；`heartbeat` 用于识别"`readyState` 仍为 `OPEN` 但链路已死"的静默断连。
+
+### SSE
+
+```ts
+import { useEventSource } from '@oiij/use'
+
+const { status, data, onMessage } = useEventSource('/api/events', {
+  withCredentials: true,
+})
+
+onMessage(event => console.log('收到事件:', event.data))
+```
+
+### 流式 AI 对话
+
+```ts
+import { useLLM } from '@oiij/use'
+
+const { content, reasoning, loading, send, abort, onChunk, onError } = useLLM({
+  baseURL: 'https://api.deepseek.com/v1',
+  apiKey: 'sk-xxx',
+  model: 'deepseek-reasoner',
+  // 流中断自动重试：休眠/挂起导致的断流由空闲超时兜底
+  retry: 1,
+  retryDelay: 1_000,
+  stallTimeout: 30_000,
+})
+
+onChunk((delta, text, think) => console.log('增量:', delta, '累计:', text, think))
+onError(error => console.warn('重试后仍失败:', error.message))
+
+await send('介绍一下 WebRTC')
+abort() // 主动中断不会触发重试
+```
+
+### 多会话 AI 对话
+
+```ts
+import { useChat } from '@oiij/use'
+
+const { messages, send, regenerate, retry, abort, createSession, switchSession } = useChat({
+  apiKey: 'sk-xxx',
+  storage: 'localStorage',
+  maxSessions: 20,
+})
+
+await send('给出三个书名')
+await regenerate()
+await retry() // 上一次请求失败时重试
+```
+
+`useChat` 复用 `useLLM` 的断流重试策略（`retry` / `retryDelay` / `stallTimeout`），重试前会清空该条助手消息已累积的内容。
+
+### 音频播放与频谱
+
+```vue
+<script setup lang="ts">
+import { useAudio, useAudioContext, useSpectrum } from '@oiij/use'
+import { useTemplateRef } from 'vue'
+
+const canvasRef = useTemplateRef('canvas-ref')
+const { playing, progress, toggle, play } = useAudio()
+const { getFrequencyData } = useAudioContext()
+const { pause, resume } = useSpectrum(canvasRef, getFrequencyData, { type: 'bar', smoothing: 0.3 })
 </script>
 
 <template>
-  <p>状态: {{ status }}</p>
-  <button @click="sendPing">
-    发送 Ping
+  <canvas ref="canvas-ref" style="height: 240px;" />
+  <button @click="play('/audio.mp3')">
+    播放
+  </button>
+  <button @click="toggle">
+    {{ playing ? '暂停' : '继续' }}（{{ progress }}%）
+  </button>
+  <button @click="resume">
+    开启频谱
+  </button>
+  <button @click="pause">
+    停止频谱
   </button>
 </template>
 ```
 
-### `useImageVerify(templateRef, options?)`
-
-图片验证码。
-
-> `refresh()` 会清空用户输入；`templateRef` 与 `options` 支持 Ref / Getter，配置变化会自动重新生成。
+### 图片验证码
 
 ```vue
-<script setup>
+<script setup lang="ts">
 import { useImageVerify } from '@oiij/use'
-import { ref } from 'vue'
+import { useTemplateRef } from 'vue'
 
-const canvasRef = ref()
-const { value, code, passed, validate, refresh } = useImageVerify(canvasRef, {
+const canvasRef = useTemplateRef('canvas-ref')
+const { value, validate, refresh } = useImageVerify(canvasRef, {
   type: 'character',
   width: 120,
   height: 40,
-  characterOptions: { length: 4 }
+  characterOptions: { length: 4 },
 })
 
 async function handleVerify() {
   try {
     await validate()
-    console.log('验证通过')
   }
   catch {
-    console.log('验证失败')
-    refresh()
+    refresh() // 校验失败会清空已输入内容并重新生成
   }
 }
 </script>
 
 <template>
-  <canvas ref="canvasRef" />
+  <canvas ref="canvas-ref" />
   <input v-model="value" placeholder="输入验证码">
   <button @click="handleVerify">
     验证
@@ -225,229 +249,48 @@ async function handleVerify() {
 </template>
 ```
 
-### `useScanCode()`
+## 断线自愈能力
 
-扫码枪输入监听。
-
-```vue
-<script setup>
-import { useScanCode } from '@oiij/use'
-
-const { code, scanning, onScan } = useScanCode()
-
-onScan((value) => {
-  console.log('扫码结果:', value)
-})
-</script>
-
-<template>
-  <p>扫码结果: {{ code }}</p>
-  <p>是否正在扫码: {{ scanning }}</p>
-</template>
-```
-
-### `useScrollView(templateRef, options?)`
-
-滚动视图控制。
-
-```vue
-<script setup>
-import { useScrollView } from '@oiij/use'
-import { ref } from 'vue'
-
-const containerRef = ref()
-const { scrollToView, scrollToNext, scrollToPrevious } = useScrollView(containerRef, {
-  activeClassName: '.active',
-  enableWheel: true,
-  direction: 'vertical'
-})
-</script>
-
-<template>
-  <div ref="containerRef">
-    <div class="item">
-      Item 1
-    </div>
-    <div class="item active">
-      Item 2
-    </div>
-    <div class="item">
-      Item 3
-    </div>
-  </div>
-  <button @click="scrollToPrevious">
-    上一个
-  </button>
-  <button @click="scrollToNext">
-    下一个
-  </button>
-</template>
-```
-
-### `useSpectrum(canvas, frequencyData, options?)`
-
-音频频谱可视化，支持柱状、线性、环形柱状、环形线性四种形态，画布尺寸与设备像素比自动适配。
-
-```vue
-<script setup>
-import { useAudioContext, useSpectrum } from '@oiij/use'
-import { useTemplateRef } from 'vue'
-
-const canvasRef = useTemplateRef('canvas-ref')
-const { getFrequencyData } = useAudioContext()
-const { pause, resume } = useSpectrum(canvasRef, getFrequencyData, {
-  type: 'bar',
-  color: ['#f43f5e', '#ffe4e6'],
-  smoothing: 0.3
-})
-</script>
-
-<template>
-  <canvas ref="canvas-ref" style="width: 100%; height: 300px;" />
-  <button @click="resume">
-    开启频谱
-  </button>
-  <button @click="pause">
-    关闭频谱
-  </button>
-</template>
-```
-
-### `useNumberAnimation(options?)`
-
-数字动画效果。
-
-```vue
-<script setup>
-import { useNumberAnimation } from '@oiij/use'
-
-const { value, start } = useNumberAnimation({
-  from: 0,
-  to: 1000,
-  duration: 2000
-})
-</script>
-
-<template>
-  <p>{{ Math.round(value) }}</p>
-  <button @click="start">
-    开始动画
-  </button>
-</template>
-```
-
-### `useContextMenu(templateRef, options?)`
-
-右键菜单。
-
-```vue
-<script setup>
-import { useContextMenu } from '@oiij/use'
-import { ref } from 'vue'
-
-const containerRef = ref()
-const { visible, x, y, onContextMenu } = useContextMenu(containerRef)
-
-onContextMenu((event) => {
-  console.log('右键点击位置:', event.clientX, event.clientY)
-})
-</script>
-
-<template>
-  <div ref="containerRef">
-    右键点击此处
-  </div>
-  <div v-if="visible" :style="{ left: `${x}px`, top: `${y}px` }">
-    菜单内容
-  </div>
-</template>
-```
-
-### `useEventSource(url, options?)`
-
-SSE 服务器发送事件。
-
-```vue
-<script setup>
-import { useEventSource } from '@oiij/use'
-
-const { status, data, onMessage } = useEventSource('/api/events', {
-  withCredentials: true
-})
-
-onMessage((event) => {
-  console.log('收到事件:', event.data)
-})
-</script>
-
-<template>
-  <p>状态: {{ status }}</p>
-  <p>数据: {{ data }}</p>
-</template>
-```
+| 能力           | 适用 API                      | 说明                                                                 |
+| -------------- | ----------------------------- | -------------------------------------------------------------------- |
+| 唤醒检测       | `useWebSocket`、`useEventSource` | 监听 `visibilitychange` / `online` / `pageshow`，并结合定时器跨越度识别挂起，恢复后自动重建连接 |
+| 指数退避重连   | `useWebSocket`、`useEventSource` | `min(delay * 2^n, maxDelay)` 加随机抖动，`retries: Infinity` 表示不限次数 |
+| 业务心跳       | `useWebSocket`                | 周期发送心跳帧，存活超时内未收到任意消息即判定断链；页面隐藏期间不做存活判定，避免后台节流误判 |
+| 发送队列       | `useWebSocket`                | `queue` 开启后断线期间的消息按序缓存，重连后补发，可按 `ttl` 丢弃过期消息 |
+| 流式断流重试   | `useLLM`、`useChat`           | `stallTimeout` 内无增量即中断并按 `retry` 重发；4xx 不重试，主动 `abort()` 不重试 |
 
 ## 类型定义
 
+完整类型随包提供（`dist/index.d.mts`），也可在在线文档查看每个 API 的完整签名与默认值。常用选项类型：
+
 ```ts
-export type UseBooleanReturns = {
-  value: Ref<boolean>
-  setTrue: () => void
-  setFalse: () => void
-  toggle: () => void
-  setValue: (v: boolean) => void
+type RealtimeOptions<T> = {
+  manual?: boolean
+  autoRetry?: boolean | { retries?: number, delay?: number, maxDelay?: number, backoff?: boolean, onFailed?: () => void }
+  parseMessage?: boolean
+  handlerKey?: string
+  maxRecordSize?: number
+  /** 是否启用休眠/断网唤醒恢复，默认为 true */
+  wake?: boolean
+  /** 业务心跳，仅 useWebSocket 生效 */
+  heartbeat?: {
+    interval?: number
+    timeout?: number
+    message?: string | (() => string)
+    onTimeout?: () => void
+  }
 }
 
-export type UseThemeReturns = {
-  isDark: Ref<boolean>
-  preferredDark: Ref<boolean>
-  colorMode: Ref<string>
-  systemColorMode: Ref<string>
-  setColorMode: (mode: 'dark' | 'light' | 'auto', event?: MouseEvent) => void
-  setDark: (event?: MouseEvent) => void
-  setLight: (event?: MouseEvent) => void
-  toggleDark: (event?: MouseEvent) => void
-}
-
-export type UseTypeWriterReturns = {
-  value: Ref<string>
-  typedValue: ComputedRef<string>
-  progress: ComputedRef<number>
-  isTyping: Ref<boolean>
-  paused: Ref<boolean>
-  ended: Ref<boolean>
-  start: () => void
-  pause: () => void
-  resume: () => void
-  restart: () => void
-  stop: () => void
-  destroy: () => void
-  onStart: (callback: () => void) => () => void
-  onStop: (callback: (value: string) => void) => () => void
-  onUpdate: (callback: (data: { index: number, value: string }) => void) => () => void
-}
-
-export type UseWebSocketReturns = {
-  socket: ShallowRef<WebSocket | null>
-  url: Ref<string | URL | undefined>
-  status: Ref<'CONNECTING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'PENDING'>
-  data: Ref<any>
-  connect: (url?: string | URL, protocols?: string | string[]) => void
-  close: () => void
-  send: (data: object) => void
-  sendRaw: (data: string) => void
-  destroy: () => void
-  registerHandler: <K>(type: K, handler: (data: any) => void) => () => void
-  onOpen: (callback: (event: Event) => void) => void
-  onMessage: (callback: (event: MessageEvent) => void) => void
-  onClose: (callback: (event: CloseEvent) => void) => void
-  onError: (callback: (event: Event) => void) => void
-}
-
-export type UseSpectrumReturn = {
-  render: () => void
-  pause: () => void
-  resume: () => void
-  isActive: Readonly<ShallowRef<boolean>>
+type UseLLMOptions = LLMRequestOptions & {
+  messages?: LLMMessage[]
+  storage?: 'localStorage' | 'sessionStorage' | LLMStorageAdapter | false
+  storageKey?: string
+  /** 流中断后自动重试次数，默认为 1 */
+  retry?: number
+  /** 重试延迟（毫秒），默认为 1000 */
+  retryDelay?: number
+  /** 分片空闲超时（毫秒），默认为 30000，传 0 关闭 */
+  stallTimeout?: number
 }
 ```
 

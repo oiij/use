@@ -53,6 +53,9 @@ yarn add @oiij/use
 | `storageKey` | `string`                                                                  | `'__USE_LLM__'`                                       | 持久化键名                                                                                             |
 | `fetch`      | `typeof fetch`                                                            | `globalThis.fetch`                                    | 自定义 fetch 实现                                                                                      |
 | `parseChunk` | `(data: unknown, raw: string) => string \| LLMChunk \| undefined \| null` | 兼容 OpenAI、DeepSeek、Ollama 与 Anthropic 的格式解析 | 自定义分片解析函数，返回字符串视为正文增量，返回 `LLMChunk` 可同时给出正文与推理增量，返回空值表示跳过 |
+| `retry`      | `number`                                                                  | `1`                                                   | 流中断后自动重试次数，`0` 关闭重试                                                                      |
+| `retryDelay` | `number`                                                                  | `1000`                                                | 重试延迟（毫秒）                                                                                       |
+| `stallTimeout` | `number`                                                                | `30000`                                               | 分片空闲超时（毫秒），超时未收到任何增量即判定流中断并重试，浏览器休眠/挂起导致的断流由此兜底，`0` 关闭 |
 
 #### 返回值
 
@@ -112,6 +115,12 @@ export type UseLLMOptions = LLMRequestOptions & {
   storageKey?: string
   fetch?: typeof fetch
   parseChunk?: (data: unknown, raw: string) => string | LLMChunk | undefined | null
+  /** 流中断后自动重试次数，默认为 1 */
+  retry?: number
+  /** 重试延迟（毫秒），默认为 1000 */
+  retryDelay?: number
+  /** 分片空闲超时（毫秒），默认为 30000，传 0 关闭 */
+  stallTimeout?: number
 }
 
 export type UseLLMReturns = {
@@ -220,6 +229,29 @@ const { content, send } = useLLM({
 
 await send('你好')
 ```
+
+### 断流自动重试
+
+浏览器休眠、系统挂起或网络切换会让正在进行的流式请求静默中断（`fetch` 流停在半截）。启用 `stallTimeout` 后，只要超过该时间没有收到任何增量就会中断本次请求，并按 `retry` 重新发起，重试前会清空已累积的正文与推理：
+
+```ts
+const { content, send, onError } = useLLM({
+  apiKey: 'sk-xxx',
+  // 流中断后最多重试 2 次
+  retry: 2,
+  retryDelay: 1000,
+  // 30 秒没有任何增量即判定断流并重试，传 0 关闭
+  stallTimeout: 30_000,
+})
+
+onError(error => console.warn('重试后仍失败:', error.message))
+
+await send('写一篇长文')
+```
+
+- 4xx 响应（鉴权失败、参数错误等）不会重试，直接触发 `onError`；5xx 与网络错误会重试。
+- 重试会重新生成回复，已输出的内容会被清空。
+- 主动调用 `abort()` 不会触发重试。
 
 ### 接收思考/推理过程
 

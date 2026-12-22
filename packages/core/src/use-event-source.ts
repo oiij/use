@@ -23,6 +23,7 @@ const ReadyState: Record<number, State> = {
 
 /**
  * useEventSource 选项配置
+ * EventSource 只接收不发送，不支持 `heartbeat`
  * @template T 处理器类型
  * @example
  * const options: UseEventSourceOptions = {
@@ -34,7 +35,7 @@ const ReadyState: Record<number, State> = {
  *   withCredentials: false
  * }
  */
-export type UseEventSourceOptions<T extends HandlerType = HandlerType> = RealtimeOptions<T> & EventSourceInit
+export type UseEventSourceOptions<T extends HandlerType = HandlerType> = Omit<RealtimeOptions<T>, 'heartbeat'> & EventSourceInit
 
 /**
  * EventSource 组合式函数

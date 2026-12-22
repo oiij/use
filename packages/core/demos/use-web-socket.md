@@ -49,6 +49,9 @@ yarn add @oiij/use
 | `parseMessage`  | `boolean \| function`  | `false`  | 消息解析配置   |
 | `handlerKey`    | `string`               | `'type'` | 消息处理器键名 |
 | `maxRecordSize` | `number`               | `100`    | 最大记录大小   |
+| `wake`          | `boolean`              | `true`   | 休眠恢复重连   |
+| `heartbeat`     | `HeartbeatOptions`     | -        | 心跳配置       |
+| `queue`         | `boolean \| object`    | `false`  | 断线发送缓冲   |
 
 #### 返回值
 
@@ -80,8 +83,11 @@ yarn add @oiij/use
 ## 行为说明
 
 - **消息处理器**：`registerHandler` 的回调收到的是**整条解析后的消息对象**，即泛型 `T[K]` 应描述完整消息结构（包含 `type` 字段）。例如消息为 `{ type: 'pong', timestamp: 123 }`，则 `T` 声明为 `{ pong: { type: 'pong', timestamp: number } }`，回调中可直接访问 `data.timestamp`。
-- **自动重试**：仅在**异常关闭**（`close` 事件且 `code !== 1000`）且非主动关闭时触发；`onError` 只记录错误不单独重试，避免与 `close` 重复重试。达到最大次数后触发 `onFailed` 回调与 `onFailed` 事件。
-- **主动关闭不重连**：调用 `close()` 或 `destroy()` 后标记为主动关闭，不会触发自动重试；再次 `connect()` 会重置该标记。
+- **自动重试**：仅在**异常关闭**（`close` 事件且 `code !== 1000`）且非主动关闭时触发；`onError` 只记录错误不单独重试，避免与 `close` 重复重试。默认启用指数退避（`delay * 2^n`，上限 `maxDelay`）并附加随机抖动，避免多标签同时重连；达到最大次数后触发 `onFailed` 回调与 `onFailed` 事件。需要长期保持连接时建议将 `retries` 设为 `Infinity`。
+- **休眠恢复**：浏览器休眠、标签页被冻结或从 bfcache 恢复后，底层连接通常已失效且**不会触发 `close` 事件**。开启 `wake`（默认）后会监听 `visibilitychange`、`online`、`pageshow`，并结合定时器跨越度（定时器被系统挂起时不会执行）识别休眠：页面隐藏超过 60 秒后重新可见、页面在前台被挂起、网络恢复或 bfcache 恢复时，会清空重试计数并重建连接。页面短暂切换标签页（隐藏不足 60 秒）只会在连接已断开时重连，避免无谓握手。
+- **心跳**：配置 `heartbeat` 后，连接打开时按 `interval`（默认 25000ms）发送心跳帧，若 `timeout`（默认 8000ms）内未收到**任意消息**则判定链路已断（此时 `readyState` 可能仍是 `OPEN`），执行 `onTimeout` 或重建连接。任意下行消息都会重置判定。页面隐藏期间心跳按浏览器节流后的频率继续发送，但**不做**存活判定（避免后台节流误判），恢复可见时立即探测一次。需要服务端回显心跳帧或存在周期性下行消息，否则会误判重连。
+- **断线缓冲**：`queue` 开启后，非 `OPEN` 状态下的 `send` / `sendRaw` 会写入缓冲区，重连成功（`open` 事件）后按序补发；`maxSize`（默认 100）超出时丢弃最早的数据，`ttl`（默认 0，不限制）可丢弃过期数据。补发在 `open` 之后进行，订阅类消息应在 `onOpen` 回调里发送。
+- **主动关闭不重连**：调用 `close()` 或 `destroy()` 后标记为主动关闭，不会触发自动重试，也不会响应休眠恢复；再次 `connect()` 会重置该标记。
 - **资源清理**：`destroy()` 会关闭连接、中止事件监听并清除挂起的重试定时器，组件卸载时自动调用，避免泄漏重连。
 - **自定义事件持久化**：`registerEvent` 注册的监听器会在重连后自动重新绑定到新连接。
 
@@ -92,19 +98,51 @@ type State = 'CONNECTING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'PENDING'
 
 type AutoRetry = boolean | {
   /**
-   * 最大重试次数
+   * 最大重试次数，传入 Infinity 可无限重试
    * @default 3
    */
   retries?: number
   /**
-   * 重试延迟（毫秒）
+   * 初始重试延迟（毫秒）
    * @default 1000
    */
   delay?: number
   /**
+   * 退避延迟上限（毫秒）
+   * @default 30000
+   */
+  maxDelay?: number
+  /**
+   * 是否启用指数退避
+   * @default true
+   */
+  backoff?: boolean
+  /**
    * 重试失败回调
    */
   onFailed?: () => void
+}
+
+export type HeartbeatOptions = {
+  /**
+   * 心跳间隔（毫秒）
+   * @default 25000
+   */
+  interval?: number
+  /**
+   * 存活超时（毫秒），期间收到任意消息即视为存活
+   * @default 8000
+   */
+  timeout?: number
+  /**
+   * 心跳内容
+   * @default 'ping'
+   */
+  message?: string | (() => string)
+  /**
+   * 存活超时回调，默认重建连接
+   */
+  onTimeout?: () => void
 }
 
 export type UseWebsocketOptions<T extends HandlerType = HandlerType> = {
@@ -114,6 +152,20 @@ export type UseWebsocketOptions<T extends HandlerType = HandlerType> = {
   parseMessage?: boolean | ((raw: MessageRaw) => Record<keyof T, unknown> | Promise<Record<keyof T, unknown>>)
   handlerKey?: string
   maxRecordSize?: number
+  wake?: boolean
+  heartbeat?: HeartbeatOptions
+  queue?: boolean | {
+    /**
+     * 缓冲区上限，超出时丢弃最早的数据
+     * @default 100
+     */
+    maxSize?: number
+    /**
+     * 数据有效期（毫秒），0 表示不限制
+     * @default 0
+     */
+    ttl?: number
+  }
 }
 
 export type UseWebSocketReturns = {
@@ -186,6 +238,56 @@ const { status, connect } = useWebSocket('wss://example.com', {
     }
   }
 })
+```
+
+### 休眠与断网恢复
+
+```ts
+import { useWebSocket } from '@oiij/use'
+
+const { status, send, onOpen } = useWebSocket('wss://example.com', {
+  // 默认开启：休眠、标签页冻结、网络恢复、bfcache 恢复后自动重建连接
+  wake: true,
+  autoRetry: {
+    // 长期在线场景建议无限重试，避免唤醒瞬间网络未就绪导致放弃重连
+    retries: Infinity,
+    delay: 1000,
+    maxDelay: 30000,
+  },
+})
+
+// 重连成功后需要重新订阅（休眠期间服务端会话可能已失效）
+onOpen(() => {
+  send({ type: 'subscribe', room: 'chat' })
+})
+```
+
+### 心跳与断线缓冲
+
+```ts
+import { useWebSocket } from '@oiij/use'
+
+const { send, onMessage } = useWebSocket('wss://example.com', {
+  // 25s 发一次心跳，8s 内没有任何下行消息则判定链路已断并重连
+  heartbeat: {
+    interval: 25000,
+    timeout: 8000,
+    message: 'ping',
+  },
+  // 断线期间最多缓存 100 条，超过 30s 的数据不再补发
+  queue: {
+    maxSize: 100,
+    ttl: 30000,
+  },
+})
+
+// 收到任意消息都会重置心跳超时判定，服务端可回显 pong
+onMessage((event) => {
+  console.log('收到消息:', event.data)
+})
+
+// 断线时自动进入缓冲区，重连后按序补发
+send({ type: 'chat', content: 'hello' })
 ```
 
 ### 消息处理器

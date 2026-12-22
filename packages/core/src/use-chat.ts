@@ -1,7 +1,7 @@
 import type { EventHookOn } from '@vueuse/core'
 import type { ComputedRef, Ref } from 'vue'
 import type { LLMRequestOptions, UseLLMOptions } from './use-llm'
-import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
+import { createEventHook, tryOnScopeDispose, useDebounceFn } from '@vueuse/core'
 import { computed, reactive, ref, watch } from 'vue'
 import { streamLLM } from './use-llm'
 
@@ -298,6 +298,9 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     titleLength: options?.titleLength ?? 20,
     fetch: options?.fetch ?? globalThis.fetch,
     parseChunk: options?.parseChunk,
+    retry: options?.retry ?? 1,
+    retryDelay: options?.retryDelay ?? 1_000,
+    stallTimeout: options?.stallTimeout ?? 30_000,
   }
   const storage = resolveStorage(options?.storage ?? 'localStorage')
 
@@ -311,7 +314,8 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
   const onErrorEvent = createEventHook<[error: Error, session: ChatSession]>()
 
   let hydrated = false
-  let saveTimer: ReturnType<typeof setTimeout> | null = null
+  // 落盘做 300ms 防抖，交给 @vueuse/core 管理定时器与清理
+  const persistDebounced = useDebounceFn(() => write(), 300)
 
   const currentSession = computed(() => sessions.value.find(session => session.id === currentSessionId.value))
   const messages = computed(() => currentSession.value?.messages ?? ([] as ChatMessage[]))
@@ -433,13 +437,7 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     if (!storage || !hydrated) {
       return
     }
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-    }
-    saveTimer = setTimeout(() => {
-      saveTimer = null
-      write()
-    }, 300)
+    persistDebounced()
   }
 
   function hydrate() {
@@ -546,6 +544,15 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
         signal: controller.signal,
         emit,
         emitReasoning,
+        retry: config.retry,
+        retryDelay: config.retryDelay,
+        stallTimeout: config.stallTimeout,
+        onRetry: () => {
+          // 重试会重新生成，先清空该条助手消息已累积的内容
+          assistant.content = ''
+          assistant.reasoning = ''
+          session.updatedAt = Date.now()
+        },
       })
       if (requestId === runtime.requestId) {
         runtime.completed = true
@@ -975,10 +982,8 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     for (const id of Object.keys(runtimes)) {
       abortSession(id)
     }
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
-      write()
+    if (persistDebounced.isPending) {
+      persistDebounced.flush()
     }
   })
 

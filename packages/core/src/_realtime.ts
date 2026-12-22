@@ -1,5 +1,5 @@
 import type { MaybeRefOrGetter, Ref, ShallowRef } from 'vue'
-import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
+import { createEventHook, tryOnScopeDispose, useEventListener, useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { ref, shallowRef } from 'vue'
 import { pushLimited, watchRefOrGetter } from './_utils'
 
@@ -23,12 +23,37 @@ export type MessageRaw = string | ArrayBuffer | Blob
  * - object: 详细配置
  */
 export type AutoRetry = boolean | {
-  /** 最大重试次数，默认为 3 */
+  /** 最大重试次数，默认为 3，传入 Infinity 可无限重试 */
   retries?: number
-  /** 重试延迟（毫秒），默认为 1000 */
+  /** 初始重试延迟（毫秒），默认为 1000 */
   delay?: number
+  /** 退避延迟上限（毫秒），默认为 30000 */
+  maxDelay?: number
+  /** 是否启用指数退避，默认为 true */
+  backoff?: boolean
   /** 重试失败回调 */
   onFailed?: () => void
+}
+
+/**
+ * 心跳配置类型
+ * 仅对支持主动发送的底层连接（WebSocket）生效
+ * @example
+ * const heartbeat: HeartbeatOptions = {
+ *   interval: 25000,
+ *   timeout: 8000,
+ *   message: 'ping'
+ * }
+ */
+export type HeartbeatOptions = {
+  /** 心跳间隔（毫秒），默认为 25000 */
+  interval?: number
+  /** 存活超时（毫秒），默认为 8000，期间收到任意消息即视为存活 */
+  timeout?: number
+  /** 心跳内容，默认为 'ping'，可传入函数动态生成 */
+  message?: string | (() => string)
+  /** 存活超时回调，默认为重建连接 */
+  onTimeout?: () => void
 }
 
 /**
@@ -51,6 +76,16 @@ export type RealtimeOptions<T extends HandlerType = HandlerType> = {
   handlerKey?: string
   /** 最大记录大小，默认为 100 */
   maxRecordSize?: number
+  /**
+   * 是否在浏览器休眠、标签页冻结或 bfcache 恢复后自动恢复连接，默认为 true
+   * 关闭后不监听页面可见性与网络状态变化
+   */
+  wake?: boolean
+  /**
+   * 心跳配置，默认为 undefined（不启用心跳）
+   * 用于发现 `readyState` 仍为 OPEN 但链路已被中间设备静默掐断的连接
+   */
+  heartbeat?: HeartbeatOptions
 }
 
 /** 底层连接最小能力契约（WebSocket / EventSource 均满足） */
@@ -91,6 +126,8 @@ type KernelConfig<
   retryOn: 'error' | 'close'
   /** 是否存在 close 事件 */
   hasCloseEvent: WithClose
+  /** 心跳探针：向底层连接写入一帧心跳数据，未提供时心跳配置不生效 */
+  probe?: (conn: Conn) => void
 }
 
 /**
@@ -152,6 +189,21 @@ export type KernelReturns<
   onClose: (callback: (event: CloseEvent) => void) => void
 } : unknown)
 
+/** 定时器跨越度超过该值（毫秒）判定为浏览器被挂起 */
+const WAKE_GAP = 10000
+/** 页面隐藏时长超过该值（毫秒）时，恢复可见后主动重建连接 */
+const WAKE_HIDDEN_GAP = 60000
+/** 唤醒重连最小间隔（毫秒），避免多个信号重复重连 */
+const WAKE_THROTTLE = 1000
+/** 挂起检测轮询间隔（毫秒） */
+const TICK_INTERVAL = 1000
+/** 重试延迟随机抖动上限（毫秒），避免多标签同时重连 */
+const RETRY_JITTER = 300
+/** 默认心跳间隔（毫秒） */
+const DEFAULT_HEARTBEAT_INTERVAL = 25000
+/** 默认心跳存活超时（毫秒） */
+const DEFAULT_HEARTBEAT_TIMEOUT = 8000
+
 /**
  * 创建实时连接共享内核
  * 封装 WebSocket / EventSource 通用的连接管理、消息收发、自动重试与资源清理逻辑
@@ -182,6 +234,7 @@ export function createRealtimeConnection<
     create,
     retryOn,
     hasCloseEvent,
+    probe: probeConn,
   } = config
 
   const {
@@ -190,14 +243,28 @@ export function createRealtimeConnection<
     parseMessage = false,
     handlerKey = 'type',
     maxRecordSize = 100,
+    wake = true,
+    heartbeat,
     ...nativeOptions
   } = options
 
-  const { retries = 3, delay = 1000, onFailed } = typeof autoRetry === 'boolean' ? {} : autoRetry ?? {}
+  const { retries = 3, delay = 1000, maxDelay = 30000, backoff = true, onFailed } = typeof autoRetry === 'boolean' ? {} : autoRetry ?? {}
 
   let retryCount = 0
-  let retryTimer: ReturnType<typeof setTimeout> | null = null
   let manuallyClosed = false
+
+  const wakeEnabled = wake && typeof window !== 'undefined'
+  const heartbeatEnabled = !!heartbeat && typeof window !== 'undefined' && !!probeConn
+  let lastTick = Date.now()
+  let hiddenAt = 0
+  let lastWakeAt = 0
+
+  // 重试、挂起检测、心跳与存活超时统一交由 @vueuse/core 管理，避免手动维护定时器变量
+  const retryDelay = ref(0)
+  const { start: startRetryTimer, stop: stopRetryTimer } = useTimeoutFn(() => connect(), retryDelay, { immediate: false })
+  const { resume: resumeTick, pause: pauseTick } = useIntervalFn(tick, TICK_INTERVAL, { immediate: false })
+  const { resume: resumeHeartbeat, pause: pauseHeartbeat } = useIntervalFn(probe, heartbeat?.interval ?? DEFAULT_HEARTBEAT_INTERVAL, { immediate: false })
+  const { start: startAliveTimer, stop: stopAliveTimer } = useTimeoutFn(onHeartbeatTimeout, heartbeat?.timeout ?? DEFAULT_HEARTBEAT_TIMEOUT, { immediate: false })
 
   const urlRef = watchRefOrGetter<string | URL | undefined>(url, () => {
     if (!manual) {
@@ -222,10 +289,79 @@ export function createRealtimeConnection<
   const onErrorEvent = createEventHook<[Event]>()
   const onFailedEvent = createEventHook<[Event]>()
 
-  function clearRetryTimer() {
-    if (retryTimer) {
-      clearTimeout(retryTimer)
-      retryTimer = null
+  function stopTick() {
+    pauseTick()
+  }
+
+  function tick() {
+    const now = Date.now()
+    if (now - lastTick > WAKE_GAP) {
+      handleWake()
+    }
+    lastTick = now
+  }
+
+  function startTick() {
+    if (!wakeEnabled || manuallyClosed || !connRef.value) {
+      return
+    }
+    lastTick = Date.now()
+    resumeTick()
+  }
+
+  function handleWake() {
+    if (manuallyClosed || !connRef.value) {
+      return
+    }
+    const now = Date.now()
+    if (now - lastWakeAt < WAKE_THROTTLE) {
+      return
+    }
+    lastWakeAt = now
+    retryCount = 0
+    stopRetryTimer()
+    connect()
+  }
+
+  function recoverIfBroken() {
+    if (!manuallyClosed && connRef.value && connRef.value.readyState >= 2) {
+      handleWake()
+    }
+  }
+
+  function stopHeartbeat() {
+    pauseHeartbeat()
+    stopAliveTimer()
+  }
+
+  function startHeartbeat() {
+    if (!heartbeatEnabled || manuallyClosed || !connRef.value) {
+      return
+    }
+    stopHeartbeat()
+    resumeHeartbeat()
+  }
+
+  function probe() {
+    const conn = connRef.value
+    if (!conn || conn.readyState !== 1 || !probeConn) {
+      return
+    }
+    probeConn(conn)
+    stopAliveTimer()
+    // 页面隐藏时定时器被节流，存活判定不可信，交由恢复可见时的探测处理
+    if (document.visibilityState === 'hidden') {
+      return
+    }
+    startAliveTimer()
+  }
+
+  function onHeartbeatTimeout() {
+    if (heartbeat?.onTimeout) {
+      heartbeat.onTimeout()
+    }
+    else {
+      connect()
     }
   }
 
@@ -239,18 +375,60 @@ export function createRealtimeConnection<
   }
 
   function attemptRetry(ev: Event) {
-    clearRetryTimer()
+    stopRetryTimer()
     if (retryCount < retries) {
+      const wait = backoff ? Math.min(delay * 2 ** retryCount, maxDelay) : delay
       retryCount++
-      retryTimer = setTimeout(() => {
-        connect()
-      }, delay)
+      retryDelay.value = wait + Math.random() * RETRY_JITTER
+      startRetryTimer()
     }
     else {
       onFailed?.()
       onFailedEvent.trigger(ev)
       retryCount = 0
     }
+  }
+
+  if (wakeEnabled || heartbeatEnabled) {
+    useEventListener(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        stopTick()
+        return
+      }
+      const hiddenDuration = hiddenAt ? Date.now() - hiddenAt : 0
+      hiddenAt = 0
+      startTick()
+      startHeartbeat()
+      if (hiddenDuration > WAKE_HIDDEN_GAP) {
+        handleWake()
+      }
+      else if (heartbeatEnabled) {
+        probe()
+      }
+      else {
+        recoverIfBroken()
+      }
+    })
+  }
+
+  if (wakeEnabled) {
+    useEventListener(window, 'online', () => {
+      retryCount = 0
+      stopRetryTimer()
+      if (heartbeatEnabled) {
+        probe()
+      }
+      else {
+        recoverIfBroken()
+      }
+    })
+
+    useEventListener(window, 'pageshow', (ev) => {
+      if (ev.persisted) {
+        handleWake()
+      }
+    })
   }
 
   /**
@@ -278,7 +456,7 @@ export function createRealtimeConnection<
     }
 
     manuallyClosed = false
-    clearRetryTimer()
+    stopRetryTimer()
 
     connRef.value = create(urlRef.value, nativeOptions as NativeOptions)
     controller.value = new AbortController()
@@ -299,6 +477,9 @@ export function createRealtimeConnection<
     })
 
     setStatus()
+    if (wakeEnabled && document.visibilityState === 'visible') {
+      startTick()
+    }
   }
 
   /**
@@ -309,6 +490,8 @@ export function createRealtimeConnection<
    */
   function close() {
     manuallyClosed = true
+    stopTick()
+    stopHeartbeat()
     const conn = connRef.value
     if (conn && (conn.readyState === 0 || conn.readyState === 1)) {
       conn.close()
@@ -324,7 +507,7 @@ export function createRealtimeConnection<
    */
   function destroy() {
     manuallyClosed = true
-    clearRetryTimer()
+    stopRetryTimer()
     close()
     controller.value.abort()
     connRef.value = null
@@ -336,11 +519,13 @@ export function createRealtimeConnection<
     data.value = null
     messageEvent.value = null
     retryCount = 0
+    startHeartbeat()
     onOpenEvent.trigger(ev)
   }
 
   async function onMessage(ev: MessageEvent<D>) {
     setStatus()
+    stopAliveTimer()
     data.value = ev.data
     pushLimited(dataRecord.value, ev.data, maxRecordSize)
     messageEvent.value = ev
@@ -367,6 +552,7 @@ export function createRealtimeConnection<
 
   function onClose(ev: CloseEvent) {
     setStatus()
+    stopHeartbeat()
     error.value = null
     data.value = null
     messageEvent.value = null
@@ -378,6 +564,7 @@ export function createRealtimeConnection<
 
   function onError(ev: Event) {
     setStatus()
+    stopHeartbeat()
     error.value = ev
     onErrorEvent.trigger(ev)
     if (!manuallyClosed && retryOn === 'error' && autoRetry) {

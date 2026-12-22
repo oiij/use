@@ -47,6 +47,7 @@ yarn add @oiij/use
 | `autoRetry`       | `boolean \| AutoRetry` | -        | 自动重试配置   |
 | `parseMessage`    | `boolean \| function`  | `false`  | 消息解析配置   |
 | `handlerKey`      | `string`               | `'type'` | 消息处理器键名 |
+| `wake`            | `boolean`              | `true`   | 休眠恢复重连   |
 | `withCredentials` | `boolean`              | `false`  | 是否携带凭据   |
 
 #### 返回值
@@ -76,8 +77,9 @@ yarn add @oiij/use
 ## 行为说明
 
 - **消息处理器**：`registerHandler` 的回调收到的是**整条解析后的消息对象**，即泛型 `T[K]` 应描述完整消息结构（包含 `type` 字段）。
-- **自动重试**：在 `error` 事件且非主动关闭时触发；达到最大次数后触发 `onFailed` 回调与 `onFailed` 事件。EventSource 无 `close` 事件，因此不暴露 `onClose`。
-- **主动关闭不重连**：调用 `close()` 或 `destroy()` 后标记为主动关闭，不会触发自动重试；再次 `connect()` 会重置该标记。
+- **自动重试**：在 `error` 事件且非主动关闭时触发；默认启用指数退避（`delay * 2^n`，上限 `maxDelay`）并附加随机抖动，达到最大次数后触发 `onFailed` 回调与 `onFailed` 事件。EventSource 无 `close` 事件，因此不暴露 `onClose`。
+- **休眠恢复**：开启 `wake`（默认）后监听 `visibilitychange`、`online`、`pageshow`，并结合定时器跨越度识别浏览器休眠；页面隐藏超过 60 秒后重新可见、页面在前台被挂起、网络恢复或 bfcache 恢复时，会清空重试计数并重建连接。页面短暂切换标签页时仅在连接已断开（`readyState >= 2`）时重连。
+- **主动关闭不重连**：调用 `close()` 或 `destroy()` 后标记为主动关闭，不会触发自动重试，也不会响应休眠恢复；再次 `connect()` 会重置该标记。
 - **资源清理**：`destroy()` 会关闭连接、中止事件监听并清除挂起的重试定时器，组件卸载时自动调用。
 - **自定义事件持久化**：`registerEvent` 注册的监听器会在重连后自动重新绑定到新连接。
 
@@ -89,6 +91,8 @@ export type State = 'CONNECTING' | 'OPEN' | 'CLOSED'
 export type AutoRetry = boolean | {
   retries?: number
   delay?: number
+  maxDelay?: number
+  backoff?: boolean
   onFailed?: () => void
 }
 
@@ -97,6 +101,7 @@ export type UseEventSourceOptions<T extends HandlerType = HandlerType> = EventSo
   autoRetry?: AutoRetry
   parseMessage?: boolean | ((raw: any) => Record<keyof T, unknown> | Promise<Record<keyof T, unknown>>)
   handlerKey?: string
+  wake?: boolean
 }
 
 export type UseEventSourceReturns = {

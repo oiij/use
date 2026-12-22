@@ -52,6 +52,9 @@ yarn add @oiij/use
 | `systemPrompt` | `string`                                                                  | `''`                                                  | 系统提示词，作为每个新会话的首条消息                                                                   |
 | `fetch`        | `typeof fetch`                                                            | `globalThis.fetch`                                    | 自定义 fetch 实现                                                                                      |
 | `parseChunk`   | `(data: unknown, raw: string) => string \| LLMChunk \| undefined \| null` | 兼容 OpenAI、DeepSeek、Ollama 与 Anthropic 的格式解析 | 自定义分片解析函数，返回字符串视为正文增量，返回 `LLMChunk` 可同时给出正文与推理增量，返回空值表示跳过 |
+| `retry`        | `number`                                                                  | `1`                                                   | 流中断后自动重试次数，`0` 关闭重试                                                                       |
+| `retryDelay`   | `number`                                                                  | `1000`                                                | 重试延迟（毫秒）                                                                                         |
+| `stallTimeout` | `number`                                                                  | `30000`                                               | 分片空闲超时（毫秒），超时无增量即判定断流并重试（休眠/挂起兜底），`0` 关闭                               |
 | `storage`      | `ChatStorage`                                                             | `'localStorage'`                                      | 持久化存储，传 `false` 关闭                                                                            |
 | `storageKey`   | `string`                                                                  | `'__USE_CHAT__'`                                      | 持久化键名                                                                                             |
 | `maxSessions`  | `number`                                                                  | `20`                                                  | 最大会话数量，超出按更新时间淘汰                                                                       |
@@ -232,6 +235,8 @@ if (error.value) {
 
 abort()
 ```
+
+浏览器休眠或网络切换导致的流中断不需要手动 `retry()`：默认 `stallTimeout` 为 30 秒，超过该时间没有收到任何增量即判定断流并按 `retry`（默认 1 次）自动重新生成，重试前会清空该条助手消息已累积的内容。可用 `retry`、`retryDelay`、`stallTimeout` 调整行为。
 
 ### 事件监听
 

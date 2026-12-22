@@ -2,6 +2,7 @@ import type { MaybeRefOrGetter, ShallowRef } from 'vue'
 import type { HandlerType, KernelReturns, MessageRaw, RealtimeOptions } from './_realtime'
 import { shallowRef } from 'vue'
 import { createRealtimeConnection } from './_realtime'
+import { pushLimited } from './_utils'
 
 /**
  * WebSocket 连接状态类型
@@ -25,6 +26,14 @@ const ReadyState: Record<number, State> = {
 }
 
 /**
+ * 心跳配置类型
+ * 仅 WebSocket 生效，EventSource 只接收不发送，配置后不生效
+ * @example
+ * const heartbeat: HeartbeatOptions = { interval: 25000, timeout: 8000, message: 'ping' }
+ */
+export type { HeartbeatOptions } from './_realtime'
+
+/**
  * WebSocket 选项类型
  * @template T 处理器类型
  * @example
@@ -34,12 +43,26 @@ const ReadyState: Record<number, State> = {
  *   autoRetry: true,
  *   parseMessage: true,
  *   handlerKey: 'type',
- *   maxRecordSize: 100
+ *   maxRecordSize: 100,
+ *   wake: true,
+ *   heartbeat: { interval: 25000, timeout: 8000 },
+ *   queue: { maxSize: 100, ttl: 30000 }
  * }
  */
 export type UseWebsocketOptions<T extends HandlerType = HandlerType> = RealtimeOptions<T> & {
   /** WebSocket 协议，默认为 undefined */
   protocols?: string | string[]
+  /**
+   * 断线发送缓冲配置，默认为 false（断线时发送的数据直接丢弃）
+   * - boolean: 是否在断线期间缓存待发送数据，重连成功后按序补发
+   * - object: 详细配置
+   */
+  queue?: boolean | {
+    /** 缓冲区上限，默认为 100，超出时丢弃最早的数据 */
+    maxSize?: number
+    /** 数据有效期（毫秒），超时后不再补发，默认为 0（不限制） */
+    ttl?: number
+  }
 }
 
 /**
@@ -79,27 +102,65 @@ export type UseWebsocketOptions<T extends HandlerType = HandlerType> = RealtimeO
  */
 export function useWebSocket<T extends HandlerType = HandlerType, D extends MessageRaw = MessageRaw>(url?: MaybeRefOrGetter<string | URL>, options?: UseWebsocketOptions<T>): UseWebSocketReturns<T, D> {
   const socket = shallowRef<WebSocket | null>(null)
+  const { queue: queueOption, ...restOptions } = options ?? {}
+
+  const queueConfig = typeof queueOption === 'object' ? queueOption : {}
+  const queueEnabled = !!queueOption
+  const maxQueueSize = queueConfig.maxSize ?? 100
+  const queueTTL = queueConfig.ttl ?? 0
+  const queue: { data: string, at: number }[] = []
 
   const core = createRealtimeConnection<T, D, WebSocket, State, true, { protocols?: string | string[] }>({
     url,
-    options: options ?? {},
+    options: restOptions,
     readyStateMap: ReadyState,
     initialStatus: 'PENDING',
     connRef: socket,
     create: (u, o) => new WebSocket(u, o.protocols),
     retryOn: 'close',
     hasCloseEvent: true,
+    probe: (conn) => {
+      const message = restOptions.heartbeat?.message
+      conn.send(typeof message === 'function' ? message() : message ?? 'ping')
+    },
   })
+
+  function flushQueue() {
+    const conn = socket.value
+    if (!conn || conn.readyState !== WebSocket.OPEN) {
+      return
+    }
+    const now = Date.now()
+    while (queue.length) {
+      const item = queue.shift()
+      if (!item) {
+        break
+      }
+      if (queueTTL > 0 && now - item.at > queueTTL) {
+        continue
+      }
+      conn.send(item.data)
+    }
+  }
+
+  core.onOpen(() => flushQueue())
 
   /**
    * 发送原始数据
-   * 直接发送字符串数据到 WebSocket 服务器
+   * 连接处于 OPEN 时直接发送；启用了 `queue` 时断线期间的数据会缓存，并在重连成功后按序补发
    * @param data 原始字符串数据
    * @example
    * sendRaw('Hello Server')
    */
   function sendRaw(data: string) {
-    socket.value?.send(data)
+    const conn = socket.value
+    if (conn?.readyState === WebSocket.OPEN) {
+      conn.send(data)
+      return
+    }
+    if (queueEnabled) {
+      pushLimited(queue, { data, at: Date.now() }, maxQueueSize)
+    }
   }
 
   /**

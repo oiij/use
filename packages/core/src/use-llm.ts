@@ -1,6 +1,6 @@
 import type { EventHookOn } from '@vueuse/core'
 import type { Ref, ShallowRef } from 'vue'
-import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
+import { createEventHook, promiseTimeout, tryOnScopeDispose, useDebounceFn, useTimeoutFn } from '@vueuse/core'
 import { ref, shallowRef, watch } from 'vue'
 
 /**
@@ -115,6 +115,15 @@ export type UseLLMOptions = LLMRequestOptions & {
   fetch?: typeof fetch
   /** 自定义分片解析函数，返回字符串视为正文增量，返回 LLMChunk 可同时给出正文与推理增量，返回空值表示跳过，默认为兼容 OpenAI、DeepSeek、Ollama 与 Anthropic 的格式解析 */
   parseChunk?: ParseChunk
+  /** 流中断后自动重试次数，默认为 1（0 表示不重试） */
+  retry?: number
+  /** 重试延迟（毫秒），默认为 1000 */
+  retryDelay?: number
+  /**
+   * 分片空闲超时（毫秒），超过该时间未收到任何增量即判定流已中断并重试，默认为 30000
+   * 浏览器休眠、系统挂起或网络切换导致的流中断会由此超时兜底，传 0 关闭
+   */
+  stallTimeout?: number
 }
 
 function readString(value: unknown): string | undefined {
@@ -327,6 +336,25 @@ export type StreamLLMOptions = LLMRequestOptions & {
   fetch?: typeof fetch
   /** 自定义分片解析函数，默认为兼容 OpenAI、DeepSeek、Ollama 与 Anthropic 的格式解析 */
   parseChunk?: ParseChunk
+  /** 流中断后自动重试次数，默认为 0（不重试） */
+  retry?: number
+  /** 重试延迟（毫秒），默认为 1000 */
+  retryDelay?: number
+  /** 分片空闲超时（毫秒），超过该时间未收到任何增量视为流已中断，默认为 0（不启用） */
+  stallTimeout?: number
+  /** 每次重试前的回调，用于清空已累积的增量内容，默认为 undefined */
+  onRetry?: (error: Error, attempt: number) => void
+}
+
+/** HTTP 层失败（非 2xx），携带状态码用于判断是否值得重试 */
+class LLMResponseError extends Error {
+  readonly status: number
+
+  constructor(status: number, detail: string) {
+    super(`LLM request failed with status ${status}${detail ? `: ${detail}` : ''}`)
+    this.name = 'LLMResponseError'
+    this.status = status
+  }
 }
 
 /**
@@ -362,7 +390,7 @@ export type StreamLLMOptions = LLMRequestOptions & {
  * })
  * ```
  */
-export async function streamLLM(options: StreamLLMOptions): Promise<void> {
+async function streamOnce(options: StreamLLMOptions): Promise<void> {
   const {
     baseURL = 'https://api.openai.com/v1',
     endpoint = '/chat/completions',
@@ -376,6 +404,7 @@ export async function streamLLM(options: StreamLLMOptions): Promise<void> {
     emitReasoning,
     fetch: fetcher = globalThis.fetch,
     parseChunk,
+    stallTimeout = 0,
   } = options
   const requestHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -386,23 +415,29 @@ export async function streamLLM(options: StreamLLMOptions): Promise<void> {
   if (!fetcher) {
     throw new Error('fetch is not available in current environment')
   }
-  const response = await fetcher(url, {
-    method: 'POST',
-    headers: requestHeaders,
-    body: JSON.stringify({
-      ...body,
-      model,
-      messages,
-      stream: true,
-    }),
-    signal,
-  })
-  if (!response.ok) {
-    const detail = await response.text()
-    throw new Error(`LLM request failed with status ${response.status}${detail ? `: ${detail}` : ''}`)
+
+  const inner = new AbortController()
+  const forwardAbort = () => inner.abort()
+  if (signal?.aborted) {
+    inner.abort()
   }
-  const contentType = response.headers.get('content-type') ?? ''
+  signal?.addEventListener('abort', forwardAbort, { once: true })
+
+  let stalled = false
+  // 每收到一个增量就重新计时，休眠或网络切换导致长时间无数据时主动中断并交由上层重试
+  const { start: startStallTimer, stop: stopStallTimer } = useTimeoutFn(() => {
+    stalled = true
+    inner.abort()
+  }, stallTimeout, { immediate: false })
+  const armStall = () => {
+    if (stallTimeout <= 0 || inner.signal.aborted) {
+      return
+    }
+    startStallTimer()
+  }
+
   const write = (chunk: LLMChunk) => {
+    armStall()
     if (chunk.content) {
       emit(chunk.content)
     }
@@ -410,11 +445,115 @@ export async function streamLLM(options: StreamLLMOptions): Promise<void> {
       emitReasoning?.(chunk.reasoning)
     }
   }
-  if (response.body && !contentType.includes('application/json')) {
-    await readStream(response.body, parseChunk, write)
+
+  try {
+    armStall()
+    const response = await fetcher(url, {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify({
+        ...body,
+        model,
+        messages,
+        stream: true,
+      }),
+      signal: inner.signal,
+    })
+    if (!response.ok) {
+      const detail = await response.text()
+      throw new LLMResponseError(response.status, detail)
+    }
+    const contentType = response.headers.get('content-type') ?? ''
+    if (response.body && !contentType.includes('application/json')) {
+      await readStream(response.body, parseChunk, write)
+    }
+    else {
+      consumeText(await response.text(), parseChunk, write)
+    }
   }
-  else {
-    consumeText(await response.text(), parseChunk, write)
+  catch (error) {
+    if (stalled && !signal?.aborted) {
+      throw new Error(`LLM stream stalled for ${stallTimeout}ms`)
+    }
+    throw error
+  }
+  finally {
+    stopStallTimer()
+    signal?.removeEventListener('abort', forwardAbort)
+  }
+}
+
+/**
+ * 发起一次流式 LLM 请求
+ * 兼容 OpenAI Chat Completions 协议，负责地址拼接、请求头/请求体组装与 SSE 分片解析，
+ * 并通过 emit 回调实时返回正文增量、通过可选的 emitReasoning 回调返回思考/推理增量；请求失败时抛出 Error。
+ * 配置 `retry` 与 `stallTimeout` 后，浏览器休眠、系统挂起或网络切换导致的流中断会自动重试
+ *
+ * @param options 流式请求配置
+ *
+ * @example
+ * ```ts
+ * const controller = new AbortController()
+ *
+ * await streamLLM({
+ *   apiKey: 'sk-xxx',
+ *   model: 'gpt-4o-mini',
+ *   messages: [{ role: 'user', content: '你好' }],
+ *   signal: controller.signal,
+ *   emit: delta => console.log('正文:', delta),
+ * })
+ * ```
+ *
+ * @example
+ * ```ts
+ * // 同时接收推理过程与正文
+ * await streamLLM({
+ *   baseURL: 'https://api.deepseek.com/v1',
+ *   apiKey: 'sk-xxx',
+ *   model: 'deepseek-reasoner',
+ *   messages: [{ role: 'user', content: '9.11 和 9.8 哪个大？' }],
+ *   emit: delta => console.log('正文:', delta),
+ *   emitReasoning: delta => console.log('思考:', delta),
+ * })
+ * ```
+ *
+ * @example
+ * ```ts
+ * // 流中断自动重试，并在重试前清空已累积的内容
+ * await streamLLM({
+ *   apiKey: 'sk-xxx',
+ *   messages: [{ role: 'user', content: '写一篇长文' }],
+ *   retry: 2,
+ *   stallTimeout: 30_000,
+ *   onRetry: () => resetBuffers(),
+ *   emit: delta => (buffer += delta),
+ * })
+ * ```
+ */
+export async function streamLLM(options: StreamLLMOptions): Promise<void> {
+  const { retry = 0, retryDelay = 1000, onRetry } = options
+  const attempts = Math.max(0, retry)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await streamOnce(options)
+      return
+    }
+    catch (error) {
+      const reason = error instanceof Error ? error : new Error(String(error))
+      const aborted = !!options.signal?.aborted
+      // 4xx 属于请求本身有问题，重试无意义
+      const retryable = !aborted
+        && attempt < attempts
+        && !(reason instanceof LLMResponseError && reason.status < 500)
+      if (!retryable) {
+        throw reason
+      }
+      onRetry?.(reason, attempt + 1)
+      await promiseTimeout(Math.max(0, retryDelay))
+      if (options.signal?.aborted) {
+        throw reason
+      }
+    }
   }
 }
 
@@ -515,6 +654,9 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
     body = {},
     messages: initialMessages = [],
     storageKey = '__USE_LLM__',
+    retry = 1,
+    retryDelay = 1_000,
+    stallTimeout = 30_000,
     parseChunk,
   } = options ?? {}
   const fetcher = options?.fetch ?? globalThis.fetch
@@ -535,7 +677,8 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
 
   let requestId = 0
   let hydrated = false
-  let saveTimer: ReturnType<typeof setTimeout> | null = null
+  // 落盘做 300ms 防抖，交给 @vueuse/core 管理定时器与清理
+  const persistDebounced = useDebounceFn(() => write(), 300)
 
   function restore(raw: string | null | undefined) {
     if (!raw) {
@@ -587,13 +730,7 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
     if (!storage || !hydrated) {
       return
     }
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-    }
-    saveTimer = setTimeout(() => {
-      saveTimer = null
-      write()
-    }, 300)
+    persistDebounced()
   }
 
   function hydrate() {
@@ -700,6 +837,18 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
         signal: abortController.signal,
         emit,
         emitReasoning,
+        retry,
+        retryDelay,
+        stallTimeout,
+        onRetry: () => {
+          // 重新生成会从零开始输出，先清空已累积的正文与推理
+          content.value = ''
+          reasoning.value = ''
+          if (assistant) {
+            assistant.content = ''
+            assistant.reasoning = ''
+          }
+        },
       })
       if (currentId === requestId) {
         completed.value = true
@@ -768,10 +917,8 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
 
   tryOnScopeDispose(() => {
     abort()
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
-      write()
+    if (persistDebounced.isPending) {
+      persistDebounced.flush()
     }
   })
 
