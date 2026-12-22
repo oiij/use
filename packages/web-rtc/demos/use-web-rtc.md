@@ -71,13 +71,15 @@ const { id } = useWebRTC('ws://localhost:4100/ws?key=alice')
 
 #### UseWebRTCOptions
 
-| 选项               | 类型                | 默认值   | 说明                                                   |
-| ------------------ | ------------------- | -------- | ------------------------------------------------------ |
-| `protocols`        | `string[]`          | `[]`     | WebSocket 子协议列表                                   |
-| `transport`        | `RtcSignaling`      | -        | 自定义信令通道，用于复用已有连接或测试                 |
-| `autoConnect`      | `boolean`           | `true`   | 是否自动建立信令连接                                   |
-| `polite`           | `boolean \| 'auto'` | `'auto'` | 协商冲突角色，`auto` 按 key 字典序自动决定             |
-| `RTCConfiguration` | `RTCConfiguration`  | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers） |
+| 选项                | 类型               | 默认值   | 说明                                                   |
+| ------------------- | ------------------ | -------- | ------------------------------------------------------ |
+| `protocols`         | `string[]`         | `[]`     | WebSocket 子协议列表                                   |
+| `transport`         | `RtcSignaling`     | -        | 自定义信令通道，用于复用已有连接或测试                 |
+| `autoConnect`       | `boolean`          | `true`   | 是否自动建立信令连接                                   |
+| `polite`            | `boolean \| 'auto'` | `'auto'` | 协商冲突角色，`auto` 按 key 字典序自动决定             |
+| `heartbeatInterval` | `number`           | `25000`  | 信令心跳间隔（毫秒），传 `0` 关闭，仅内置 WebSocket 信令生效 |
+| `heartbeatTimeout`  | `number`           | `8000`   | 信令存活超时（毫秒），期间收到任意信令即视为存活             |
+| `RTCConfiguration`  | `RTCConfiguration` | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers） |
 
 #### 返回值
 
@@ -99,6 +101,13 @@ const { id } = useWebRTC('ws://localhost:4100/ws?key=alice')
 | `onStateChange(callback)`    | `Function`                    | 对端连接状态变化           |
 | `onError(callback)`          | `Function`                    | 连接过程中的错误           |
 
+## 行为说明
+
+- **信令心跳**：连接建立后按 `heartbeatInterval` 发送 `ping`，服务端立即回 `pong`；若 `heartbeatTimeout` 内没有收到任意信令，即判定链路已断（此时 `readyState` 可能仍是 `OPEN`）并主动重建连接。任意下行信令都会重置判定。
+- **休眠恢复**：监听 `visibilitychange`、`online`、`pageshow` 并结合定时器跨越度（定时器被系统挂起时不会执行）识别浏览器休眠：页面隐藏超过 60 秒后重新可见、页面在前台被挂起、网络恢复或 bfcache 恢复时会重建信令连接；短暂切换标签页只做一次存活探测。重连时会带上当前标识（`?key=`）以尽量保持身份不变，避免对端寻址失效。
+- **ICE 重启**：系统休眠或网络切换后 `RTCPeerConnection` 常停留在 `disconnected` 且不会自行恢复；等待 5 秒仍未回到 `connected` 会自动 `restartIce()` 并重新协商，`failed` 则通过 `onError` 上报。
+- **信令断线重连**：除唤醒场景外，`close` 事件会触发指数退避重连（1s 起，上限 30s，带随机抖动）。
+
 ## 类型定义
 
 ```ts
@@ -107,6 +116,8 @@ type UseWebRTCOptions = RTCConfiguration & {
   transport?: RtcSignaling
   autoConnect?: boolean
   polite?: boolean | 'auto'
+  heartbeatInterval?: number
+  heartbeatTimeout?: number
 }
 
 type Status = 'pending' | 'ready' | 'connected' | 'closed'

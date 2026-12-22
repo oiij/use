@@ -74,6 +74,14 @@ export type RtcSignalMap = {
       refKey?: string
     }
   }
+  /** Ping 消息：客户端心跳探测，由信令服务器直接处理，不转发给其他对端 */
+  'ping': {
+    payload: Record<string, never>
+  }
+  /** Pong 消息：心跳响应，用于判定信令链路存活 */
+  'pong': {
+    payload: Record<string, never>
+  }
 }
 
 /**

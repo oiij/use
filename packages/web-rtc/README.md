@@ -200,13 +200,15 @@ connect('peer-1')
 
 #### UseWebRTCOptions
 
-| 选项               | 类型                | 默认值   | 说明                                                   |
-| ------------------ | ------------------- | -------- | ------------------------------------------------------ |
-| `protocols`        | `string[]`          | `[]`     | WebSocket 子协议列表                                   |
-| `transport`        | `RtcSignaling`      | -        | 自定义信令通道，用于复用已有连接或测试                 |
-| `autoConnect`      | `boolean`           | `true`   | 是否自动建立信令连接                                   |
-| `polite`           | `boolean \| 'auto'` | `'auto'` | 协商冲突角色，`auto` 按 key 字典序自动决定             |
-| `RTCConfiguration` | `RTCConfiguration`  | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers） |
+| 选项                | 类型                | 默认值   | 说明                                                   |
+| ------------------- | ------------------- | -------- | ------------------------------------------------------ |
+| `protocols`         | `string[]`          | `[]`     | WebSocket 子协议列表                                   |
+| `transport`         | `RtcSignaling`      | -        | 自定义信令通道，用于复用已有连接或测试                 |
+| `autoConnect`       | `boolean`           | `true`   | 是否自动建立信令连接                                   |
+| `polite`            | `boolean \| 'auto'` | `'auto'` | 协商冲突角色，`auto` 按 key 字典序自动决定             |
+| `heartbeatInterval` | `number`            | `25000`  | 信令心跳间隔（毫秒），传 `0` 关闭，仅内置 WebSocket 信令生效 |
+| `heartbeatTimeout`  | `number`            | `8000`   | 信令存活超时（毫秒），期间收到任意信令即视为存活             |
+| `RTCConfiguration`  | `RTCConfiguration`  | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers） |
 
 #### 返回值
 
@@ -262,6 +264,8 @@ type UseWebRTCOptions = RTCConfiguration & {
   transport?: RtcSignaling
   autoConnect?: boolean
   polite?: boolean | 'auto'
+  heartbeatInterval?: number
+  heartbeatTimeout?: number
 }
 
 type RtcStatus = 'pending' | 'ready' | 'connected' | 'closed'

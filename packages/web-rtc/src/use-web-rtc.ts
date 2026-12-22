@@ -24,6 +24,10 @@ export type UseWebRTCOptions = RTCConfiguration & {
   autoConnect?: boolean
   /** 冲突协商角色，默认为 'auto'（按 key 字典序自动决定，保证两端互补） */
   polite?: boolean | 'auto'
+  /** 信令心跳间隔（毫秒），默认为 25000，传 0 关闭心跳，仅内置 WebSocket 信令生效 */
+  heartbeatInterval?: number
+  /** 信令存活超时（毫秒），默认为 8000，期间收到任意信令即视为存活，仅内置 WebSocket 信令生效 */
+  heartbeatTimeout?: number
 }
 
 /**
@@ -72,7 +76,7 @@ export type UseWebRTCOptions = RTCConfiguration & {
  * ```
  */
 export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebRTCOptions): UseWebRTCReturns {
-  const { protocols = [], transport, autoConnect = true, polite = 'auto', ...rtcConfig } = options ?? {}
+  const { protocols = [], transport, autoConnect = true, polite = 'auto', heartbeatInterval, heartbeatTimeout, ...rtcConfig } = options ?? {}
   const supported = typeof RTCPeerConnection !== 'undefined'
 
   const id = ref<string>()
@@ -101,7 +105,13 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
   })
 
   const signaling: RtcSignaling | null = supported
-    ? transport ?? createWebSocketSignaling(url, { protocols, manual: !autoConnect })
+    ? transport ?? createWebSocketSignaling(url, {
+      protocols,
+      manual: !autoConnect,
+      heartbeatInterval,
+      heartbeatTimeout,
+      key: () => id.value,
+    })
     : null
 
   function isPolite(key: string): boolean {

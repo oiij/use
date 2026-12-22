@@ -99,7 +99,7 @@ export class RtcHub {
       return
     }
     if (raw.length > (this.options.maxPayloadSize ?? DEFAULT_MAX_PAYLOAD)) {
-      safeSend(peer, JSON.stringify({ type: 'error', message: 'payload too large' }))
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'payload too large' } }))
       return
     }
     let message: RawSignalMessage
@@ -107,17 +107,26 @@ export class RtcHub {
       message = JSON.parse(raw) as RawSignalMessage
     }
     catch {
-      safeSend(peer, JSON.stringify({ type: 'error', message: 'invalid json' }))
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'invalid json' } }))
       return
     }
-    if (!message || typeof message.type !== 'string' || !FORWARDABLE.has(message.type)) {
-      safeSend(peer, JSON.stringify({ type: 'error', message: 'unsupported message type' }))
+    if (!message || typeof message.type !== 'string') {
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'invalid message' } }))
+      return
+    }
+    // 心跳直接由服务端应答，不转发给其他对端
+    if (message.type === 'ping') {
+      safeSend(peer, JSON.stringify({ type: 'pong', payload: {} }))
+      return
+    }
+    if (!FORWARDABLE.has(message.type)) {
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'unsupported message type' } }))
       return
     }
     const payload = message.payload ?? {}
     const target = typeof payload.key === 'string' ? this.peers.get(payload.key) : undefined
     if (!target) {
-      safeSend(peer, JSON.stringify({ type: 'error', message: 'target peer not found' }))
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'target peer not found' } }))
       return
     }
     safeSend(target, JSON.stringify({ type: message.type, payload: { ...payload, from } }))

@@ -1,4 +1,5 @@
 import type { RtcPeerStatus, RtcSignalMessage } from '../types'
+import { useTimeoutFn } from '@vueuse/core'
 
 export type PeerSessionOptions = {
   key: string
@@ -33,6 +34,9 @@ const STATUS_MAP: Record<RTCPeerConnectionState, RtcPeerStatus> = {
   closed: 'closed',
 }
 
+/** 连接进入 disconnected 后等待多久触发 ICE 重启（毫秒） */
+const ICE_RESTART_DELAY = 5_000
+
 export function createPeerSession(options: PeerSessionOptions): PeerSession {
   const { key, polite, config, getSelfKey, sendSignal, onStatus, onChannel, onTrack, onError } = options
 
@@ -41,6 +45,22 @@ export function createPeerSession(options: PeerSessionOptions): PeerSession {
   let channel: RTCDataChannel | undefined
   let stream: MediaStream | undefined
   let closed = false
+  // disconnected 后延迟触发 ICE 重启，定时器交给 @vueuse/core 管理
+  const { start: startIceRestartTimer, stop: stopIceRestartTimer } = useTimeoutFn(onIceRestartTimeout, ICE_RESTART_DELAY, { immediate: false })
+
+  function onIceRestartTimeout() {
+    if (!closed && peer.connectionState === 'disconnected') {
+      void restartIce().catch(error => onError(error))
+    }
+  }
+
+  async function restartIce() {
+    if (closed || peer.signalingState !== 'stable') {
+      return
+    }
+    peer.restartIce()
+    await createOffer()
+  }
 
   function attachChannel(target: RTCDataChannel) {
     channel = target
@@ -124,6 +144,7 @@ export function createPeerSession(options: PeerSessionOptions): PeerSession {
       return
     }
     closed = true
+    stopIceRestartTimer()
     channel?.close()
     for (const sender of peer.getSenders()) {
       if (sender.track) {
@@ -135,8 +156,19 @@ export function createPeerSession(options: PeerSessionOptions): PeerSession {
   }
 
   peer.onconnectionstatechange = () => {
-    onStatus(STATUS_MAP[peer.connectionState])
-    if (peer.connectionState === 'failed') {
+    const state = peer.connectionState
+    onStatus(STATUS_MAP[state])
+    if (state === 'connected') {
+      stopIceRestartTimer()
+      return
+    }
+    if (state === 'disconnected') {
+      // 系统休眠或网络切换后 ICE 常停留在 disconnected 且不会自行恢复，超时后重启 ICE
+      startIceRestartTimer()
+      return
+    }
+    if (state === 'failed') {
+      stopIceRestartTimer()
       onError(new Error(`peer ${key} connection failed`))
     }
   }
