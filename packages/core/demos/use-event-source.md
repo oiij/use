@@ -19,12 +19,39 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.42
+- `@vueuse/core`: ^14.4.0
 
 ## 基本使用
 
 <demo vue="./use-event-source.vue" title="UseEventSource" />
+
+示例把 `useEventSource` 的能力都挂到了界面上，可逐项操作验证：
+
+- **连接生命周期**：`Connect` / `Close` / `重新连接` / `Destroy`；`Destroy` 后状态落到 `CLOSED`；
+- **消息分发**：`parseMessage: true` 配合 `registerHandler('connect' | 'message')`，回调拿到的是整条解析后的消息；
+- **自定义事件**：`registerEvent('message')` 统计原生事件数，重连后自动重新绑定到新连接；
+- **自动重试**：`autoRetry: { retries: 5, delay: 600, maxDelay: 5000 }`，`error` 后按指数退避重建；
+- **状态观测**：`status`、`source.readyState`、`error`、`dataRecord` 与 `onOpen` / `onError` / `onFailed` 事件；
+- **唤醒检测**：`wake` 默认开启，`online` / `offline`、`visibilitychange`、`pageshow` 都会写进「连接事件」面板。
+
+SSE 是单向通道，示例里没有发送框：`send` / `sendRaw`、断线缓冲 `queue`、心跳 `heartbeat` 都只属于 WebSocket。
+
+## 断线重连测试
+
+SSE 没有 `close` 事件，客户端也无法主动制造异常断开，只能由网络或服务端触发 `error`：
+
+1. 启动本地推送服务：`pnpm test:server`（端点 `http://localhost:3000/sse`，连接后先推一条 `connect`，之后每秒推一条 `tick`）；
+2. 连接正常时「消息数」每秒 +1，「最近消息」显示 `tick N`；
+3. 停掉本地服务（或 DevTools → Network → Offline），「连接事件」出现 `连接出错，交给 autoRetry 处理（error）`，「错误次数」+1，随后按 `600ms → 1.2s → 2.4s → 4.8s → 5s` 退避重试；
+4. 恢复服务（或取消 Offline），下一次重试即可重建连接，日志出现新的 `连接已打开`，「消息数」继续增长；
+5. 点 `Close` 属于主动关闭，不会重试；点 `重新连接` 会重建连接并清零错误次数。
+
+注意：浏览器对 `EventSource` 也有自带的自动重连，内核在 `error` 后主动重建时会先销毁旧实例，避免两套重连叠加。
+
+### 网络与服务端断开怎么判断有没有恢复
+
+判断依据与 WebSocket 示例一致：先看 `网络已恢复` / `页面恢复可见` 等唤醒日志，再看它之后是否出现新的 `连接已打开`，同时 `状态：OPEN`、`readyState：1`、`消息数` 继续增长。若只看到 `连接出错` 而没有 `连接已打开`，说明仍在退避重试或已触发 `onFailed`。
 
 ## API
 
@@ -47,6 +74,7 @@ yarn add @oiij/use
 | `autoRetry`       | `boolean \| AutoRetry` | -        | 自动重试配置   |
 | `parseMessage`    | `boolean \| function`  | `false`  | 消息解析配置   |
 | `handlerKey`      | `string`               | `'type'` | 消息处理器键名 |
+| `maxRecordSize`   | `number`               | `100`    | 消息记录上限   |
 | `wake`            | `boolean`              | `true`   | 休眠恢复重连   |
 | `withCredentials` | `boolean`              | `false`  | 是否携带凭据   |
 
@@ -78,7 +106,8 @@ yarn add @oiij/use
 
 - **消息处理器**：`registerHandler` 的回调收到的是**整条解析后的消息对象**，即泛型 `T[K]` 应描述完整消息结构（包含 `type` 字段）。
 - **自动重试**：在 `error` 事件且非主动关闭时触发；默认启用指数退避（`delay * 2^n`，上限 `maxDelay`）并附加随机抖动，达到最大次数后触发 `onFailed` 回调与 `onFailed` 事件。EventSource 无 `close` 事件，因此不暴露 `onClose`。
-- **休眠恢复**：开启 `wake`（默认）后监听 `visibilitychange`、`online`、`pageshow`，并结合定时器跨越度识别浏览器休眠；页面隐藏超过 60 秒后重新可见、页面在前台被挂起、网络恢复或 bfcache 恢复时，会清空重试计数并重建连接。页面短暂切换标签页时仅在连接已断开（`readyState >= 2`）时重连。
+- **休眠恢复**：开启 `wake`（默认）后监听 `visibilitychange`、`online`、`pageshow`，并结合定时器跨越度识别浏览器休眠；页面隐藏超过 60 秒后重新可见、页面在前台被挂起、网络恢复或 bfcache 恢复时会清空重试计数，连接已关闭（`readyState === 2`）则重建。页面短暂切换标签页时只在连接已断开时重连，仍处于 `CONNECTING` 时交给浏览器自身的重连，避免重复握手。
+- **单向通道**：SSE 只能接收，`send` / `sendRaw`、断线缓冲 `queue`、心跳 `heartbeat` 都不适用；链路是否存活由浏览器的 `EventSource` 与 `error` 事件判定。
 - **主动关闭不重连**：调用 `close()` 或 `destroy()` 后标记为主动关闭，不会触发自动重试，也不会响应休眠恢复；再次 `connect()` 会重置该标记。
 - **资源清理**：`destroy()` 会关闭连接、中止事件监听并清除挂起的重试定时器，组件卸载时自动调用。
 - **自定义事件持久化**：`registerEvent` 注册的监听器会在重连后自动重新绑定到新连接。

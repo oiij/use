@@ -116,6 +116,16 @@ function encodeCloseFrame(code = 1000, reason?: string): Buffer {
   return Buffer.concat([header, payload])
 }
 
+/**
+ * 解析 close 帧负载，取出关闭码与原因
+ * 无负载时按规范表示「未携带状态码」，回写时归一为 1000
+ */
+function parseClosePayload(payload: Buffer): { code: number, reason: string } {
+  if (payload.length < 2)
+    return { code: 1000, reason: '' }
+  return { code: payload.readUInt16BE(0), reason: payload.subarray(2).toString('utf8') }
+}
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -215,8 +225,10 @@ server.on('upgrade', (req, socket) => {
       buffer = buffer.subarray(frame.consumed)
 
       if (frame.opcode === OPCODE_CLOSE) {
-        console.log('[WS] received close frame')
-        socket.write(encodeCloseFrame())
+        // 回写客户端携带的关闭码，浏览器上报的 CloseEvent.code 取的是收到的帧
+        const { code, reason } = parseClosePayload(frame.payload)
+        console.log(`[WS] received close frame (code: ${code})`)
+        socket.write(encodeCloseFrame(code, reason))
         socket.end()
         return
       }
