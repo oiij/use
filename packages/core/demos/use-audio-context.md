@@ -4,6 +4,8 @@
 
 **UseAudioContext** 是一个功能强大的音频处理 Vue 组合式函数，提供了完整的音频控制能力，包括音量调节、播放控制、均衡器设置、频谱分析等特性。它基于 Web Audio API 实现，为 Vue 应用提供了流畅的音频处理体验。
 
+`AudioContext`、`Audio` 元素与各音频节点在**首次使用**时才创建，因此在 SSR 中调用 `useAudioContext()` 本身不会触发浏览器 API；但访问 `audioContext`、`gainNode` 等节点属性或调用 `play()` 需要在浏览器环境执行。音量统一使用 0-1。
+
 ## 安装
 
 ```bash
@@ -19,8 +21,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -84,7 +86,7 @@ export type AudioContextFadeOptions = {
    */
   fade?: boolean
   /**
-   * 淡入淡出持续时间（毫秒）
+   * 淡入淡出持续时间（秒）
    */
   duration?: number
 }
@@ -195,14 +197,16 @@ import { useAudioContext } from '@oiij/use'
 const { play, pause, resume } = useAudioContext({
   fade: {
     fade: true,
-    duration: 500
+    duration: 0.5
   }
 })
 
 await play('/audio/music.mp3')
-pause() // 淡出暂停
-resume() // 淡入播放
+pause() // 淡出暂停：音量指数衰减到最低后自动暂停
+resume() // 淡入播放：立即开始播放，音量在 duration 内渐强
 ```
+
+淡出进行中再次调用 `resume()` 会取消未完成的淡出并把增益还原为当前音量；`destroy()` 会清理尚未触发的淡出定时器。
 
 ### 频谱分析
 

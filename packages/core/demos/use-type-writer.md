@@ -19,8 +19,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -50,23 +50,25 @@ yarn add @oiij/use
 
 #### 返回值
 
-| 属性                 | 类型                  | 说明         |
-| -------------------- | --------------------- | ------------ |
-| `value`              | `Ref<string>`         | 原始文本     |
-| `typedValue`         | `ComputedRef<string>` | 已打字的文本 |
-| `progress`           | `ComputedRef<number>` | 进度百分比   |
-| `isTyping`           | `Ref<boolean>`        | 是否正在打字 |
-| `paused`             | `Ref<boolean>`        | 是否已暂停   |
-| `ended`              | `Ref<boolean>`        | 是否已结束   |
-| `start()`            | `Function`            | 开始打字     |
-| `pause()`            | `Function`            | 暂停打字     |
-| `resume()`           | `Function`            | 恢复打字     |
-| `restart()`          | `Function`            | 重新开始打字 |
-| `stop()`             | `Function`            | 停止打字     |
-| `destroy()`          | `Function`            | 销毁实例     |
-| `onStart(callback)`  | `Function`            | 开始事件     |
-| `onStop(callback)`   | `Function`            | 停止事件     |
-| `onUpdate(callback)` | `Function`            | 更新事件     |
+| 属性                 | 类型                     | 说明         |
+| -------------------- | ------------------------ | ------------ |
+| `typedValue`         | `ComputedRef<string>`    | 已打字的文本 |
+| `progress`           | `ComputedRef<number>`    | 进度百分比   |
+| `isTyping`           | `Readonly<Ref<boolean>>` | 是否正在打字 |
+| `paused`             | `Readonly<Ref<boolean>>` | 是否已暂停   |
+| `ended`              | `Readonly<Ref<boolean>>` | 是否已结束   |
+| `typeIndex`          | `Readonly<Ref<number>>`  | 当前字符索引 |
+| `start()`            | `Function`               | 开始打字     |
+| `pause()`            | `Function`               | 暂停打字     |
+| `resume()`           | `Function`               | 恢复打字     |
+| `restart()`          | `Function`               | 重新开始打字 |
+| `stop()`             | `Function`               | 停止打字     |
+| `destroy()`          | `Function`               | 销毁实例     |
+| `onStart(callback)`  | `Function`               | 开始事件     |
+| `onStop(callback)`   | `Function`               | 停止事件     |
+| `onUpdate(callback)` | `Function`               | 更新事件     |
+
+> 源文本不再回传：它是入参的镜像，写入它不会回写源数据；状态类返回值均只读，统一通过 `start` / `pause` / `resume` / `restart` / `stop` 修改。
 
 ## 类型定义
 
@@ -95,12 +97,12 @@ export type TypeWriterOptions = {
 }
 
 export type UseTypeWriterReturns = {
-  value: Ref<string>
   typedValue: ComputedRef<string>
   progress: ComputedRef<number>
-  isTyping: Ref<boolean>
-  paused: Ref<boolean>
-  ended: Ref<boolean>
+  isTyping: Readonly<Ref<boolean>>
+  paused: Readonly<Ref<boolean>>
+  ended: Readonly<Ref<boolean>>
+  typeIndex: Readonly<Ref<number>>
   start: () => void
   pause: () => void
   resume: () => void

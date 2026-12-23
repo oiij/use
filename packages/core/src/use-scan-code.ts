@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
-import { createEventHook, tryOnScopeDispose, useEventListener } from '@vueuse/core'
+import { createEventHook, tryOnScopeDispose, useEventListener, useTimeoutFn } from '@vueuse/core'
 import { readonly, ref } from 'vue'
+import { isEditableElement } from './_utils'
 
 /**
  * 扫码输入配置选项
@@ -15,6 +16,11 @@ export type UseScanCodeOptions = {
    * 超过该间隔会丢弃缓冲区内容，重新开始识别，默认为 100
    */
   timeout?: number
+  /**
+   * 是否忽略在可编辑控件（input / textarea / select / contenteditable）中的按键，默认为 true
+   * 关闭后全局按键都会被识别，容易把正常打字误判为扫码
+   */
+  ignoreEditable?: boolean
 }
 
 /**
@@ -36,25 +42,19 @@ export type UseScanCodeOptions = {
  * ```
  */
 export function useScanCode(options: UseScanCodeOptions = {}): UseScanCodeReturns {
-  const { timeout = 100 } = options
+  const { timeout = 100, ignoreEditable = true } = options
 
   const codeRef = ref('')
   const scanning = ref(false)
 
   let buffer = ''
-  let timer: ReturnType<typeof setTimeout> | undefined
 
   const onScanEvent = createEventHook<string>()
 
-  function cancelTimer() {
-    if (timer) {
-      clearTimeout(timer)
-      timer = undefined
-    }
-  }
+  // 超时重置交由 useTimeoutFn 管理，句柄可随时取消，避免残留定时器改写缓冲区
+  const { start: startResetTimer, stop: stopResetTimer } = useTimeoutFn(reset, timeout, { immediate: false })
 
   function reset() {
-    cancelTimer()
     scanning.value = false
     buffer = ''
   }
@@ -74,10 +74,18 @@ export function useScanCode(options: UseScanCodeOptions = {}): UseScanCodeReturn
   }
 
   function onKeyDown(ev: KeyboardEvent) {
+    // 输入法组合过程中的按键不参与识别，避免候选词输入的字母被当成分片
+    if (ev.isComposing) {
+      return
+    }
+    if (ignoreEditable && isEditableElement(ev.target)) {
+      return
+    }
+
     const { key } = ev
 
     if (key === 'Enter') {
-      cancelTimer()
+      stopResetTimer()
       const value = buffer
       scanning.value = false
       buffer = ''
@@ -99,13 +107,12 @@ export function useScanCode(options: UseScanCodeOptions = {}): UseScanCodeReturn
     }
 
     buffer += key
-    cancelTimer()
-    timer = setTimeout(reset, timeout)
+    startResetTimer()
   }
 
   useEventListener('keydown', onKeyDown)
 
-  tryOnScopeDispose(cancelTimer)
+  tryOnScopeDispose(stopResetTimer)
 
   return {
     code: readonly(codeRef),

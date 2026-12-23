@@ -19,8 +19,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -42,20 +42,15 @@ yarn add @oiij/use
 
 #### 返回值
 
-| 属性          | 类型                       | 说明         |
-| ------------- | -------------------------- | ------------ |
-| `templateRef` | `TemplateRef<HTMLElement>` | 元素引用     |
-| `width`       | `ComputedRef<number>`      | 计算后的宽度 |
-| `height`      | `ComputedRef<number>`      | 计算后的高度 |
+| 属性     | 类型                  | 说明         |
+| -------- | --------------------- | ------------ |
+| `width`  | `ComputedRef<number>` | 计算后的宽度 |
+| `height` | `ComputedRef<number>` | 计算后的高度 |
 
 ## 类型定义
 
 ```ts
 export type UseAutoRatioReturns = {
-  /**
-   * 元素引用
-   */
-  templateRef: TemplateRef<HTMLElement> | undefined
   /**
    * 计算后的宽度
    */

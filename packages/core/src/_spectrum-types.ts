@@ -115,6 +115,8 @@ export type SpectrumCircleBarOptions = {
 
 /**
  * 环形线性频谱选项
+ *
+ * 起始角与结束角构成完整圆周时，波形首尾自动闭环，末尾一小段与开头做交叉淡化，接缝处半径连续。
  * @example
  * const options: SpectrumCircleLineOptions = { radius: 80, smoothness: 0.7, fill: true }
  */
@@ -172,7 +174,7 @@ export type SpectrumCommonOptions = {
    */
   shadow?: boolean
   /**
-   * 数据平滑系数 0-1，0 表示直接跟随原始数据，1 表示完全冻结
+   * 数据平滑系数 0-1，0 表示直接跟随原始数据，1 表示最强平滑（仍保留约 2% 的每帧跟随，不会完全静止）
    * @default 0.5
    */
   smoothing?: number

@@ -58,6 +58,10 @@ export function connectFiltersInSeries(filters: BiquadFilterNode[], startNode: A
   return current as BiquadFilterNode
 }
 
+/** 音频相关类型与工具：多参数事件钩子统一放在 `_utils`，这里再导出以保持音频模块内部的引用路径 */
+export type { MultiArgEventHook, MultiArgEventOn } from './_utils'
+export { asMultiArgEventHook } from './_utils'
+
 /**
  * 将音量值 clamp 到 [0, 1] 范围
  * @param volume 原始音量值

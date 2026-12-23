@@ -1,8 +1,10 @@
-import type { EventHookOn } from '@vueuse/core'
 import type { ComputedRef, Ref } from 'vue'
+import type { MultiArgEventOn } from './_utils'
 import type { LLMRequestOptions, UseLLMOptions } from './use-llm'
-import { createEventHook, tryOnScopeDispose, useDebounceFn } from '@vueuse/core'
-import { computed, reactive, ref, watch } from 'vue'
+import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
+import { computed, reactive, readonly, ref, watch } from 'vue'
+import { createPersistence, isPromise, resolveStorage } from './_llm-storage'
+import { asMultiArgEventHook } from './_utils'
 import { streamLLM } from './use-llm'
 
 /**
@@ -171,28 +173,6 @@ function createId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function isPromise<T>(value: unknown): value is Promise<T> {
-  return !!value && typeof (value as Promise<T>).then === 'function'
-}
-
-function resolveStorage(storage: ChatStorage | undefined): ChatStorageAdapter | null {
-  if (storage === false) {
-    return null
-  }
-  if (storage && typeof storage === 'object') {
-    return storage
-  }
-  if (typeof window === 'undefined') {
-    return null
-  }
-  try {
-    return storage === 'sessionStorage' ? window.sessionStorage : window.localStorage
-  }
-  catch {
-    return null
-  }
-}
-
 function normalizeSession(value: unknown): ChatSession | null {
   if (!value || typeof value !== 'object') {
     return null
@@ -308,14 +288,19 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
   const currentSessionId: Ref<string> = ref('')
   const runtimes = reactive<Record<string, ChatRuntime>>({})
 
-  const onChunkEvent = createEventHook<[delta: string, content: string, session: ChatSession]>()
-  const onReasoningEvent = createEventHook<[delta: string, reasoning: string, session: ChatSession]>()
-  const onDoneEvent = createEventHook<[message: ChatMessage, session: ChatSession]>()
-  const onErrorEvent = createEventHook<[error: Error, session: ChatSession]>()
+  const onChunkEvent = asMultiArgEventHook<[delta: string, content: string, session: ChatSession]>(createEventHook())
+  const onReasoningEvent = asMultiArgEventHook<[delta: string, reasoning: string, session: ChatSession]>(createEventHook())
+  const onDoneEvent = asMultiArgEventHook<[message: ChatMessage, session: ChatSession]>(createEventHook())
+  const onErrorEvent = asMultiArgEventHook<[error: Error, session: ChatSession]>(createEventHook())
 
-  let hydrated = false
-  // 落盘做 300ms 防抖，交给 @vueuse/core 管理定时器与清理
-  const persistDebounced = useDebounceFn(() => write(), 300)
+  let locallyEdited = false
+  // 持久化控制器，ready 表示异步恢复是否完成，未完成前不落盘
+  const persistence = createPersistence({
+    storage,
+    storageKey: config.storageKey,
+    serialize: () => snapshot(),
+  })
+  const ready = persistence.ready
 
   const currentSession = computed(() => sessions.value.find(session => session.id === currentSessionId.value))
   const messages = computed(() => currentSession.value?.messages ?? ([] as ChatMessage[]))
@@ -383,6 +368,61 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     return createSession()
   }
 
+  function snapshot() {
+    return JSON.stringify({
+      version: 1,
+      currentSessionId: currentSessionId.value,
+      sessions: sessions.value,
+    } satisfies PersistedChat)
+  }
+
+  function hydrate() {
+    if (!storage) {
+      persistence.markReady()
+      return
+    }
+    try {
+      const raw = storage.getItem(config.storageKey)
+      if (isPromise<string | null>(raw)) {
+        raw
+          .then((value) => {
+            restore(value)
+            persistence.markReady()
+          })
+          .catch(() => {
+            persistence.markReady()
+          })
+        return
+      }
+      restore(raw)
+      persistence.markReady()
+    }
+    catch {
+      persistence.markReady()
+    }
+  }
+
+  const initialSession = buildSession(undefined, options?.messages ?? [])
+  sessions.value = [initialSession]
+  currentSessionId.value = initialSession.id
+  ensureRuntime(initialSession.id)
+  hydrate()
+
+  /**
+   * 初始会话是否仍未被用户改动
+   * 用于判断异步恢复回来时能否整体替换，避免覆盖用户已发送的内容
+   */
+  function isPristine() {
+    const session = sessions.value[0]
+    return !locallyEdited
+      && sessions.value.length === 1
+      && !!session
+      && session.id === initialSession.id
+      && session.messages.length === initialSession.messages.length
+      && session.title === initialSession.title
+      && currentSessionId.value === initialSession.id
+  }
+
   function restore(raw: string | null | undefined) {
     if (!raw) {
       return false
@@ -398,10 +438,19 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
       if (!list.length) {
         return false
       }
-      sessions.value = list
       for (const session of list) {
         ensureRuntime(session.id)
       }
+      // 恢复完成前用户已经发过消息或建过会话：保留当前状态，只把历史会话按 id 去重追加，避免覆盖用户刚产生的内容
+      if (!isPristine()) {
+        const existing = new Set(sessions.value.map(session => session.id))
+        const restored = list.filter(session => !existing.has(session.id))
+        if (restored.length) {
+          sessions.value = [...sessions.value, ...restored]
+        }
+        return true
+      }
+      sessions.value = list
       currentSessionId.value = list.some(session => session.id === data.currentSessionId)
         ? data.currentSessionId!
         : list[0]!.id
@@ -412,67 +461,13 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     }
   }
 
-  function snapshot() {
-    return JSON.stringify({
-      version: 1,
-      currentSessionId: currentSessionId.value,
-      sessions: sessions.value,
-    } satisfies PersistedChat)
-  }
-
-  function write() {
-    if (!storage || !hydrated) {
-      return
-    }
-    try {
-      const result = storage.setItem(config.storageKey, snapshot())
-      if (isPromise(result)) {
-        result.catch(() => {})
-      }
-    }
-    catch {}
-  }
-
-  function persist() {
-    if (!storage || !hydrated) {
-      return
-    }
-    persistDebounced()
-  }
-
-  function hydrate() {
-    if (!storage) {
-      hydrated = true
-      return
-    }
-    try {
-      const raw = storage.getItem(config.storageKey)
-      if (isPromise<string | null>(raw)) {
-        raw
-          .then((value) => {
-            restore(value)
-            hydrated = true
-          })
-          .catch(() => {
-            hydrated = true
-          })
-        return
-      }
-      restore(raw)
-      hydrated = true
-    }
-    catch {
-      hydrated = true
-    }
-  }
-
-  const initialSession = buildSession(undefined, options?.messages ?? [])
-  sessions.value = [initialSession]
-  currentSessionId.value = initialSession.id
-  ensureRuntime(initialSession.id)
-  hydrate()
-
-  watch([sessions, currentSessionId], persist, { deep: true })
+  watch(
+    () => [
+      currentSessionId.value,
+      sessions.value.map(session => `${session.id}:${session.title}:${session.messages.length}:${session.updatedAt}`).join('|'),
+    ],
+    () => persistence.schedule(),
+  )
 
   function abortSession(id: string) {
     const runtime = runtimes[id]
@@ -806,6 +801,7 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     message.content = content
     message.status = 'done'
     session.updatedAt = Date.now()
+    locallyEdited = true
     if (!resend || message.role !== 'user') {
       return
     }
@@ -857,7 +853,7 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     ensureRuntime(session.id)
     currentSessionId.value = session.id
     trimSessions()
-    persist()
+    persistence.schedule()
     return session
   }
 
@@ -911,7 +907,7 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
         createSession()
       }
     }
-    persist()
+    persistence.schedule()
   }
 
   /**
@@ -982,14 +978,13 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
     for (const id of Object.keys(runtimes)) {
       abortSession(id)
     }
-    if (persistDebounced.isPending) {
-      persistDebounced.flush()
-    }
   })
 
+  // 会话列表保留可写以便恢复/导入；当前会话切换与就绪标记只读，统一走 switchSession / 内部持久化
   return {
     sessions,
-    currentSessionId,
+    currentSessionId: readonly(currentSessionId),
+    ready: readonly(ready),
     currentSession,
     messages,
     lastMessage,
@@ -1027,10 +1022,12 @@ export function useChat(options?: UseChatOptions): UseChatReturns {
  * const chat: UseChatReturns = useChat({ apiKey: 'sk-xxx' })
  */
 export type UseChatReturns = {
-  /** 会话列表 */
+  /** 会话列表（可写，可恢复/导入历史） */
   sessions: Ref<ChatSession[]>
-  /** 当前会话标识 */
-  currentSessionId: Ref<string>
+  /** 当前会话标识（只读，切换请调用 switchSession） */
+  currentSessionId: Readonly<Ref<string>>
+  /** 持久化是否已完成恢复（只读；异步存储适配器下需等待该值为 true 再展示消息） */
+  ready: Readonly<Ref<boolean>>
   /** 当前会话 */
   currentSession: ComputedRef<ChatSession | undefined>
   /** 当前会话消息列表 */
@@ -1078,11 +1075,11 @@ export type UseChatReturns = {
   /** 更新配置 */
   setOptions: (next: Partial<Omit<UseChatOptions, 'messages' | 'storage'>>) => void
   /** 正文增量事件 */
-  onChunk: EventHookOn<[delta: string, content: string, session: ChatSession]>
+  onChunk: MultiArgEventOn<[delta: string, content: string, session: ChatSession]>
   /** 思考/推理增量事件 */
-  onReasoning: EventHookOn<[delta: string, reasoning: string, session: ChatSession]>
+  onReasoning: MultiArgEventOn<[delta: string, reasoning: string, session: ChatSession]>
   /** 请求完成事件 */
-  onDone: EventHookOn<[message: ChatMessage, session: ChatSession]>
+  onDone: MultiArgEventOn<[message: ChatMessage, session: ChatSession]>
   /** 请求失败事件 */
-  onError: EventHookOn<[error: Error, session: ChatSession]>
+  onError: MultiArgEventOn<[error: Error, session: ChatSession]>
 }

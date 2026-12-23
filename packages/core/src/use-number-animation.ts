@@ -145,7 +145,10 @@ export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: Numbe
     onProgressEvent.trigger(currentValue.value)
   }, { immediate: false })
 
-  const value = computed(() => currentValue.value.toFixed(precision))
+  /** 当前值（数值，按 precision 归整） */
+  const value = computed(() => Number(currentValue.value.toFixed(precision)))
+  /** 当前值的文本形式（按 precision 补零） */
+  const valueText = computed(() => currentValue.value.toFixed(precision))
 
   /**
    * 运行动画
@@ -270,6 +273,7 @@ export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: Numbe
 
   return {
     value,
+    valueText,
     targetValue,
     isActive,
     run,
@@ -290,8 +294,10 @@ export function useNumberAnimation(to: MaybeRefOrGetter<number>, options?: Numbe
  * const animation: UseNumberAnimationReturns = useNumberAnimation(100)
  */
 export type UseNumberAnimationReturns = {
-  /** 当前值（按 precision 格式化后的字符串） */
-  value: ComputedRef<string>
+  /** 当前值（数值，已按 precision 归整） */
+  value: ComputedRef<number>
+  /** 当前值的文本形式（按 precision 保留小数位，适合直接渲染） */
+  valueText: ComputedRef<string>
   /** 目标值 */
   targetValue: Ref<number>
   /** 动画是否进行中 */

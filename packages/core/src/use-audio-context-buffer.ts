@@ -1,10 +1,17 @@
 import type { EventHookOn } from '@vueuse/core'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
-import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref, shallowRef, watchEffect } from 'vue'
+import type { BufferGraph } from './_audio-buffer-graph'
+import { createEventHook, tryOnScopeDispose, useRafFn, useTimeoutFn } from '@vueuse/core'
+import { computed, readonly, ref, shallowRef, watch } from 'vue'
+import { createBufferGraph } from './_audio-buffer-graph'
 import {
-  connectFiltersInSeries,
-  createEQFilters,
+  collectEQFrequencies,
+  getFilterGain,
+  readFrequencyData,
+  setFilterGain,
+} from './_audio-graph'
+import {
+  clampVolume,
   DEFAULT_FADE_DURATION,
   EQ_FREQUENCIES,
   formatTime,
@@ -35,8 +42,8 @@ export type AudioContextBufferOptions = {
    */
   analyser?: boolean
   /**
-   * 默认音量（0-100）
-   * @default 80
+   * 默认音量（0-1）
+   * @default 0.8
    */
   volume?: number
   /**
@@ -54,6 +61,9 @@ export type AudioContextBufferOptions = {
  * 音频上下文缓冲区管理
  *
  * 用于管理音频缓冲区的加载、播放、暂停、停止等操作，支持音量控制、播放速率调整、均衡器等功能
+ *
+ * AudioContext 与各音频节点在首次播放或访问时才会创建，因此在 SSR 环境调用本身不会触发浏览器 API；
+ * 服务端渲染时请避免在 setup 中直接访问节点或调用 playBuffer()
  *
  * @param options 配置选项
  * @returns 返回的状态和方法
@@ -74,7 +84,7 @@ export type AudioContextBufferOptions = {
  *   toggle
  * } = useAudioContextBuffer({
  *   analyser: true,
- *   volume: 70,
+ *   volume: 0.7,
  *   fadeOptions: { fade: true, duration: 0.5 }
  * })
  *
@@ -86,25 +96,14 @@ export type AudioContextBufferOptions = {
  * ```
  */
 export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseAudioContextBufferReturns {
-  const { analyser = false, volume: defaultVolume = 80, playbackRate: defaultPlaybackRate = 1, fadeOptions } = options ?? {}
+  const { analyser = false, volume: defaultVolume = 0.8, playbackRate: defaultPlaybackRate = 1, fadeOptions } = options ?? {}
 
   const defaultFadeOptions = typeof fadeOptions === 'boolean' ? { fade: true, duration: DEFAULT_FADE_DURATION } : fadeOptions ?? {}
 
-  const audioContext = new AudioContext()
+  let graph: BufferGraph | null = null
+
   const audioBuffer = shallowRef<AudioBuffer>()
   const bufferSource = shallowRef<AudioBufferSourceNode | null>(null)
-  const gainNode = audioContext.createGain()
-  const analyserNode = audioContext.createAnalyser()
-  analyserNode.fftSize = 2048
-  const bufferLength = analyserNode.frequencyBinCount
-  const unit8Array = new Uint8Array(bufferLength)
-
-  const filters = createEQFilters(audioContext)
-  const filterNode = connectFiltersInSeries(filters, gainNode)
-
-  gainNode.connect(filterNode)
-  filterNode.connect(analyserNode)
-  analyserNode.connect(audioContext.destination)
 
   const onVolumeUpdateEv = createEventHook<void>()
   const onRateUpdateEv = createEventHook<void>()
@@ -115,10 +114,7 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
   const onDurationUpdateEv = createEventHook<void>()
   const onByteTimeDomainDataEv = createEventHook<Uint8Array>()
 
-  const status = ref<AudioContextState>(audioContext.state)
-  audioContext.addEventListener('statechange', () => {
-    status.value = audioContext.state
-  })
+  const status = ref<AudioContextState>('running')
 
   const playing = ref(false)
   const paused = ref(false)
@@ -128,11 +124,11 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
   const pauseFlag = ref(0)
 
   const currentTimeRaw = ref(0)
-  const currentTime = computed(() => formatTime(currentTimeRaw.value))
+  const currentTime = computed(() => Number(currentTimeRaw.value.toFixed(2)))
   const currentTimeText = computed(() => formatTime(currentTimeRaw.value))
 
   const durationRaw = ref(0)
-  const duration = computed(() => formatTime(durationRaw.value))
+  const duration = computed(() => Number(durationRaw.value.toFixed(2)))
   const durationText = computed(() => formatTime(durationRaw.value))
 
   const progressRaw = ref(0)
@@ -142,43 +138,64 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
   const cachedDurationText = computed(() => formatTime(cachedDuration.value))
   const cachedProgress = ref(0)
 
-  const volume = ref(defaultVolume)
-  gainNode.gain.value = volume.value / 100
+  const volume = ref(clampVolume(defaultVolume))
+  const playbackRate = ref(defaultPlaybackRate)
+  const detune = ref(0)
+
+  /**
+   * 获取（必要时创建）音频图
+   * @returns 音频上下文与各音频节点
+   */
+  function ensureGraph(): BufferGraph {
+    if (!graph) {
+      graph = createBufferGraph({
+        initialVolume: volume.value,
+        onStateChange: (state) => {
+          status.value = state
+        },
+      })
+      status.value = graph.audioContext.state
+    }
+    return graph
+  }
+
+  /**
+   * 把音量写入增益节点
+   * 音频图尚未创建时为空操作，建图时会用当前音量初始化
+   * @param value 音量（0-1）
+   */
+  function applyVolume(value: number) {
+    if (!graph) {
+      return
+    }
+    const { audioContext, gainNode } = graph
+    gainNode.gain.cancelScheduledValues(audioContext.currentTime)
+    gainNode.gain.setValueAtTime(clampVolume(value), audioContext.currentTime)
+    onVolumeUpdateEv.trigger()
+  }
 
   /**
    * 设置音量
    *
-   * @param volume 音量值（0-100）
+   * 只写入内部状态，实际增益由内部 watch 同步到音频节点，
+   * 因此 `volume` 对外只读也能保证状态与节点一致
+   * @param value 音量值（0-1）
    *
    * @example
    * ```ts
    * const { setVolume } = useAudioContextBuffer()
-   * setVolume(50)
+   * setVolume(0.5)
    * ```
    */
-  function setVolume(volume: number) {
-    gainNode.gain.cancelScheduledValues(audioContext.currentTime)
-    gainNode.gain.setValueAtTime(Math.max(0, Math.min(100, volume)) / 100, audioContext.currentTime)
-    onVolumeUpdateEv.trigger()
+  function setVolume(value: number) {
+    volume.value = clampVolume(value)
   }
 
-  watchEffect(() => {
-    setVolume(volume.value)
-  })
-
-  const detune = ref(0)
-  watchEffect(() => {
-    if (bufferSource.value) {
-      bufferSource.value.detune.value = detune.value
-    }
-  })
-
-  const playbackRate = ref(defaultPlaybackRate)
+  watch(volume, value => applyVolume(value))
 
   /**
    * 设置播放速率
-   *
-   * @param playbackRate 播放速率
+   * @param rate 播放速率
    *
    * @example
    * ```ts
@@ -186,57 +203,122 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * setPlaybackRate(1.5)
    * ```
    */
-  function setPlaybackRate(playbackRate: number) {
+  function setPlaybackRate(rate: number) {
+    playbackRate.value = rate
+  }
+
+  watch(playbackRate, (value) => {
     if (bufferSource.value) {
-      bufferSource.value.playbackRate.value = playbackRate
+      bufferSource.value.playbackRate.value = value
     }
     onRateUpdateEv.trigger()
-  }
-
-  watchEffect(() => {
-    setPlaybackRate(playbackRate.value)
   })
 
-  function getByteTimeDomainData() {
-    if (analyser) {
-      analyserNode.getByteTimeDomainData(unit8Array)
-      onByteTimeDomainDataEv.trigger(unit8Array)
-      requestAnimationFrame(getByteTimeDomainData)
-    }
+  /**
+   * 设置音高偏移
+   * @param value 音高偏移（音分）
+   *
+   * @example
+   * ```ts
+   * const { setDetune } = useAudioContextBuffer()
+   * setDetune(-200)
+   * ```
+   */
+  function setDetune(value: number) {
+    detune.value = value
   }
 
+  watch(detune, (value) => {
+    if (bufferSource.value) {
+      bufferSource.value.detune.value = value
+    }
+  })
+
+  /**
+   * 淡入淡出定时器
+   * 暂停/恢复的延迟动作统一由可取消的定时器持有句柄，避免淡入淡出互相打断后仍执行旧回调
+   */
+  const fadeDelay = ref(0)
+  let fadeTask: (() => void) | null = null
+  const { start: startFadeTimer, stop: stopFadeTimer } = useTimeoutFn(() => {
+    const task = fadeTask
+    fadeTask = null
+    task?.()
+  }, fadeDelay, { immediate: false })
+
+  /**
+   * 在淡入淡出结束后执行动作
+   * @param duration 淡入淡出持续时间（秒）
+   * @param task 延迟执行的动作
+   */
+  function runAfterFade(duration: number, task: () => void) {
+    stopFadeTimer()
+    fadeTask = task
+    fadeDelay.value = Math.max(0, duration * 1000)
+    startFadeTimer()
+  }
+
+  /**
+   * 播放期间的单帧更新：时域数据与播放进度
+   * 循环由 useRafFn 管理，暂停、停止、销毁时统一暂停，不再常驻
+   */
+  const { resume: resumeFrames, pause: pauseFrames } = useRafFn(() => updateFrame(), { immediate: false })
+
+  /**
+   * 单帧更新
+   * 时域数据每帧新建数组，订阅者保存引用不会被后续帧覆盖
+   */
+  function updateFrame() {
+    if (!graph) {
+      return
+    }
+    if (analyser) {
+      const { analyserNode } = graph
+      const data = new Uint8Array(analyserNode.frequencyBinCount)
+      analyserNode.getByteTimeDomainData(data)
+      onByteTimeDomainDataEv.trigger(data)
+    }
+    updateDuration()
+  }
+
+  /**
+   * 更新播放位置与进度
+   * 由统一的 rAF 循环驱动，播放结束时自动暂停循环
+   */
   function updateDuration() {
-    if (!playing.value || durationRaw.value === 0) {
+    if (!graph || !playing.value || durationRaw.value === 0) {
       return
     }
 
-    const _currentTime = audioContext.currentTime - startFlag.value
+    const _currentTime = graph.audioContext.currentTime - startFlag.value
     if (_currentTime >= durationRaw.value) {
       playing.value = false
       ended.value = true
+      pauseFrames()
       onEndedEv.trigger()
       return
     }
     currentTimeRaw.value = _currentTime
     progressRaw.value = (_currentTime / durationRaw.value) * 100
     onTimeUpdateEv.trigger()
-    requestAnimationFrame(updateDuration)
   }
 
   function createBufferSourceNode(audioBuffer: AudioBuffer) {
-    const bufferSource = audioContext.createBufferSource()
-    bufferSource.buffer = audioBuffer
-    bufferSource.detune.value = detune.value
-    bufferSource.playbackRate.value = playbackRate.value
-    bufferSource.connect(gainNode)
+    const { audioContext, gainNode } = ensureGraph()
+    const source = audioContext.createBufferSource()
+    source.buffer = audioBuffer
+    source.detune.value = detune.value
+    source.playbackRate.value = playbackRate.value
+    source.connect(gainNode)
 
-    bufferSource.onended = () => {
+    source.onended = () => {
       playing.value = false
       ended.value = true
+      pauseFrames()
       onEndedEv.trigger()
     }
 
-    return bufferSource
+    return source
   }
 
   /**
@@ -251,17 +333,19 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function setCurrentTime(time: number) {
-    if (audioBuffer.value) {
-      const targetDuration = Math.max(0, Math.min(time, durationRaw.value))
-      bufferSource.value?.stop()
-      bufferSource.value = createBufferSourceNode(audioBuffer.value)
-      bufferSource.value.start(0, targetDuration)
-      startFlag.value = audioContext.currentTime - targetDuration
-      currentTimeRaw.value = targetDuration
-      if (!playing.value) {
-        pauseFlag.value = targetDuration
-        audioContext.suspend()
-      }
+    if (!audioBuffer.value) {
+      return
+    }
+    const { audioContext } = ensureGraph()
+    const targetDuration = Math.max(0, Math.min(time, durationRaw.value))
+    bufferSource.value?.stop()
+    bufferSource.value = createBufferSourceNode(audioBuffer.value)
+    bufferSource.value.start(0, targetDuration)
+    startFlag.value = audioContext.currentTime - targetDuration
+    currentTimeRaw.value = targetDuration
+    if (!playing.value) {
+      pauseFlag.value = targetDuration
+      audioContext.suspend()
     }
   }
 
@@ -299,6 +383,7 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    */
   async function playBuffer(arrayBuffer: Uint8Array) {
     try {
+      const { audioContext } = ensureGraph()
       audioBuffer.value = await audioContext.decodeAudioData(arrayBuffer.buffer as ArrayBuffer)
       cachedDuration.value = audioBuffer.value.duration
       cachedProgress.value = 100
@@ -321,26 +406,28 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function play() {
-    if (audioBuffer.value) {
-      bufferSource.value?.stop()
-      bufferSource.value = createBufferSourceNode(audioBuffer.value)
-      bufferSource.value.start(0)
-
-      playing.value = true
-      paused.value = false
-      ended.value = false
-
-      durationRaw.value = audioBuffer.value.duration
-      startFlag.value = audioContext.currentTime
-      pauseFlag.value = 0
-
-      if (audioContext.state === 'suspended') {
-        audioContext.resume()
-      }
-
-      onPlayingEv.trigger()
-      updateDuration()
+    if (!audioBuffer.value) {
+      return
     }
+    const { audioContext } = ensureGraph()
+    bufferSource.value?.stop()
+    bufferSource.value = createBufferSourceNode(audioBuffer.value)
+    bufferSource.value.start(0)
+
+    playing.value = true
+    paused.value = false
+    ended.value = false
+
+    durationRaw.value = audioBuffer.value.duration
+    startFlag.value = audioContext.currentTime
+    pauseFlag.value = 0
+
+    if (audioContext.state === 'suspended') {
+      audioContext.resume()
+    }
+
+    onPlayingEv.trigger()
+    resumeFrames()
   }
 
   /**
@@ -357,21 +444,31 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    */
   function pause(options?: AudioContextBufferFadeOptions) {
     const { fade = true, duration = DEFAULT_FADE_DURATION } = options ?? defaultFadeOptions
+    if (!graph) {
+      return
+    }
+    const { audioContext, gainNode } = graph
     if (fade) {
       const currentTime = audioContext.currentTime
       gainNode.gain.cancelScheduledValues(currentTime)
       gainNode.gain.setValueAtTime(gainNode.gain.value, currentTime)
       gainNode.gain.exponentialRampToValueAtTime(0.0001, currentTime + duration)
-      setTimeout(() => {
-        audioContext.suspend()
-        pauseFlag.value = audioContext.currentTime - startFlag.value
+      runAfterFade(duration, () => {
+        if (!graph) {
+          return
+        }
+        graph.audioContext.suspend()
+        pauseFrames()
+        pauseFlag.value = graph.audioContext.currentTime - startFlag.value
         playing.value = false
         paused.value = true
         onPausedEv.trigger()
-      }, duration * 1000)
+      })
       return
     }
+    stopFadeTimer()
     audioContext.suspend()
+    pauseFrames()
     pauseFlag.value = audioContext.currentTime - startFlag.value
     playing.value = false
     paused.value = true
@@ -395,28 +492,36 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
       play()
       return
     }
+    if (!graph) {
+      return
+    }
     const { fade = true, duration = DEFAULT_FADE_DURATION } = options ?? defaultFadeOptions
     if (fade) {
+      const { audioContext, gainNode } = graph
       const currentTime = audioContext.currentTime
       gainNode.gain.cancelScheduledValues(currentTime)
       gainNode.gain.setValueAtTime(0.0001, currentTime)
-      gainNode.gain.exponentialRampToValueAtTime(volume.value / 100, currentTime + duration)
-      setTimeout(() => {
-        audioContext.resume()
-        startFlag.value = audioContext.currentTime - pauseFlag.value
+      gainNode.gain.exponentialRampToValueAtTime(Math.max(volume.value, 0.0001), currentTime + duration)
+      runAfterFade(duration, () => {
+        if (!graph) {
+          return
+        }
+        graph.audioContext.resume()
+        startFlag.value = graph.audioContext.currentTime - pauseFlag.value
         playing.value = true
         paused.value = false
         onPlayingEv.trigger()
-        updateDuration()
-      }, duration * 1000)
+        resumeFrames()
+      })
       return
     }
-    audioContext.resume()
-    startFlag.value = audioContext.currentTime - pauseFlag.value
+    stopFadeTimer()
+    graph.audioContext.resume()
+    startFlag.value = graph.audioContext.currentTime - pauseFlag.value
     playing.value = true
     paused.value = false
     onPlayingEv.trigger()
-    updateDuration()
+    resumeFrames()
   }
 
   /**
@@ -429,10 +534,14 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function stop() {
+    stopFadeTimer()
     bufferSource.value?.stop()
+    bufferSource.value = null
+    pauseFrames()
     pauseFlag.value = 0
     startFlag.value = 0
     currentTimeRaw.value = 0
+    progressRaw.value = 0
     playing.value = false
     paused.value = false
     ended.value = true
@@ -468,9 +577,8 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function getFrequencyData() {
-    const frequencyData = new Uint8Array(analyserNode.frequencyBinCount)
-    analyserNode.getByteFrequencyData(frequencyData)
-    return frequencyData
+    const { analyserNode } = ensureGraph()
+    return readFrequencyData(analyserNode)
   }
 
   /**
@@ -486,9 +594,7 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function setEQFrequency(index: number, value: number) {
-    if (filters[index]) {
-      filters[index].gain.value = value
-    }
+    setFilterGain(ensureGraph().filters, index, value)
   }
 
   /**
@@ -504,7 +610,7 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function getEQFrequency(index: number) {
-    return filters[index]?.gain.value ?? 0
+    return getFilterGain(graph?.filters, index)
   }
 
   /**
@@ -519,14 +625,12 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function getEQFrequencies() {
-    return EQ_FREQUENCIES.map((freq, index) => ({
-      frequency: freq,
-      gain: getEQFrequency(index),
-    }))
+    return collectEQFrequencies(graph?.filters)
   }
 
   /**
    * 销毁音频上下文和相关资源
+   * 停止播放、暂停逐帧循环、断开所有节点并关闭上下文
    *
    * @example
    * ```ts
@@ -535,15 +639,24 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
    * ```
    */
   function destroy() {
-    stop()
+    stopFadeTimer()
+    pauseFrames()
+    bufferSource.value?.stop()
     bufferSource.value = null
-    audioContext.close().catch((error) => {
+    playing.value = false
+    if (!graph) {
+      return
+    }
+    const { audioContext, gainNode, analyserNode, filterNode } = graph
+    graph = null
+    gainNode.disconnect()
+    filterNode.disconnect()
+    analyserNode.disconnect()
+    audioContext.close().then(() => {
+      status.value = 'closed'
+    }).catch((error) => {
       console.error('useAudioContextBuffer:destroy error:', error)
     })
-  }
-
-  if (analyser) {
-    getByteTimeDomainData()
   }
 
   tryOnScopeDispose(() => {
@@ -552,37 +665,43 @@ export function useAudioContextBuffer(options?: AudioContextBufferOptions): UseA
 
   return {
     eqFrequencies: EQ_FREQUENCIES,
-    audioContext,
+    get audioContext() {
+      return ensureGraph().audioContext
+    },
     audioBuffer,
     bufferSource,
-    gainNode,
-    analyserNode,
-    filters,
-    filterNode,
-    status,
-    volume,
+    get gainNode() {
+      return ensureGraph().gainNode
+    },
+    get analyserNode() {
+      return ensureGraph().analyserNode
+    },
+    get filters() {
+      return ensureGraph().filters
+    },
+    get filterNode() {
+      return ensureGraph().filterNode
+    },
+    status: readonly(status),
+    volume: readonly(volume),
     setVolume,
-    playbackRate,
+    playbackRate: readonly(playbackRate),
     setPlaybackRate,
-    detune,
-    playing,
-    paused,
-    ended,
-    startFlag,
-    pauseFlag,
-    currentTimeRaw,
+    detune: readonly(detune),
+    setDetune,
+    playing: readonly(playing),
+    paused: readonly(paused),
+    ended: readonly(ended),
     currentTime,
     currentTimeText,
     setCurrentTime,
-    durationRaw,
     duration,
     durationText,
-    progressRaw,
     progress,
     setProgress,
-    cachedDuration,
+    cachedDuration: readonly(cachedDuration),
     cachedDurationText,
-    cachedProgress,
+    cachedProgress: readonly(cachedProgress),
     playBuffer,
     play,
     pause,
@@ -628,54 +747,46 @@ export type UseAudioContextBufferReturns = {
   filters: BiquadFilterNode[]
   /** 均衡器链末端节点 */
   filterNode: BiquadFilterNode
-  /** 音频上下文状态 */
-  status: Ref<AudioContextState>
-  /** 音量（0-100） */
-  volume: Ref<number>
-  /** 设置音量（0-100） */
-  setVolume: (volume: number) => void
-  /** 播放速率 */
-  playbackRate: Ref<number>
+  /** 音频上下文状态（只读，由上下文 statechange 事件同步） */
+  status: Readonly<Ref<AudioContextState>>
+  /** 音量（0-1，只读，通过 setVolume 修改） */
+  volume: Readonly<Ref<number>>
+  /** 设置音量（0-1） */
+  setVolume: (value: number) => void
+  /** 播放速率（只读，通过 setPlaybackRate 修改） */
+  playbackRate: Readonly<Ref<number>>
   /** 设置播放速率 */
-  setPlaybackRate: (playbackRate: number) => void
-  /** 音高偏移（音分） */
-  detune: Ref<number>
-  /** 是否正在播放 */
-  playing: Ref<boolean>
-  /** 是否已暂停 */
-  paused: Ref<boolean>
-  /** 是否已结束 */
-  ended: Ref<boolean>
-  /** 播放开始时间戳 */
-  startFlag: Ref<number>
-  /** 暂停时间戳 */
-  pauseFlag: Ref<number>
-  /** 当前播放时间原始值（秒） */
-  currentTimeRaw: Ref<number>
-  /** 当前播放时间文本（mm:ss） */
-  currentTime: ComputedRef<string>
+  setPlaybackRate: (rate: number) => void
+  /** 音高偏移（音分，只读，通过 setDetune 修改） */
+  detune: Readonly<Ref<number>>
+  /** 设置音高偏移（音分） */
+  setDetune: (value: number) => void
+  /** 是否正在播放（只读） */
+  playing: Readonly<Ref<boolean>>
+  /** 是否已暂停（只读） */
+  paused: Readonly<Ref<boolean>>
+  /** 是否已结束（只读） */
+  ended: Readonly<Ref<boolean>>
+  /** 当前播放时间（秒，保留两位小数） */
+  currentTime: ComputedRef<number>
   /** 当前播放时间文本（mm:ss） */
   currentTimeText: ComputedRef<string>
   /** 设置当前播放时间（秒） */
   setCurrentTime: (time: number) => void
-  /** 音频总时长原始值（秒） */
-  durationRaw: Ref<number>
-  /** 音频总时长文本（mm:ss） */
-  duration: ComputedRef<string>
+  /** 音频总时长（秒，保留两位小数） */
+  duration: ComputedRef<number>
   /** 音频总时长文本（mm:ss） */
   durationText: ComputedRef<string>
-  /** 播放进度原始值（0-100） */
-  progressRaw: Ref<number>
   /** 播放进度（0-100，取整） */
   progress: ComputedRef<number>
   /** 设置播放进度（0-100） */
   setProgress: (val: number) => void
-  /** 已缓存时长（秒） */
-  cachedDuration: Ref<number>
+  /** 已缓存时长（秒，只读） */
+  cachedDuration: Readonly<Ref<number>>
   /** 已缓存时长文本（mm:ss） */
   cachedDurationText: ComputedRef<string>
-  /** 已缓存进度（0-100） */
-  cachedProgress: Ref<number>
+  /** 已缓存进度（0-100，只读） */
+  cachedProgress: Readonly<Ref<number>>
   /** 解码并播放音频缓冲区 */
   playBuffer: (arrayBuffer: Uint8Array) => Promise<void>
   /** 开始播放 */

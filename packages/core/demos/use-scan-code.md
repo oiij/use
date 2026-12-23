@@ -19,8 +19,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -28,9 +28,18 @@ yarn add @oiij/use
 
 ## API
 
-### `useScanCode()`
+### `useScanCode(options?)`
 
 监听扫码枪输入。
+
+#### 参数
+
+| 选项             | 类型      | 默认值 | 说明                                                                     |
+| ---------------- | --------- | ------ | ------------------------------------------------------------------------ |
+| `timeout`        | `number`  | `100`  | 两次按键输入之间允许的最大间隔（毫秒），超时会丢弃缓冲区重新识别         |
+| `ignoreEditable` | `boolean` | `true` | 是否忽略在 `input` / `textarea` / `select` / `contenteditable` 中的按键  |
+
+输入法组合（`isComposing`）过程中的按键始终会被忽略，不会进入缓冲区。
 
 #### 返回值
 
@@ -43,6 +52,17 @@ yarn add @oiij/use
 ## 类型定义
 
 ```ts
+export type UseScanCodeOptions = {
+  /**
+   * 两次按键输入之间允许的最大间隔（毫秒）
+   */
+  timeout?: number
+  /**
+   * 是否忽略在可编辑控件中的按键
+   */
+  ignoreEditable?: boolean
+}
+
 export type UseScanCodeReturns = {
   /**
    * 扫码结果

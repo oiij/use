@@ -1,8 +1,17 @@
-import type { EventHookOn, UseRafFnCallbackArguments } from '@vueuse/core'
+import type { UseRafFnCallbackArguments } from '@vueuse/core'
 import type { ComputedRef, Ref } from 'vue'
-import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
-import { readonly } from 'vue'
+import type { MultiArgEventOn } from './_audio-shared'
+import { tryOnScopeDispose, useEventListener, useTimeoutFn } from '@vueuse/core'
+import { readonly, ref } from 'vue'
 import { createAudioElementPlayback } from './_audio-element-playback'
+import {
+  assertAudioGraphAvailable,
+  collectEQFrequencies,
+  createAnalyserNode,
+  getFilterGain,
+  readFrequencyData,
+  setFilterGain,
+} from './_audio-graph'
 import {
   clampVolume,
   connectFiltersInSeries,
@@ -10,6 +19,12 @@ import {
   DEFAULT_FADE_DURATION,
   EQ_FREQUENCIES,
 } from './_audio-shared'
+
+/**
+ * 淡入淡出的最低增益
+ * exponentialRampToValueAtTime 的起止值不能为 0，统一用该值代替静音
+ */
+const MIN_GAIN = 0.0001
 
 /**
  * 音频上下文淡入淡出选项
@@ -101,36 +116,63 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
     ? { fade: true, duration: DEFAULT_FADE_DURATION }
     : fade ?? {}
 
-  const audioContext = new AudioContext()
+  /** 浏览器音频图，延后到首次使用时创建，setup 阶段不会触碰 Web Audio API */
+  type AudioGraph = {
+    audioContext: AudioContext
+    audioElement: HTMLAudioElement
+    sourceNode: MediaElementAudioSourceNode
+    gainNode: GainNode
+    analyserNode: AnalyserNode
+    filters: BiquadFilterNode[]
+    filterNode: BiquadFilterNode
+  }
 
-  const audioElement = new Audio()
-  audioElement.crossOrigin = 'anonymous'
+  let graph: AudioGraph | null = null
+  /** 建图后的初始化回调，在 ref 状态就绪后注入，避免 ensureGraph 提前引用 ref */
+  let applyInitialState: ((created: AudioGraph) => void) | null = null
 
-  const sourceNode = audioContext.createMediaElementSource(audioElement)
+  /**
+   * 获取（必要时创建）音频图
+   * 服务端渲染时禁止访问节点，调用前请确保运行在浏览器环境
+   * @returns 音频上下文、元素与各音频节点
+   */
+  function ensureGraph(): AudioGraph {
+    if (graph) {
+      return graph
+    }
+    assertAudioGraphAvailable('useAudioContext', true)
+    const audioContext = new AudioContext()
+    const audioElement = new Audio()
+    audioElement.crossOrigin = 'anonymous'
+    const sourceNode = audioContext.createMediaElementSource(audioElement)
+    const gainNode = audioContext.createGain()
+    const analyserNode = createAnalyserNode(audioContext)
+    const filters = createEQFilters(audioContext)
+    const filterNode = connectFiltersInSeries(filters, sourceNode)
+    filterNode.connect(analyserNode)
+    analyserNode.connect(gainNode)
+    gainNode.connect(audioContext.destination)
 
-  const gainNode = audioContext.createGain()
-
-  const analyserNode = audioContext.createAnalyser()
-  analyserNode.fftSize = 2048
-
-  const filters = createEQFilters(audioContext)
-  const filterNode = connectFiltersInSeries(filters, sourceNode)
-
-  filterNode.connect(analyserNode)
-  analyserNode.connect(gainNode)
-  gainNode.connect(audioContext.destination)
+    const created: AudioGraph = { audioContext, audioElement, sourceNode, gainNode, analyserNode, filters, filterNode }
+    graph = created
+    // 建图后同步 setup 阶段已设置的音量与速率，避免第一次播放才生效
+    applyInitialState?.(created)
+    bindElementEvents(audioElement)
+    return created
+  }
 
   const playback = createAudioElementPlayback({
-    audioElement,
+    getAudioElement: () => ensureGraph().audioElement,
     defaultVolume,
     defaultPlaybackRate,
     timeUpdateFormat,
     applyVolume: (v) => {
-      gainNode.gain.cancelScheduledValues(audioContext.currentTime)
-      gainNode.gain.setValueAtTime(v, audioContext.currentTime)
-    },
-    initVolume: (v) => {
-      gainNode.gain.value = v
+      // 尚未建图时无需写入，ensureGraph 会用 volumeRef 补一次
+      if (!graph) {
+        return
+      }
+      graph.gainNode.gain.cancelScheduledValues(graph.audioContext.currentTime)
+      graph.gainNode.gain.setValueAtTime(v, graph.audioContext.currentTime)
     },
   })
 
@@ -174,6 +216,51 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
     onCanplay,
   } = playback
 
+  applyInitialState = (created) => {
+    created.gainNode.gain.value = clampVolume(volumeRef.value)
+    created.audioElement.playbackRate = playbackRateRef.value
+  }
+
+  /**
+   * 绑定音频元素事件
+   * 音频图创建时执行一次，事件与钩子保持一一对应
+   * @param target 音频元素
+   */
+  function bindElementEvents(target: HTMLAudioElement) {
+    useEventListener(target, 'ratechange', onRateChange)
+    useEventListener(target, 'playing', onPlaying)
+    useEventListener(target, 'pause', onPause)
+    useEventListener(target, 'ended', onEnded)
+    useEventListener(target, 'timeupdate', onTimeUpdate)
+    useEventListener(target, 'durationchange', onDurationChange)
+    useEventListener(target, 'canplay', onCanplay)
+  }
+
+  /**
+   * 淡出结束后的停表延迟（毫秒）
+   * 淡出需要等渐变走完再暂停，用可取消的定时器持有句柄，
+   * 避免淡出中途恢复播放后仍被旧回调暂停
+   */
+  const fadeOutDelay = ref(0)
+  const { start: startFadeOutTimer, stop: stopFadeOutTimer } = useTimeoutFn(() => {
+    graph?.audioElement.pause()
+    resetGain()
+  }, fadeOutDelay, { immediate: false })
+
+  /**
+   * 立即把增益还原为当前音量
+   * 用于取消未完成的淡出、或在直接暂停/恢复时把增益从渐变中拉回
+   */
+  function resetGain() {
+    if (!graph || graph.audioContext.state === 'closed') {
+      return
+    }
+    const { audioContext, gainNode } = graph
+    const now = audioContext.currentTime
+    gainNode.gain.cancelScheduledValues(now)
+    gainNode.gain.setValueAtTime(clampVolume(volumeRef.value), now)
+  }
+
   /**
    * 播放音频
    * 加载并播放指定 URL 的音频文件
@@ -184,6 +271,7 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
   async function play(url: string) {
     stop()
     urlRef.value = url
+    const { audioContext, audioElement } = ensureGraph()
     audioElement.src = url
     audioElement.load()
     if (audioContext.state === 'suspended') {
@@ -199,46 +287,56 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * stop() // 停止播放
    */
   function stop() {
-    audioElement.currentTime = 0
-    audioElement.pause()
+    stopFadeOutTimer()
+    if (!graph) {
+      return
+    }
+    resetGain()
+    graph.audioElement.currentTime = 0
+    graph.audioElement.pause()
   }
 
   /**
    * 执行淡出效果并暂停音频
-   * 使用 exponentialRamp 实现更平滑的衰减
+   * 从当前增益指数衰减到最低增益，衰减结束后暂停播放
    * @param duration 淡出持续时间（秒）
    */
   function fadeOutAndPause(duration: number) {
-    const currentTime = audioContext.currentTime
-    gainNode.gain.cancelScheduledValues(currentTime)
-    gainNode.gain.setValueAtTime(gainNode.gain.value, currentTime)
-    gainNode.gain.setValueAtTime(0.0001, currentTime + 0.001)
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, currentTime + duration)
-    setTimeout(() => {
-      audioElement.pause()
-      gainNode.gain.cancelScheduledValues(audioContext.currentTime)
-      gainNode.gain.setValueAtTime(volumeRef.value, audioContext.currentTime)
-    }, duration * 1000)
+    if (!graph || graph.audioContext.state === 'closed') {
+      return
+    }
+    const { audioContext, gainNode } = graph
+    const now = audioContext.currentTime
+    const from = Math.max(gainNode.gain.value, MIN_GAIN)
+    gainNode.gain.cancelScheduledValues(now)
+    gainNode.gain.setValueAtTime(from, now)
+    gainNode.gain.exponentialRampToValueAtTime(MIN_GAIN, now + duration)
+    fadeOutDelay.value = Math.max(0, duration * 1000)
+    startFadeOutTimer()
   }
 
   /**
    * 执行淡入效果并恢复播放
-   * 使用 exponentialRamp 实现更自然的渐强
+   * 从最低增益指数增长到当前音量，播放立即开始，音量在 duration 内渐强
    * @param duration 淡入持续时间（秒）
    */
   function fadeInAndResume(duration: number) {
-    const currentTime = audioContext.currentTime
-    gainNode.gain.cancelScheduledValues(currentTime)
-    gainNode.gain.setValueAtTime(0.0001, currentTime)
-    gainNode.gain.exponentialRampToValueAtTime(clampVolume(volumeRef.value), currentTime + duration)
-    setTimeout(() => {
-      audioElement.play()
-    }, duration * 1000)
+    if (!graph || graph.audioContext.state === 'closed') {
+      return
+    }
+    const { audioContext, gainNode, audioElement } = graph
+    const now = audioContext.currentTime
+    const target = Math.max(clampVolume(volumeRef.value), MIN_GAIN)
+    gainNode.gain.cancelScheduledValues(now)
+    gainNode.gain.setValueAtTime(MIN_GAIN, now)
+    gainNode.gain.exponentialRampToValueAtTime(target, now + duration)
+    audioElement.play().catch(() => {})
   }
 
   /**
    * 暂停音频
    * 暂停当前播放，支持淡入淡出效果
+   * 淡出进行中再次调用会取消旧定时器，不会在淡出结束后覆盖新的播放状态
    * @param options 暂停选项，包含 fade 和 duration
    * @example
    * pause() // 直接暂停
@@ -246,19 +344,29 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    */
   function pause(options?: AudioContextFadeOptions) {
     const { fade = false, duration = DEFAULT_FADE_DURATION } = { ...defaultFadeOptions, ...options }
+    if (!graph) {
+      stopFadeOutTimer()
+      return
+    }
+    const { audioElement } = graph
     if (audioElement.paused) {
+      // 已暂停时清掉可能残留的淡出定时器，避免稍后再次暂停覆盖外部状态
+      stopFadeOutTimer()
       return
     }
     if (fade) {
       fadeOutAndPause(duration)
       return
     }
+    stopFadeOutTimer()
+    resetGain()
     audioElement.pause()
   }
 
   /**
    * 恢复播放
    * 从暂停位置恢复播放，支持淡入效果
+   * 淡入会立即开始播放，音量在 duration 内从最低增益渐强
    * @param options 恢复选项，包含 fade 和 duration
    * @example
    * resume() // 直接恢复
@@ -266,14 +374,23 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    */
   function resume(options?: AudioContextFadeOptions) {
     const { fade = false, duration = DEFAULT_FADE_DURATION } = { ...defaultFadeOptions, ...options }
+    if (!graph) {
+      return
+    }
+    const { audioElement } = graph
     if (!audioElement.paused) {
+      // 淡出进行中再次恢复：取消淡出并把增益拉回当前音量
+      stopFadeOutTimer()
+      resetGain()
       return
     }
     if (fade) {
       fadeInAndResume(duration)
       return
     }
-    audioElement.play()
+    stopFadeOutTimer()
+    resetGain()
+    audioElement.play().catch(() => {})
   }
 
   /**
@@ -285,16 +402,11 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * toggle({ fade: true }) // 带淡入淡出的切换
    */
   function toggle(options?: AudioContextFadeOptions) {
-    audioElement.paused ? resume(options) : pause(options)
+    if (!graph) {
+      return
+    }
+    graph.audioElement.paused ? resume(options) : pause(options)
   }
-
-  useEventListener(audioElement, 'ratechange', onRateChange)
-  useEventListener(audioElement, 'playing', onPlaying)
-  useEventListener(audioElement, 'pause', onPause)
-  useEventListener(audioElement, 'ended', onEnded)
-  useEventListener(audioElement, 'timeupdate', onTimeUpdate)
-  useEventListener(audioElement, 'durationchange', onDurationChange)
-  useEventListener(audioElement, 'canplay', onCanplay)
 
   /**
    * 销毁音频上下文
@@ -303,11 +415,22 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * destroy() // 销毁音频上下文
    */
   function destroy() {
+    stopFadeOutTimer()
+    if (!graph) {
+      return
+    }
+    const { audioContext, audioElement, sourceNode, gainNode, analyserNode, filterNode } = graph
+    graph = null
+    audioElement.pause()
+    audioElement.removeAttribute('src')
+    audioElement.load()
     sourceNode.disconnect()
     gainNode.disconnect()
     analyserNode.disconnect()
     filterNode.disconnect()
-    audioContext.close()
+    if (audioContext.state !== 'closed') {
+      audioContext.close().catch(() => {})
+    }
     audioElement.remove()
   }
 
@@ -320,9 +443,8 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * // 使用频率数据绘制可视化效果
    */
   function getFrequencyData() {
-    const frequencyData = new Uint8Array(analyserNode.frequencyBinCount)
-    analyserNode.getByteFrequencyData(frequencyData)
-    return frequencyData
+    const { analyserNode } = ensureGraph()
+    return readFrequencyData(analyserNode)
   }
 
   /**
@@ -335,9 +457,7 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * setEQFrequency(5, -5)  // 降低 1000Hz
    */
   function setEQFrequency(index: number, value: number) {
-    if (filters[index]) {
-      filters[index].gain.value = value
-    }
+    setFilterGain(ensureGraph().filters, index, value)
   }
 
   /**
@@ -350,7 +470,7 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * console.log('32Hz 增益:', gain)
    */
   function getEQFrequency(index: number) {
-    return filters[index]?.gain.value ?? 0
+    return getFilterGain(graph?.filters, index)
   }
 
   /**
@@ -364,10 +484,7 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
    * })
    */
   function getEQFrequencies() {
-    return EQ_FREQUENCIES.map((freq, index) => ({
-      frequency: freq,
-      gain: getEQFrequency(index),
-    }))
+    return collectEQFrequencies(graph?.filters)
   }
 
   tryOnScopeDispose(() => {
@@ -376,13 +493,27 @@ export function useAudioContext(options?: AudioContextOptions): UseAudioContextR
 
   return {
     eqFrequencies: EQ_FREQUENCIES,
-    audioContext,
-    audioElement,
-    sourceNode,
-    gainNode,
-    analyserNode,
-    filters,
-    filterNode,
+    get audioContext() {
+      return ensureGraph().audioContext
+    },
+    get audioElement() {
+      return ensureGraph().audioElement
+    },
+    get sourceNode() {
+      return ensureGraph().sourceNode
+    },
+    get gainNode() {
+      return ensureGraph().gainNode
+    },
+    get analyserNode() {
+      return ensureGraph().analyserNode
+    },
+    get filters() {
+      return ensureGraph().filters
+    },
+    get filterNode() {
+      return ensureGraph().filterNode
+    },
     volume: readonly(volumeRef),
     setVolume,
     muted: readonly(muted),
@@ -509,21 +640,21 @@ export type UseAudioContextReturns = {
   /** 获取所有均衡器频率和增益 */
   getEQFrequencies: () => { frequency: number, gain: number }[]
   /** 音量变化事件 */
-  onVolumeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onVolumeUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 静音状态变化事件 */
-  onMuted: EventHookOn<[HTMLAudioElement]>
+  onMuted: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放速率变化事件 */
-  onRateUpdate: EventHookOn<[HTMLAudioElement]>
+  onRateUpdate: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放进度更新事件 */
-  onTimeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onTimeUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 基于 RAF 的播放进度更新事件 */
-  onTimeUpdateRaf: EventHookOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
+  onTimeUpdateRaf: MultiArgEventOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
   /** 总时长变化事件 */
-  onDurationUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onDurationUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 开始播放事件 */
-  onPlaying: EventHookOn<[HTMLAudioElement]>
+  onPlaying: MultiArgEventOn<[HTMLAudioElement]>
   /** 暂停事件 */
-  onPaused: EventHookOn<[HTMLAudioElement]>
+  onPaused: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放结束事件 */
-  onEnded: EventHookOn<[HTMLAudioElement]>
+  onEnded: MultiArgEventOn<[HTMLAudioElement]>
 }

@@ -50,6 +50,8 @@ const BASE_STYLE_ID = 'use-theme-transition-style'
 const REVEAL_STYLE_ID = 'use-theme-transition-reveal'
 const TRANSITION_CLASS = 'use-theme-transitioning'
 const REVEAL_KEYFRAMES = 'use-theme-reveal'
+/** 过渡 Promise 的兜底宽限时间（毫秒），超时后强制释放共享标志 */
+const FALLBACK_GRACE = 1000
 
 const BASE_STYLE = `
 html.${TRANSITION_CLASS}::view-transition-old(root),
@@ -100,10 +102,17 @@ export async function runThemeReveal(
     return
   }
 
-  if (revealRunning.value)
+  // 并发调用不能吞掉状态变更：直接同步应用目标状态，避免第二次点击后主题停在上一次状态
+  if (revealRunning.value) {
+    await apply()
     return
+  }
 
   let applied = false
+  // 一次性竞速兜底：与 Promise.race 配对，在 finally 中必然清理。
+  // 不换成 useTimeoutFn 是因为它不是「重复调度的组件定时器」，
+  // 而是一次性的异步超时，且需要与 clearTimeout 严格成对，原生实现更直观。
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined
   revealRunning.value = true
   ensureBaseStyle()
 
@@ -119,13 +128,23 @@ export async function runThemeReveal(
     })
 
     await transition.ready
-    await transition.finished
+    // 过渡 Promise 在异常环境下可能不落地，用超时兜底强制释放共享标志并跳过动画
+    await Promise.race([
+      transition.finished,
+      new Promise<void>((resolve) => {
+        releaseTimer = setTimeout(() => {
+          transition.skipTransition?.()
+          resolve()
+        }, duration + FALLBACK_GRACE)
+      }),
+    ])
   }
   catch {
     if (!applied)
       await apply()
   }
   finally {
+    clearTimeout(releaseTimer)
     style.remove()
     root.classList.remove(TRANSITION_CLASS)
     revealRunning.value = false

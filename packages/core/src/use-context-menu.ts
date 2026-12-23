@@ -1,5 +1,6 @@
-import type { Ref, TemplateRef } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import type { MaybeComputedElementRef } from '@vueuse/core'
+import type { Ref } from 'vue'
+import { onClickOutside, onKeyStroke, useEventListener } from '@vueuse/core'
 import { ref } from 'vue'
 
 /**
@@ -22,13 +23,20 @@ export type UseContextMenuOptions = {
     x: number
     y: number
   }
+  /**
+   * 菜单元素引用
+   *
+   * 传入后改用 `onClickOutside` 判断外部点击，点在菜单内部（禁用项、滚动条等）不再关闭菜单；
+   * 省略时退化为全局 click 监听，任何点击都会关闭菜单
+   */
+  menuRef?: MaybeComputedElementRef<HTMLElement>
 }
 
 /**
  * 上下文菜单组合式函数
  * 提供右键菜单的显示、隐藏和位置管理功能
  *
- * @param templateRef 可选的模板引用，用于指定监听上下文菜单事件的元素
+ * @param templateRef 可选的元素引用，用于指定监听上下文菜单事件的元素，支持 ref / computed / 组件实例 / getter
  * @param options 上下文菜单配置选项
  * @returns 上下文菜单相关的状态和方法
  *
@@ -50,8 +58,8 @@ export type UseContextMenuOptions = {
  * //   </div>
  * // </div>
  */
-export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?: UseContextMenuOptions): UseContextMenuReturns {
-  const { closeOnClickOutside = true, closeOnEscape = true, offset = { x: 0, y: 0 } } = options ?? {}
+export function useContextMenu(templateRef?: MaybeComputedElementRef<HTMLElement>, options?: UseContextMenuOptions): UseContextMenuReturns {
+  const { closeOnClickOutside = true, closeOnEscape = true, offset = { x: 0, y: 0 }, menuRef } = options ?? {}
 
   const x = ref(0)
   const y = ref(0)
@@ -88,18 +96,27 @@ export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?:
     }
   }
 
-  function handleKeydown(e: KeyboardEvent) {
-    if (closeOnEscape && show.value && e.key === 'Escape') {
-      hide()
-    }
+  useEventListener(templateRef, 'contextmenu', contextMenuEvent)
+
+  if (menuRef) {
+    // 有菜单元素时只按「点击菜单外部」关闭，避免点在菜单内部（禁用项、滚动条）也收起来
+    onClickOutside(menuRef, () => {
+      if (show.value) {
+        hide()
+      }
+    })
+  }
+  else {
+    useEventListener('click', handleClickOutside)
   }
 
-  useEventListener(templateRef, 'contextmenu', contextMenuEvent)
-  useEventListener('click', handleClickOutside)
-  useEventListener('keydown', handleKeydown)
+  onKeyStroke('Escape', () => {
+    if (closeOnEscape && show.value) {
+      hide()
+    }
+  })
 
   return {
-    templateRef,
     x,
     y,
     show,
@@ -116,8 +133,6 @@ export function useContextMenu(templateRef?: TemplateRef<HTMLElement>, options?:
  * const menu: UseContextMenuReturns = useContextMenu(elRef)
  */
 export type UseContextMenuReturns = {
-  /** 监听右键事件的元素引用 */
-  templateRef: TemplateRef<HTMLElement> | undefined
   /** 菜单的 x 坐标（px） */
   x: Ref<number>
   /** 菜单的 y 坐标（px） */

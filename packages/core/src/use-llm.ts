@@ -1,7 +1,11 @@
-import type { EventHookOn } from '@vueuse/core'
 import type { Ref, ShallowRef } from 'vue'
-import { createEventHook, promiseTimeout, tryOnScopeDispose, useDebounceFn, useTimeoutFn } from '@vueuse/core'
-import { ref, shallowRef, watch } from 'vue'
+import type { LLMChunk, ParseChunk } from './_llm-stream'
+import type { MultiArgEventOn } from './_utils'
+import { createEventHook, promiseTimeout, tryOnScopeDispose, useTimeoutFn } from '@vueuse/core'
+import { readonly, ref, shallowRef, watch } from 'vue'
+import { createPersistence, isPromise, resolveStorage } from './_llm-storage'
+import { consumeText, readStream } from './_llm-stream'
+import { asMultiArgEventHook } from './_utils'
 
 /**
  * 对话角色类型
@@ -26,18 +30,7 @@ export type LLMMessage = {
   reasoning?: string
 }
 
-/**
- * 流式分片内容
- * 描述单个流式分片中解析出的正文增量与思考/推理增量，两者可同时存在
- * @example
- * const chunk: LLMChunk = { reasoning: '先分析问题……', content: '答案是 42' }
- */
-export type LLMChunk = {
-  /** 正文增量，默认为 '' */
-  content?: string
-  /** 思考/推理增量，默认为 '' */
-  reasoning?: string
-}
+export type { LLMChunk, ParseChunk } from './_llm-stream'
 
 /**
  * LLM 请求配置
@@ -126,100 +119,6 @@ export type UseLLMOptions = LLMRequestOptions & {
   stallTimeout?: number
 }
 
-function readString(value: unknown): string | undefined {
-  return typeof value === 'string' && value ? value : undefined
-}
-
-function extractChunk(data: unknown): LLMChunk {
-  if (typeof data === 'string') {
-    return { content: data }
-  }
-  if (!data || typeof data !== 'object') {
-    return {}
-  }
-  const record = data as Record<string, any>
-  if (record.type === 'content_block_delta' && record.delta && typeof record.delta === 'object') {
-    const delta = record.delta as Record<string, any>
-    if (delta.type === 'thinking_delta') {
-      return { reasoning: readString(delta.thinking) }
-    }
-    if (delta.type === 'text_delta') {
-      return { content: readString(delta.text) }
-    }
-  }
-  if (typeof record.type === 'string' && record.type.startsWith('response.')) {
-    const delta = readString(record.delta)
-    if (record.type.startsWith('response.reasoning')) {
-      return { reasoning: delta }
-    }
-    if (record.type === 'response.output_text.delta') {
-      return { content: delta }
-    }
-  }
-  const choice = Array.isArray(record.choices) ? record.choices[0] : undefined
-  const message = record.message && typeof record.message === 'object' ? record.message : undefined
-  const content = [
-    choice?.delta?.content,
-    choice?.message?.content,
-    choice?.text,
-    record.content,
-    record.response,
-    message?.content,
-  ].map(readString).find(Boolean)
-  const reasoning = [
-    choice?.delta?.reasoning_content,
-    choice?.delta?.reasoning,
-    choice?.delta?.thinking,
-    choice?.message?.reasoning_content,
-    choice?.message?.reasoning,
-    choice?.message?.thinking,
-    message?.reasoning_content,
-    message?.reasoning,
-    message?.thinking,
-    record.reasoning_content,
-    record.reasoning,
-    record.thinking,
-  ].map(readString).find(Boolean)
-  return { content, reasoning }
-}
-
-type ParseChunk = (data: unknown, raw: string) => string | LLMChunk | undefined | null
-
-function normalizeChunk(result: string | LLMChunk | undefined | null): LLMChunk {
-  if (typeof result === 'string') {
-    return { content: readString(result) }
-  }
-  if (!result || typeof result !== 'object') {
-    return {}
-  }
-  return {
-    content: readString(result.content),
-    reasoning: readString(result.reasoning),
-  }
-}
-
-function isPromise<T>(value: unknown): value is Promise<T> {
-  return !!value && typeof (value as Promise<T>).then === 'function'
-}
-
-function resolveStorage(storage: LLMStorage | undefined): LLMStorageAdapter | null {
-  if (storage === false) {
-    return null
-  }
-  if (storage && typeof storage === 'object') {
-    return storage
-  }
-  if (typeof window === 'undefined') {
-    return null
-  }
-  try {
-    return storage === 'sessionStorage' ? window.sessionStorage : window.localStorage
-  }
-  catch {
-    return null
-  }
-}
-
 function normalizeStoredMessages(value: unknown): LLMMessage[] | null {
   if (!Array.isArray(value)) {
     return null
@@ -240,76 +139,6 @@ function normalizeStoredMessages(value: unknown): LLMMessage[] | null {
     })
   }
   return list
-}
-
-function applyPayload(payload: string, parseChunk: ParseChunk | undefined, write: (chunk: LLMChunk) => void) {
-  if (payload === '[DONE]') {
-    return true
-  }
-  let data: unknown
-  try {
-    data = JSON.parse(payload)
-  }
-  catch {
-    data = payload
-  }
-  write(normalizeChunk(parseChunk ? parseChunk(data, payload) : extractChunk(data)))
-  return false
-}
-
-function consumeLine(line: string, parseChunk: ParseChunk | undefined, write: (chunk: LLMChunk) => void) {
-  const value = line.trim()
-  if (!value || value.startsWith(':')) {
-    return false
-  }
-  const payload = value.startsWith('data:') ? value.slice(5).trim() : value
-  if (!payload) {
-    return false
-  }
-  return applyPayload(payload, parseChunk, write)
-}
-
-function consumeText(text: string, parseChunk: ParseChunk | undefined, write: (chunk: LLMChunk) => void) {
-  const value = text.trim()
-  if (!value) {
-    return
-  }
-  if (value.startsWith('data:')) {
-    for (const line of value.split('\n')) {
-      if (consumeLine(line, parseChunk, write)) {
-        return
-      }
-    }
-    return
-  }
-  applyPayload(value, parseChunk, write)
-}
-
-async function readStream(stream: ReadableStream<Uint8Array>, parseChunk: ParseChunk | undefined, write: (chunk: LLMChunk) => void) {
-  const reader = stream.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let ended = false
-  while (!ended) {
-    const chunk = await reader.read()
-    buffer += decoder.decode(chunk.value, { stream: !chunk.done })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const line of lines) {
-      if (consumeLine(line, parseChunk, write)) {
-        ended = true
-        break
-      }
-    }
-    if (chunk.done) {
-      if (!ended && buffer.trim()) {
-        consumeLine(buffer, parseChunk, write)
-      }
-      ended = true
-    }
-  }
-  await reader.cancel()
-  reader.releaseLock()
 }
 
 /**
@@ -670,15 +499,18 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
   const error: Ref<Error | null> = ref(null)
   const controller: ShallowRef<AbortController | null> = shallowRef(null)
 
-  const onChunkEvent = createEventHook<[delta: string, content: string, reasoning: string]>()
-  const onReasoningEvent = createEventHook<[delta: string, reasoning: string]>()
-  const onDoneEvent = createEventHook<[content: string]>()
-  const onErrorEvent = createEventHook<[error: Error]>()
+  const onChunkEvent = asMultiArgEventHook<[delta: string, content: string, reasoning: string]>(createEventHook())
+  const onReasoningEvent = asMultiArgEventHook<[delta: string, reasoning: string]>(createEventHook())
+  const onDoneEvent = asMultiArgEventHook<[content: string]>(createEventHook())
+  const onErrorEvent = asMultiArgEventHook<[error: Error]>(createEventHook())
 
   let requestId = 0
-  let hydrated = false
-  // 落盘做 300ms 防抖，交给 @vueuse/core 管理定时器与清理
-  const persistDebounced = useDebounceFn(() => write(), 300)
+  // 只在长度/输出内容变化时安排写入，避免每个 token 都深度遍历全部消息
+  const persistence = createPersistence({
+    storage,
+    storageKey,
+    serialize: () => snapshot(),
+  })
 
   function restore(raw: string | null | undefined) {
     if (!raw) {
@@ -713,29 +545,9 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
     })
   }
 
-  function write() {
-    if (!storage || !hydrated) {
-      return
-    }
-    try {
-      const result = storage.setItem(storageKey, snapshot())
-      if (isPromise(result)) {
-        result.catch(() => {})
-      }
-    }
-    catch {}
-  }
-
-  function persist() {
-    if (!storage || !hydrated) {
-      return
-    }
-    persistDebounced()
-  }
-
   function hydrate() {
     if (!storage) {
-      hydrated = true
+      persistence.markReady()
       return
     }
     try {
@@ -744,18 +556,18 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
         raw
           .then((value) => {
             restore(value)
-            hydrated = true
+            persistence.markReady()
           })
           .catch(() => {
-            hydrated = true
+            persistence.markReady()
           })
         return
       }
       restore(raw)
-      hydrated = true
+      persistence.markReady()
     }
     catch {
-      hydrated = true
+      persistence.markReady()
     }
   }
 
@@ -913,23 +725,25 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
   }
 
   hydrate()
-  watch(messages, persist, { deep: true })
+  // 轻量签名：消息数量、输出内容与请求状态，不含深度遍历
+  watch(
+    [() => messages.value.length, content, reasoning, loading, completed, error],
+    () => persistence.schedule(),
+  )
 
   tryOnScopeDispose(() => {
     abort()
-    if (persistDebounced.isPending) {
-      persistDebounced.flush()
-    }
   })
 
+  // 状态机对外只读，写入统一由 send / abort / reset 负责；messages 保留可写以便注入历史
   return {
     messages,
-    content,
-    reasoning,
-    loading,
-    completed,
-    error,
-    controller,
+    content: readonly(content),
+    reasoning: readonly(reasoning),
+    loading: readonly(loading),
+    completed: readonly(completed),
+    error: readonly(error),
+    controller: readonly(controller),
     send,
     abort,
     reset,
@@ -947,20 +761,20 @@ export function useLLM(options?: UseLLMOptions): UseLLMReturns {
  * const llm: UseLLMReturns = useLLM({ apiKey: 'sk-xxx' })
  */
 export type UseLLMReturns = {
-  /** 对话记录 */
+  /** 对话记录（可写，可注入历史消息） */
   messages: Ref<LLMMessage[]>
-  /** 流式输出的正文内容 */
-  content: Ref<string>
-  /** 流式输出的思考/推理内容 */
-  reasoning: Ref<string>
-  /** 是否正在请求中 */
-  loading: Ref<boolean>
-  /** 是否已完成本次请求 */
-  completed: Ref<boolean>
-  /** 请求错误 */
-  error: Ref<Error | null>
-  /** 当前请求的中断控制器 */
-  controller: ShallowRef<AbortController | null>
+  /** 流式输出的正文内容（只读） */
+  content: Readonly<Ref<string>>
+  /** 流式输出的思考/推理内容（只读） */
+  reasoning: Readonly<Ref<string>>
+  /** 是否正在请求中（只读） */
+  loading: Readonly<Ref<boolean>>
+  /** 是否已完成本次请求（只读） */
+  completed: Readonly<Ref<boolean>>
+  /** 请求错误（只读） */
+  error: Readonly<Ref<Error | null>>
+  /** 当前请求的中断控制器（只读，中断请调用 abort） */
+  controller: Readonly<ShallowRef<AbortController | null>>
   /** 发送对话请求 */
   send: (input: string | LLMMessage | LLMMessage[], overrides?: Partial<LLMRequestOptions>) => Promise<void>
   /** 中断当前请求 */
@@ -968,11 +782,11 @@ export type UseLLMReturns = {
   /** 重置对话 */
   reset: () => void
   /** 正文与推理增量事件 */
-  onChunk: EventHookOn<[delta: string, content: string, reasoning: string]>
+  onChunk: MultiArgEventOn<[delta: string, content: string, reasoning: string]>
   /** 思考/推理增量事件 */
-  onReasoning: EventHookOn<[delta: string, reasoning: string]>
+  onReasoning: MultiArgEventOn<[delta: string, reasoning: string]>
   /** 请求完成事件 */
-  onDone: EventHookOn<[content: string]>
+  onDone: MultiArgEventOn<[content: string]>
   /** 请求失败事件 */
-  onError: EventHookOn<[error: Error]>
+  onError: MultiArgEventOn<[error: Error]>
 }

@@ -49,7 +49,12 @@ const {
   sessions,
   currentSession,
   currentSessionId,
+  ready,
   messages,
+  lastMessage,
+  lastAssistantMessage,
+  content,
+  reasoning,
   loading,
   completed,
   error,
@@ -60,16 +65,64 @@ const {
   retry,
   removeMessage,
   clearMessages,
+  updateMessage,
   createSession,
   switchSession,
   deleteSession,
   renameSession,
   clearSessions,
+  setOptions,
+  onChunk,
+  onReasoning,
+  onDone,
+  onError,
 } = useChat({
   fetch: fetcher,
   systemPrompt: '你是一个简洁的前端助手',
   storageKey: '__USE_CHAT__',
 })
+
+const events = ref<string[]>([])
+function log(tag: string) {
+  events.value = [tag, ...events.value].slice(0, 8)
+}
+
+let chunkCount = 0
+
+onChunk((delta, fullContent, session) => {
+  chunkCount += 1
+  if (chunkCount % 10 === 1) {
+    log(`onChunk #${chunkCount} 会话「${session.title}」累计 ${fullContent.length} 字 delta="${delta}"`)
+  }
+})
+onReasoning((delta, fullReasoning, session) => {
+  if (fullReasoning.length < 24) {
+    log(`onReasoning 会话「${session.title}」${fullReasoning.length} 字 delta="${delta}"`)
+  }
+})
+onDone((message, session) => {
+  log(`onDone 会话「${session.title}」状态 ${message.status}，共 ${message.content.length} 字`)
+})
+onError((err, session) => {
+  log(`onError 会话「${session.title}」：${err.message}`)
+})
+
+/** 把最后一条 user 消息改一下并重发，演示 updateMessage(id, content, resend) */
+function editLastUserMessage() {
+  const target = [...messages.value].reverse().find(message => message.role === 'user')
+  if (!target) {
+    log('当前会话没有 user 消息可编辑')
+    return
+  }
+  updateMessage(target.id, `${target.content.slice(0, 20)}（已编辑）`, true)
+  log('已调用 updateMessage(..., true)：截断后续消息并重新请求')
+}
+
+/** 运行时改配置，对新请求生效 */
+function applyModelOption() {
+  setOptions({ model: model.value })
+  log(`已调用 setOptions({ model: '${model.value}' })`)
+}
 
 const title = computed({
   get: () => currentSession.value?.title ?? '',
@@ -122,6 +175,9 @@ function handleSend() {
       </NTag>
       <NTag>{{ `会话数：${sessions.length}` }}</NTag>
       <NTag>{{ `消息数：${messages.length}` }}</NTag>
+      <NTag :type="ready ? 'success' : 'warning'">
+        ready：{{ ready }}
+      </NTag>
       <NTag>持久化：localStorage</NTag>
     </NFlex>
     <NFlex align="center">
@@ -184,10 +240,31 @@ function handleSend() {
       <NButton @click="reset">
         重置
       </NButton>
+      <NButton :disabled="loading" @click="editLastUserMessage">
+        编辑最后一条并重发
+      </NButton>
+      <NButton @click="applyModelOption">
+        setOptions 应用模型
+      </NButton>
     </NFlex>
     <p v-if="error" style="margin: 0; color: #d03050;">
       {{ error.message }}
     </p>
+
+    <NFlex style="font-size: 13px; opacity: 0.75; flex-wrap: wrap;">
+      <span>currentSession：{{ currentSession?.title ?? '-' }}</span>
+      <span>lastMessage：{{ lastMessage ? `${lastMessage.role}/${lastMessage.status}` : '-' }}</span>
+      <span>lastAssistantMessage：{{ lastAssistantMessage ? `${lastAssistantMessage.content.length} 字` : '-' }}</span>
+      <span>content：{{ content.length }} 字</span>
+      <span>reasoning：{{ reasoning.length }} 字</span>
+    </NFlex>
+
+    <NCard title="事件日志（onChunk / onReasoning / onDone / onError）">
+      <div v-if="!events.length" style="font-size: 13px; opacity: 0.6;">
+        发送后可见分片、推理、完成与失败事件
+      </div>
+      <pre v-for="(item, index) in events" :key="index" style="margin: 0;">{{ item }}</pre>
+    </NCard>
   </NFlex>
 </template>
 

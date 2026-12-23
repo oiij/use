@@ -1,6 +1,6 @@
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
-import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { createEventHook, tryOnScopeDispose, useTimeoutFn } from '@vueuse/core'
+import { computed, readonly, ref, watch } from 'vue'
 import { watchRefOrGetter } from './_utils'
 
 /**
@@ -101,17 +101,29 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
     return total ? Number(Math.min((typeIndex.value / total) * 100, 100).toFixed(2)) : 0
   })
 
-  let timer: ReturnType<typeof setTimeout> | undefined
-
   const onStartEvent = createEventHook<void>()
   const onStopEvent = createEventHook<string>()
   const onUpdateEvent = createEventHook<TypeWriterUpdatePayload>()
 
-  function cancelTimer(): void {
-    if (timer) {
-      clearTimeout(timer)
-      timer = undefined
+  // 逐字推进的调度统一交由 useTimeoutFn 管理，避免手写定时器句柄
+  const { start: startTimer, stop: stopTimer } = useTimeoutFn(() => run(), interval, { immediate: false })
+
+  /**
+   * 输出下一个字符
+   * 到达文本末尾时收尾，否则继续排队下一帧
+   */
+  function run(): void {
+    typeIndex.value = Math.min(typeIndex.value + step, valueRef.value.length)
+    onUpdateEvent.trigger({ index: typeIndex.value, value: typedValue.value })
+
+    if (typeIndex.value >= valueRef.value.length) {
+      isTyping.value = false
+      ended.value = true
+      onStopEvent.trigger(typedValue.value)
+      return
     }
+
+    startTimer()
   }
 
   watch(valueRef, (newValue, oldValue) => {
@@ -134,7 +146,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
    * ```
    */
   function start(): void {
-    cancelTimer()
+    stopTimer()
     paused.value = false
     ended.value = false
 
@@ -147,23 +159,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
 
     isTyping.value = true
     onStartEvent.trigger()
-
-    function run(): void {
-      typeIndex.value = Math.min(typeIndex.value + step, valueRef.value.length)
-      onUpdateEvent.trigger({ index: typeIndex.value, value: typedValue.value })
-
-      if (typeIndex.value >= valueRef.value.length) {
-        isTyping.value = false
-        ended.value = true
-        timer = undefined
-        onStopEvent.trigger(typedValue.value)
-        return
-      }
-
-      timer = setTimeout(run, interval)
-    }
-
-    timer = setTimeout(run, interval)
+    startTimer()
   }
 
   /**
@@ -180,7 +176,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
     if (!isTyping.value) {
       return
     }
-    cancelTimer()
+    stopTimer()
     paused.value = true
     isTyping.value = false
   }
@@ -213,7 +209,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
    * ```
    */
   function restart(): void {
-    cancelTimer()
+    stopTimer()
     typeIndex.value = 0
     start()
   }
@@ -229,7 +225,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
    * ```
    */
   function stop(): void {
-    cancelTimer()
+    stopTimer()
     isTyping.value = false
     paused.value = false
     ended.value = true
@@ -248,7 +244,7 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
    * ```
    */
   function destroy(): void {
-    cancelTimer()
+    stopTimer()
     isTyping.value = false
     paused.value = false
     ended.value = false
@@ -293,12 +289,12 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
 
   tryOnScopeDispose(destroy)
 
+  // 只暴露消费者需要的状态：源文本不回传（写入它不会回写源），其余内部状态只读
   return {
-    value: valueRef,
-    typeIndex,
-    paused,
-    ended,
-    isTyping,
+    typeIndex: readonly(typeIndex),
+    paused: readonly(paused),
+    ended: readonly(ended),
+    isTyping: readonly(isTyping),
     typedValue,
     progress,
     start,
@@ -321,16 +317,14 @@ export function useTypeWriter(value: MaybeRefOrGetter<string>, options?: TypeWri
  * const typeWriter: UseTypeWriterReturns = useTypeWriter(text)
  */
 export type UseTypeWriterReturns = {
-  /** 源文本 */
-  value: Ref<string>
-  /** 当前打字的字符索引 */
-  typeIndex: Ref<number>
-  /** 是否处于暂停状态 */
-  paused: Ref<boolean>
-  /** 是否已完成打字 */
-  ended: Ref<boolean>
-  /** 是否正在打字 */
-  isTyping: Ref<boolean>
+  /** 当前打字的字符索引（只读） */
+  typeIndex: Readonly<Ref<number>>
+  /** 是否处于暂停状态（只读） */
+  paused: Readonly<Ref<boolean>>
+  /** 是否已完成打字（只读） */
+  ended: Readonly<Ref<boolean>>
+  /** 是否正在打字（只读） */
+  isTyping: Readonly<Ref<boolean>>
   /** 已打出的文本 */
   typedValue: ComputedRef<string>
   /** 打字进度（0-100） */

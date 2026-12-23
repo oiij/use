@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter, ShallowRef } from 'vue'
 import type { SpectrumOptions } from './_spectrum-types'
-import { useRafFn } from '@vueuse/core'
+import { useDevicePixelRatio, useDocumentVisibility, useElementSize, useRafFn } from '@vueuse/core'
 import { computed, toValue, watch } from 'vue'
 import { smoothInto } from './_spectrum-math'
 import { createSpectrumRendererState, spectrumRenderers } from './_spectrum-renderers'
@@ -92,7 +92,25 @@ export function useSpectrum(
   const config = computed(() => resolveSpectrumOptions(toValue(options)))
   const rendererState = createSpectrumRendererState()
 
+  // 尺寸与 dpr 交给 VueUse 的响应式来源，避免每帧读 clientWidth 触发强制布局
+  const canvasTarget = computed(() => toValue(canvas) ?? null)
+  const { width: measuredWidth, height: measuredHeight } = useElementSize(canvasTarget)
+  const { pixelRatio } = useDevicePixelRatio()
+
+  /**
+   * 取画布 CSS 尺寸
+   * ResizeObserver 尚未回调（首帧或非浏览器环境）时回退到实时读取，保证手动 `render()` 可用
+   */
+  function readSize(canvasElement: HTMLCanvasElement) {
+    return {
+      width: measuredWidth.value || canvasElement.clientWidth,
+      height: measuredHeight.value || canvasElement.clientHeight,
+    }
+  }
+
   let smoothingBuffer = new Float32Array(0)
+  /** 缓冲是否已用首帧数据初始化，避免高平滑值下从 0 缓慢爬升 */
+  let smoothingSeeded = false
   let currentCanvas: HTMLCanvasElement | null = null
   let context: CanvasRenderingContext2D | null = null
   let pixelWidth = 0
@@ -114,12 +132,11 @@ export function useSpectrum(
       }
       return null
     }
-    const width = canvasElement.clientWidth
-    const height = canvasElement.clientHeight
+    const { width, height } = readSize(canvasElement)
     if (width === 0 || height === 0) {
       return null
     }
-    const dpr = window.devicePixelRatio || 1
+    const dpr = pixelRatio.value || 1
     const nextWidth = Math.round(width * dpr)
     const nextHeight = Math.round(height * dpr)
     if (nextWidth !== pixelWidth || nextHeight !== pixelHeight) {
@@ -151,8 +168,7 @@ export function useSpectrum(
     if (!ctx) {
       return
     }
-    const width = canvasElement.clientWidth
-    const height = canvasElement.clientHeight
+    const { width, height } = readSize(canvasElement)
     ctx.clearRect(0, 0, width, height)
 
     const data = toValue(frequencyData)
@@ -161,13 +177,30 @@ export function useSpectrum(
     }
     if (smoothingBuffer.length !== data.length) {
       smoothingBuffer = new Float32Array(data.length)
+      smoothingSeeded = false
     }
     const current = config.value
-    smoothInto(smoothingBuffer, data, current.smoothing)
+    smoothInto(smoothingBuffer, data, current.smoothing, !smoothingSeeded)
+    smoothingSeeded = true
     spectrumRenderers[current.type]({ ctx, width, height }, smoothingBuffer, current, rendererState)
   }
 
   const { pause: pauseLoop, resume: resumeLoop, isActive } = useRafFn(render, { immediate: false })
+
+  /** 是否由调用方主动暂停，用于区分标签页隐藏导致的暂停 */
+  let manualPaused = false
+  const visibility = useDocumentVisibility()
+
+  // 标签页隐藏时不再出帧，恢复可见后仅在调用方未主动暂停时自动继续
+  watch(visibility, (state) => {
+    if (state === 'hidden') {
+      pauseLoop()
+      return
+    }
+    if (!manualPaused) {
+      resumeLoop()
+    }
+  })
 
   /**
    * 暂停渲染循环
@@ -178,6 +211,7 @@ export function useSpectrum(
    * ```
    */
   function pause(): void {
+    manualPaused = true
     pauseLoop()
   }
 
@@ -190,6 +224,7 @@ export function useSpectrum(
    * ```
    */
   function resume(): void {
+    manualPaused = false
     resumeLoop()
   }
 

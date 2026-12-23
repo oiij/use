@@ -47,7 +47,7 @@ yarn add @oiij/use
 | `type`              | `'bar' \| 'line' \| 'circle-bar' \| 'circle-line'` | `'bar'`     | 频谱类型                                  |
 | `color`             | `string \| [string, string]`                       | `'#00FFAA'` | 单色或两段渐变色                          |
 | `shadow`            | `boolean`                                          | `true`      | 是否绘制阴影                              |
-| `smoothing`         | `number`                                           | `0.5`       | 数据平滑系数 0-1，0 直接跟随，1 完全冻结  |
+| `smoothing`         | `number`                                           | `0.5`       | 数据平滑系数 0-1，0 直接跟随，1 为最强平滑    |
 | `maxHeightRatio`    | `number`                                           | `0.8`       | 柱高或线高上限占可用空间的比例            |
 | `manual`            | `boolean`                                          | `false`     | 是否手动渲染，开启后不会自动启动 RAF 循环 |
 | `barOptions`        | `SpectrumBarOptions`                               | -           | `type: 'bar'` 时的配置                    |
@@ -87,15 +87,15 @@ yarn add @oiij/use
 
 #### SpectrumCircleLineOptions
 
-| 选项         | 类型      | 默认值           | 说明                   |
-| ------------ | --------- | ---------------- | ---------------------- |
-| `width`      | `number`  | `1`              | 线条宽度               |
-| `spacing`    | `number`  | `10`             | 采样点间距             |
-| `radius`     | `number`  | 画布最小边的 30% | 基础圆环半径           |
-| `smoothness` | `number`  | `0.5`            | 曲线平滑度 0-1         |
-| `fill`       | `boolean` | `true`           | 是否填充频谱与圆环之间 |
-| `startAngle` | `number`  | `0`              | 起始角度（弧度）       |
-| `endAngle`   | `number`  | `Math.PI * 2`    | 结束角度（弧度）       |
+| 选项         | 类型      | 默认值           | 说明                                                         |
+| ------------ | --------- | ---------------- | ------------------------------------------------------------ |
+| `width`      | `number`  | `1`              | 线条宽度                                                     |
+| `spacing`    | `number`  | `10`             | 采样点间距                                                   |
+| `radius`     | `number`  | 画布最小边的 30% | 基础圆环半径                                                 |
+| `smoothness` | `number`  | `0.5`            | 曲线平滑度 0-1                                               |
+| `fill`       | `boolean` | `true`           | 是否填充频谱与圆环之间                                       |
+| `startAngle` | `number`  | `0`              | 起始角度（弧度）                                             |
+| `endAngle`   | `number`  | `Math.PI * 2`    | 结束角度（弧度）；与起始角构成整圆时首尾自动闭环并淡化接缝   |
 
 #### 返回值
 
@@ -125,7 +125,7 @@ export type SpectrumCommonOptions = {
    */
   shadow?: boolean
   /**
-   * 数据平滑系数 0-1，0 直接跟随原始数据，1 完全冻结
+   * 数据平滑系数 0-1，0 直接跟随原始数据，1 为最强平滑（仍保留约 2% 的每帧跟随）
    * @default 0.5
    */
   smoothing?: number

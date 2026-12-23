@@ -1,15 +1,18 @@
 import type { UseRafFnCallbackArguments } from '@vueuse/core'
 import { createEventHook, useRafFn } from '@vueuse/core'
 import { computed, ref } from 'vue'
-import { clampVolume, formatTime, MIN_VOLUME_CACHE, nanAble } from './_audio-shared'
+import { asMultiArgEventHook, clampVolume, formatTime, MIN_VOLUME_CACHE, nanAble } from './_audio-shared'
 
 /**
  * HTMLAudioElement 播放状态工厂函数的配置选项
  * 用于在 useAudio 和 useAudioContext 之间共享 ref 状态、事件钩子、进度/音量控制逻辑
  */
 export type CreateAudioElementPlaybackOptions = {
-  /** 已创建好的 HTMLAudioElement 实例 */
-  audioElement: HTMLAudioElement
+  /**
+   * 获取 HTMLAudioElement 实例
+   * 以函数形式传入，使声音元素可以延后到真正使用时才创建（SSR 下不会被构造）
+   */
+  getAudioElement: () => HTMLAudioElement
   /** 初始音量（0-1），默认为 1 */
   defaultVolume?: number
   /** 初始播放速率，默认为 1 */
@@ -18,15 +21,10 @@ export type CreateAudioElementPlaybackOptions = {
   timeUpdateFormat?: (time: number) => number
   /**
    * 音量实际写入底层媒体的回调
-   * - useAudio 传入 (v) => { audioElement.volume = v }
+   * - useAudio 传入 (v) => { getAudioElement().volume = v }
    * - useAudioContext 传入 (v) => { gainNode.gain.setValueAtTime(...) }
    */
   applyVolume?: (volume: number) => void
-  /**
-   * 工厂创建时的音量初始化回调
-   * useAudioContext 需要在创建后把 volumeRef.value 写入 gainNode.gain
-   */
-  initVolume?: (volume: number) => void
 }
 
 /**
@@ -39,48 +37,46 @@ export type CreateAudioElementPlaybackOptions = {
  * @example
  * ```ts
  * // useAudio 中的用法
- * const audioElement = new Audio()
+ * let audioElement: HTMLAudioElement | null = null
+ * const getAudioElement = () => (audioElement ??= new Audio())
  * const playback = createAudioElementPlayback({
- *   audioElement,
+ *   getAudioElement,
  *   defaultVolume: 0.8,
- *   applyVolume: (v) => { audioElement.volume = v },
+ *   applyVolume: (v) => { getAudioElement().volume = v },
  * })
  * ```
  *
  * @example
  * ```ts
  * // useAudioContext 中的用法
- * const audioElement = new Audio()
- * const gainNode = audioContext.createGain()
  * const playback = createAudioElementPlayback({
- *   audioElement,
+ *   getAudioElement: () => ensureGraph().audioElement,
  *   applyVolume: (v) => {
+ *     const { audioContext, gainNode } = ensureGraph()
  *     gainNode.gain.setValueAtTime(v, audioContext.currentTime)
  *   },
- *   initVolume: (v) => { gainNode.gain.value = v },
  * })
  * ```
  */
 export function createAudioElementPlayback(options: CreateAudioElementPlaybackOptions) {
   const {
-    audioElement,
+    getAudioElement,
     defaultVolume = 1,
     defaultPlaybackRate = 1,
     timeUpdateFormat = (time: number) => time,
     applyVolume,
-    initVolume,
   } = options
 
   // ====== 事件钩子 ======
-  const onVolumeUpdateEv = createEventHook<[HTMLAudioElement, number]>()
-  const onMutedEv = createEventHook<[HTMLAudioElement]>()
-  const onRateUpdateEv = createEventHook<[HTMLAudioElement]>()
-  const onPlayingEv = createEventHook<[HTMLAudioElement]>()
-  const onPausedEv = createEventHook<[HTMLAudioElement]>()
-  const onEndedEv = createEventHook<[HTMLAudioElement]>()
-  const onTimeUpdateEv = createEventHook<[HTMLAudioElement, number]>()
-  const onTimeUpdateRafEv = createEventHook<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>()
-  const onDurationUpdateEv = createEventHook<[HTMLAudioElement, number]>()
+  const onVolumeUpdateEv = asMultiArgEventHook<[HTMLAudioElement, number]>(createEventHook())
+  const onMutedEv = asMultiArgEventHook<[HTMLAudioElement]>(createEventHook())
+  const onRateUpdateEv = asMultiArgEventHook<[HTMLAudioElement]>(createEventHook())
+  const onPlayingEv = asMultiArgEventHook<[HTMLAudioElement]>(createEventHook())
+  const onPausedEv = asMultiArgEventHook<[HTMLAudioElement]>(createEventHook())
+  const onEndedEv = asMultiArgEventHook<[HTMLAudioElement]>(createEventHook())
+  const onTimeUpdateEv = asMultiArgEventHook<[HTMLAudioElement, number]>(createEventHook())
+  const onTimeUpdateRafEv = asMultiArgEventHook<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>(createEventHook())
+  const onDurationUpdateEv = asMultiArgEventHook<[HTMLAudioElement, number]>(createEventHook())
 
   // ====== 共享 ref 状态 ======
   const volumeRef = ref(defaultVolume)
@@ -107,20 +103,18 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
   const cachedDurationText = computed(() => formatTime(cachedDurationRef.value))
   const cachedProgressRef = ref(0)
 
-  initVolume?.(volumeRef.value)
-
   // ====== 共享方法 ======
   function setVolume(volume: number) {
     const clampedVolume = clampVolume(volume)
     applyVolume?.(clampedVolume)
     volumeRef.value = clampedVolume
-    onVolumeUpdateEv.trigger(audioElement, clampedVolume)
+    onVolumeUpdateEv.trigger(getAudioElement(), clampedVolume)
   }
 
   function setMuted(mutedFlag = true) {
     if (mutedFlag) {
       volumeCache = Math.max(MIN_VOLUME_CACHE, volumeRef.value)
-      onMutedEv.trigger(audioElement)
+      onMutedEv.trigger(getAudioElement())
       setVolume(0)
     }
     else {
@@ -133,23 +127,25 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
   }
 
   function setPlaybackRate(playbackRate: number) {
-    audioElement.playbackRate = playbackRate
+    getAudioElement().playbackRate = playbackRate
   }
 
   function setCurrentTime(time: number) {
-    audioElement.currentTime = time
+    getAudioElement().currentTime = time
     currentTimeAndProgressEffect()
   }
 
   function setProgress(progress: number) {
-    const currentTime = Number(((progress / 100) * audioElement.duration).toFixed(2))
-    audioElement.currentTime = nanAble(currentTime)
+    const element = getAudioElement()
+    const currentTime = Number(((progress / 100) * element.duration).toFixed(2))
+    element.currentTime = nanAble(currentTime)
     currentTimeAndProgressEffect()
   }
 
   function currentTimeAndProgressEffect() {
-    const duration = audioElement.duration
-    const currentTime = timeUpdateFormat(audioElement.currentTime)
+    const element = getAudioElement()
+    const duration = element.duration
+    const currentTime = timeUpdateFormat(element.currentTime)
     currentTimeRef.value = currentTime
     const progress = duration > 0 ? Number(((currentTime / duration) * 100).toFixed(2)) : 0
     progressRef.value = nanAble(progress)
@@ -157,8 +153,9 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
 
   // ====== RAF 循环 ======
   const { resume: rafResume, pause: rafPause } = useRafFn((arg) => {
+    const element = getAudioElement()
     currentTimeAndProgressEffect()
-    onTimeUpdateRafEv.trigger(audioElement, {
+    onTimeUpdateRafEv.trigger(element, {
       currentTime: currentTimeRef.value,
       progress: progressRef.value,
     }, arg)
@@ -166,8 +163,9 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
 
   // ====== 事件处理函数 ======
   function onRateChange() {
-    playbackRateRef.value = audioElement.playbackRate
-    onRateUpdateEv.trigger(audioElement)
+    const element = getAudioElement()
+    playbackRateRef.value = element.playbackRate
+    onRateUpdateEv.trigger(element)
   }
 
   function onPlaying() {
@@ -175,7 +173,7 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
     pausedRef.value = false
     endedRef.value = false
     rafResume()
-    onPlayingEv.trigger(audioElement)
+    onPlayingEv.trigger(getAudioElement())
   }
 
   function onPause() {
@@ -183,7 +181,7 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
     pausedRef.value = true
     endedRef.value = false
     rafPause()
-    onPausedEv.trigger(audioElement)
+    onPausedEv.trigger(getAudioElement())
   }
 
   function onEnded() {
@@ -191,23 +189,26 @@ export function createAudioElementPlayback(options: CreateAudioElementPlaybackOp
     pausedRef.value = false
     endedRef.value = true
     rafPause()
-    onEndedEv.trigger(audioElement)
+    onEndedEv.trigger(getAudioElement())
   }
 
   function onTimeUpdate() {
-    onTimeUpdateEv.trigger(audioElement, currentTimeRef.value)
+    onTimeUpdateEv.trigger(getAudioElement(), currentTimeRef.value)
   }
 
   function onDurationChange() {
-    const duration = audioElement.duration
-    durationRef.value = nanAble(duration)
-    onDurationUpdateEv.trigger(audioElement, durationRef.value)
+    const element = getAudioElement()
+    durationRef.value = nanAble(element.duration)
+    onDurationUpdateEv.trigger(element, durationRef.value)
   }
 
   function onCanplay() {
-    const duration = audioElement.buffered.end(Math.max(0, audioElement.buffered.length - 1))
+    const element = getAudioElement()
+    // 尚未产生缓存区间时 buffered.length 为 0，直接取 end(-1) 会抛 IndexSizeError
+    const bufferedLength = element.buffered.length
+    const duration = bufferedLength > 0 ? element.buffered.end(bufferedLength - 1) : 0
     cachedDurationRef.value = nanAble(duration)
-    cachedProgressRef.value = nanAble(Number((duration / audioElement.duration * 100).toFixed(2)))
+    cachedProgressRef.value = nanAble(element.duration > 0 ? Number((duration / element.duration * 100).toFixed(2)) : 0)
   }
 
   return {

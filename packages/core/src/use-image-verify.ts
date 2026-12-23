@@ -1,6 +1,6 @@
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { CharacterConfig, OperationConfig } from './_image-verify'
-import { useEventListener } from '@vueuse/core'
+import { useDevicePixelRatio, useEventListener } from '@vueuse/core'
 import { computed, readonly, ref, shallowRef, toValue, watchPostEffect } from 'vue'
 import { generateCharacterCode, generateOperationCode, matchCode, renderImageVerify } from './_image-verify'
 
@@ -192,6 +192,8 @@ export function useImageVerify(
   })
 
   const canvas = computed(() => toValue(templateRef) ?? null)
+  // dpr 交给 VueUse 的响应式来源，SSR 下默认为 1，屏幕切换时自动更新
+  const { pixelRatio } = useDevicePixelRatio()
 
   const valueRef = ref('')
   const codeRef = shallowRef('')
@@ -272,7 +274,7 @@ export function useImageVerify(
 
   function syncSize(el: HTMLCanvasElement) {
     const { width, height } = resolvedOptions.value
-    const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
+    const dpr = pixelRatio.value || 1
 
     el.width = Math.round(width * dpr)
     el.height = Math.round(height * dpr)

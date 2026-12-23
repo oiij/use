@@ -35,6 +35,16 @@ export type SpectrumPath = {
 /** 频率数据的最大值，用于归一化到 0-1 */
 const FREQUENCY_MAX = 255
 
+/**
+ * smoothing 取 1 时保留的最小跟随系数
+ *
+ * 完全冻结会让画面停在首帧，看起来像渲染停止了；保留约 2% 的每帧跟随，
+ * 既是最强平滑，也保证画面始终有响应。
+ * @example
+ * smoothInto(buffer, data, 1) // 每帧向目标值靠拢 2%
+ */
+export const MIN_SMOOTHING_FACTOR = 0.02
+
 /** 一个完整的圆周角度 */
 export const FULL_CIRCLE = Math.PI * 2
 
@@ -68,13 +78,17 @@ export function easeInOutCubic(t: number): number {
  * 将 0-255 的原始频率数据平滑并归一化到目标缓冲（0-1）
  * @param target 目标缓冲，长度需与原始数据一致
  * @param source 原始频率数据
- * @param smoothing 平滑系数 0-1，0 表示直接跟随原始数据，1 表示完全冻结
+ * @param smoothing 平滑系数 0-1，0 表示直接跟随原始数据，1 表示最强平滑（仍保留约 2% 的每帧跟随）
+ * @param seed 为 true 时忽略平滑系数、直接用原始数据填充，用于首帧避免从 0 缓慢爬升
  * @example
  * const buffer = new Float32Array(frequencyData.length)
  * smoothInto(buffer, frequencyData, 0.5)
+ * @example
+ * // 首帧直接取用原始数据
+ * smoothInto(buffer, frequencyData, 0.9, true)
  */
-export function smoothInto(target: Float32Array, source: ArrayLike<number>, smoothing: number): void {
-  const factor = 1 - clamp(smoothing, 0, 1)
+export function smoothInto(target: Float32Array, source: ArrayLike<number>, smoothing: number, seed = false): void {
+  const factor = seed ? 1 : Math.max(1 - clamp(smoothing, 0, 1), MIN_SMOOTHING_FACTOR)
   for (let i = 0; i < target.length; i++) {
     const previous = target[i] ?? 0
     const current = (source[i] ?? 0) / FREQUENCY_MAX
@@ -232,5 +246,75 @@ export function traceSmoothRing(
 
     const end = polarToCartesian(centerX, centerY, next.radius, next.angle)
     path.bezierCurveTo(cp1.x, cp1.y, cp2.x, cp2.y, end.x, end.y)
+  }
+}
+
+/**
+ * 使用闭环贝塞尔曲线连接环形采样点，末点与首点相接
+ *
+ * 每段的控制点由环绕前后的采样点决定，接缝处切线连续，
+ * 适合需要首尾无缝衔接的环形波形；`points` 不应重复首点。
+ * @param path 目标路径
+ * @param centerX 圆心 x
+ * @param centerY 圆心 y
+ * @param points 极坐标采样点，按环上顺序排列
+ * @param smoothness 平滑度 0-1，0 时退化为多边形闭环
+ * @param buffer 可复用的笛卡尔坐标缓冲，避免每帧重新分配
+ * @example
+ * const path = new Path2D()
+ * traceSmoothRingClosed(path, 100, 100, polarPoints, 0.5)
+ */
+export function traceSmoothRingClosed(
+  path: SpectrumPath,
+  centerX: number,
+  centerY: number,
+  points: readonly PolarSpectrumPoint[],
+  smoothness: number,
+  buffer?: SpectrumPoint[],
+): void {
+  const count = points.length
+  if (count < 3) {
+    return
+  }
+  const list = buffer ?? []
+  list.length = count
+  for (let i = 0; i < count; i++) {
+    const point = points[i]
+    if (!point) {
+      continue
+    }
+    const cartesian = polarToCartesian(centerX, centerY, point.radius, point.angle)
+    const slot = list[i]
+    if (slot) {
+      slot.x = cartesian.x
+      slot.y = cartesian.y
+    }
+    else {
+      list[i] = { x: cartesian.x, y: cartesian.y }
+    }
+  }
+
+  const head = list[0]
+  if (!head) {
+    return
+  }
+  const ratio = clamp(smoothness, 0, 1) / 6
+  path.moveTo(head.x, head.y)
+  for (let i = 0; i < count; i++) {
+    const previous = list[(i - 1 + count) % count]
+    const current = list[i]
+    const next = list[(i + 1) % count]
+    const after = list[(i + 2) % count]
+    if (!previous || !current || !next || !after) {
+      continue
+    }
+    path.bezierCurveTo(
+      current.x + (next.x - previous.x) * ratio,
+      current.y + (next.y - previous.y) * ratio,
+      next.x - (after.x - current.x) * ratio,
+      next.y - (after.y - current.y) * ratio,
+      next.x,
+      next.y,
+    )
   }
 }

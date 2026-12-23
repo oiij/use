@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { useDebounceFn, useElementSize, useEventListener } from '@vueuse/core'
 import { computed, nextTick, toValue, watch } from 'vue'
+import { resolveScrollPosition } from './_scroll-math'
 
 /**
  * 滚动方向
@@ -66,8 +67,7 @@ export type ScrollViewOptions = {
 /**
  * 计算带边缘间距的滚动位置
  *
- * 元素靠近起始边缘时向起始方向留出间距，靠近结束边缘时向结束方向留出间距，
- * 结果会被限制在 `[0, maxScrollPosition]` 内，因此到达首/尾且没有更多内容时不会产生额外间距
+ * 计算逻辑在 `_scroll-math` 中，这里再导出以保持既有引用路径可用
  *
  * @param scrollPosition 当前滚动位置
  * @param maxScrollPosition 最大滚动位置
@@ -82,20 +82,7 @@ export type ScrollViewOptions = {
  * resolveScrollPosition(100, 500, 0, -400, 24) // 76，左侧仍有内容时留出间距
  * ```
  */
-export function resolveScrollPosition(
-  scrollPosition: number,
-  maxScrollPosition: number,
-  startDelta: number,
-  endDelta: number,
-  gap: number,
-): number {
-  let position = scrollPosition
-  if (startDelta < gap)
-    position += startDelta - gap
-  else if (endDelta > -gap)
-    position += endDelta + gap
-  return Math.min(Math.max(position, 0), Math.max(maxScrollPosition, 0))
-}
+export { resolveScrollPosition } from './_scroll-math'
 
 /**
  * 滚动视图 Composable

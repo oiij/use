@@ -19,8 +19,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -64,8 +64,9 @@ yarn add @oiij/use
 
 | 属性                                  | 类型                                    | 说明                                          |
 | ------------------------------------- | --------------------------------------- | --------------------------------------------- |
-| `sessions`                            | `Ref<ChatSession[]>`                    | 全部会话列表                                  |
-| `currentSessionId`                    | `Ref<string>`                           | 当前会话标识                                  |
+| `sessions`                            | `Ref<ChatSession[]>`                    | 全部会话列表（可写，可恢复/导入历史）          |
+| `currentSessionId`                    | `Readonly<Ref<string>>`                 | 当前会话标识（切换请用 `switchSession`）      |
+| `ready`                               | `Readonly<Ref<boolean>>`                | 持久化是否已完成恢复（异步存储适配器下有效）  |
 | `currentSession`                      | `ComputedRef<ChatSession \| undefined>` | 当前会话                                      |
 | `messages`                            | `ComputedRef<ChatMessage[]>`            | 当前会话的消息列表                            |
 | `lastMessage`                         | `ComputedRef<ChatMessage \| undefined>` | 当前会话最后一条消息                          |
@@ -216,6 +217,21 @@ useChat({
   storageKey: '__USE_CHAT__',
 })
 ```
+
+异步存储适配器（如 IndexedDB）恢复完成前 `ready` 为 `false`。此时若用户已经发送消息或新建会话，恢复结果不会覆盖当前状态，只会把历史会话按 `id` 去重后追加；可用 `ready` 控制列表的首次渲染：
+
+```ts
+const { ready, sessions, send } = useChat({
+  storage: {
+    getItem: key => idb.get(key),
+    setItem: (key, value) => idb.set(key, value),
+  },
+})
+
+// ready 为 true 后再展示持久化会话，避免闪回
+```
+
+> **为什么不用 `useStorage`？** 会话内容在流式输出期间持续变化，`useStorage` 会逐分片序列化写入。这里用内部防抖持久化：300ms 合并、1000ms `maxWait` 兜底，并在 `visibilitychange` / `pagehide` / 作用域销毁时强制补写；恢复完成前（`ready` 为 `false`）的改动只置脏标记，不会覆盖已有数据。
 
 ### 重新生成与失败重试
 

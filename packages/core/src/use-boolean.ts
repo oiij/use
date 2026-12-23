@@ -1,9 +1,11 @@
 import type { Ref } from 'vue'
-import { ref } from 'vue'
+import { useToggle } from '@vueuse/core'
 
 /**
  * 布尔值状态管理的组合式函数
- * 提供布尔值的设置、切换等操作方法
+ *
+ * 内部复用 VueUse 的 `useToggle`，只是为了 `setValue / setTrue / setFalse` 这层更直白的命名而保留；
+ * 需要自定义真/假值或数组式解构时请直接使用 `useToggle`
  *
  * @param initValue 初始布尔值，默认为 false
  * @returns 包含状态和操作方法的对象
@@ -30,7 +32,7 @@ import { ref } from 'vue'
  * }
  */
 export function useBoolean(initValue: boolean = false): UseBooleanReturns {
-  const value = ref(initValue)
+  const [value, toggleValue] = useToggle(initValue)
 
   /**
    * 设置布尔值
@@ -65,21 +67,21 @@ export function useBoolean(initValue: boolean = false): UseBooleanReturns {
   }
 
   /**
-   * 切换布尔值状态
-   * 在当前 true/false 状态之间切换
+   * 切换布尔值
+   *
+   * 包一层丢弃实参：模板里写 `@click="toggle"` 时 Vue 会传入 `MouseEvent`，
+   * 而 `useToggle` 会把首个参数当成目标值写入
    * @example
-   * toggle() // true 变 false，false 变 true
+   * toggle() // 状态取反
    */
-  function toggle(): void {
-    setValue(!value.value)
-  }
-
   return {
     value,
     setValue,
     setTrue,
     setFalse,
-    toggle,
+    toggle: () => {
+      toggleValue()
+    },
   }
 }
 

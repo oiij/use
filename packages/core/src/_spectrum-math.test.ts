@@ -1,6 +1,6 @@
 import type { SpectrumPath } from './_spectrum-math'
 import { describe, expect, it } from 'vitest'
-import { getMeterCount, resampleInto, smoothInto, traceSmoothCurve, traceSmoothRing } from './_spectrum-math'
+import { getMeterCount, MIN_SMOOTHING_FACTOR, resampleInto, smoothInto, traceSmoothCurve, traceSmoothRing, traceSmoothRingClosed } from './_spectrum-math'
 
 type PathCall = {
   name: string
@@ -29,11 +29,19 @@ describe('smoothInto', () => {
     expect(target[2]).toBe(1)
   })
 
-  it('smoothing 为 1 时保持冻结', () => {
+  it('smoothing 为 1 时仍以最小系数跟随，不会完全冻结', () => {
     const target = new Float32Array(2)
     smoothInto(target, new Uint8Array([255, 255]), 1)
+    expect(target[0]).toBeCloseTo(MIN_SMOOTHING_FACTOR)
+    expect(target[1]).toBeCloseTo(MIN_SMOOTHING_FACTOR)
+  })
+
+  it('seed 为 true 时忽略平滑系数直接取用原始数据', () => {
+    const target = new Float32Array(3)
+    smoothInto(target, new Uint8Array([0, 128, 255]), 1, true)
     expect(target[0]).toBe(0)
-    expect(target[1]).toBe(0)
+    expect(target[1]).toBeCloseTo(128 / 255)
+    expect(target[2]).toBe(1)
   })
 
   it('smoothing 为 0.5 时向目标值靠拢一半', () => {
@@ -92,6 +100,26 @@ describe('traceSmoothCurve', () => {
   it('没有采样点时不产生任何指令', () => {
     const { path, calls } = createPathRecorder()
     traceSmoothCurve(path, [], 0.5)
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('traceSmoothRingClosed', () => {
+  it('包含首尾相接段，最后一段终点回到首点', () => {
+    const { path, calls } = createPathRecorder()
+    const points = Array.from({ length: 4 }, (_, index) => ({ angle: index * Math.PI / 2, radius: 10 }))
+    traceSmoothRingClosed(path, 0, 0, points, 0.5)
+
+    expect(calls[0]?.name).toBe('moveTo')
+    const curves = calls.filter(call => call.name === 'bezierCurveTo')
+    expect(curves).toHaveLength(4)
+    expect(curves[3]?.args[4]).toBeCloseTo(calls[0]?.args[0] ?? 0)
+    expect(curves[3]?.args[5]).toBeCloseTo(calls[0]?.args[1] ?? 0)
+  })
+
+  it('采样点不足 3 个时不产生任何指令', () => {
+    const { path, calls } = createPathRecorder()
+    traceSmoothRingClosed(path, 0, 0, [{ angle: 0, radius: 10 }, { angle: Math.PI, radius: 10 }], 0.5)
     expect(calls).toHaveLength(0)
   })
 })

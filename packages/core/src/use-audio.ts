@@ -1,5 +1,6 @@
-import type { EventHookOn, UseRafFnCallbackArguments } from '@vueuse/core'
+import type { UseRafFnCallbackArguments } from '@vueuse/core'
 import type { ComputedRef, Ref } from 'vue'
+import type { MultiArgEventOn } from './_audio-shared'
 import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import { readonly } from 'vue'
 import { createAudioElementPlayback } from './_audio-element-playback'
@@ -26,11 +27,21 @@ export type UseAudioOptions = {
   loop?: boolean
   /** 时间更新格式化函数，默认为 (time) => time */
   timeUpdateFormat?: (time: number) => number
+  /**
+   * 音频元素的 CORS 属性，默认为 `'anonymous'`
+   *
+   * 跨域音频在开启 `'anonymous'` 后需要服务端返回 `Access-Control-Allow-Origin`；
+   * 服务端未配置该响应头时请设为 `null`，否则音频加载会失败
+   */
+  crossOrigin?: '' | 'anonymous' | 'use-credentials' | null
 }
 
 /**
  * 音频控制组合式函数
  * 提供音频播放控制、音量管理、进度控制等功能
+ *
+ * 音频元素会在首次使用时才创建，因此在 SSR 环境调用本身不会触发浏览器 API；
+ * 服务端渲染时请避免在 setup 中直接调用 play() 等方法
  *
  * @param src 音频源地址
  * @param options 配置选项
@@ -57,24 +68,43 @@ export type UseAudioOptions = {
  * })
  */
 export function useAudio(src?: string, options?: UseAudioOptions): UseAudioReturns {
-  const { autoPlay = true, loop = true, volume, playbackRate, timeUpdateFormat } = options ?? {}
+  const { autoPlay = true, loop = true, volume, playbackRate, timeUpdateFormat, crossOrigin = 'anonymous' } = options ?? {}
 
-  const audioElement = new Audio()
-  audioElement.crossOrigin = 'anonymous'
-  audioElement.autoplay = autoPlay
-  audioElement.loop = loop
+  /** 真实音频元素，延后创建，SSR 下保持为 null */
+  let element: HTMLAudioElement | null = null
 
-  if (src) {
-    audioElement.src = src
-    audioElement.load()
+  /**
+   * 获取音频元素，不存在时创建并绑定初始属性与事件
+   * @returns 已就绪的 HTMLAudioElement
+   */
+  function getAudioElement(): HTMLAudioElement {
+    if (element) {
+      return element
+    }
+    if (typeof Audio === 'undefined') {
+      throw new Error('useAudio 需要在浏览器环境中使用，服务端渲染请放到 onMounted 或 ClientOnly 内调用')
+    }
+    const created = new Audio()
+    if (crossOrigin !== null) {
+      created.crossOrigin = crossOrigin
+    }
+    created.autoplay = autoPlay
+    created.loop = loop
+    if (src) {
+      created.src = src
+      created.load()
+    }
+    element = created
+    bindElementEvents(created)
+    return created
   }
 
   const playback = createAudioElementPlayback({
-    audioElement,
+    getAudioElement,
     defaultVolume: volume,
     defaultPlaybackRate: playbackRate,
     timeUpdateFormat,
-    applyVolume: (v) => { audioElement.volume = v },
+    applyVolume: (v) => { getAudioElement().volume = v },
   })
 
   const {
@@ -118,6 +148,21 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
   } = playback
 
   /**
+   * 绑定音频元素事件
+   * 只在元素首次创建时执行一次，预览与事件钩子保持一一对应
+   * @param target 音频元素
+   */
+  function bindElementEvents(target: HTMLAudioElement) {
+    useEventListener(target, 'ratechange', onRateChange)
+    useEventListener(target, 'playing', onPlaying)
+    useEventListener(target, 'pause', onPause)
+    useEventListener(target, 'ended', onEnded)
+    useEventListener(target, 'timeupdate', onTimeUpdate)
+    useEventListener(target, 'durationchange', onDurationChange)
+    useEventListener(target, 'canplay', onCanplay)
+  }
+
+  /**
    * 播放音频
    * 加载并播放指定 URL 的音频文件
    * @param url 音频地址
@@ -127,20 +172,24 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
   async function play(url: string) {
     stop()
     urlRef.value = url
-    audioElement.src = url
-    audioElement.load()
-    await audioElement.play()
+    const target = getAudioElement()
+    target.src = url
+    target.load()
+    await target.play()
   }
 
   /**
    * 停止音频
-   * 停止播放并重置到开始位置
+   * 停止播放并重置到开始位置，元素尚未创建时为空操作
    * @example
    * stop() // 停止播放
    */
   function stop() {
-    audioElement.currentTime = 0
-    audioElement.pause()
+    if (!element) {
+      return
+    }
+    element.currentTime = 0
+    element.pause()
   }
 
   /**
@@ -150,10 +199,10 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
    * pause() // 暂停播放
    */
   function pause() {
-    if (audioElement.paused) {
+    if (!element || element.paused) {
       return
     }
-    audioElement.pause()
+    element.pause()
   }
 
   /**
@@ -163,10 +212,10 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
    * resume() // 恢复播放
    */
   function resume() {
-    if (!audioElement.paused) {
+    if (!element || !element.paused) {
       return
     }
-    audioElement.play()
+    element.play().catch(() => {})
   }
 
   /**
@@ -176,25 +225,29 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
    * toggle() // 切换播放/暂停
    */
   function toggle() {
-    audioElement.paused ? resume() : pause()
+    if (!element) {
+      return
+    }
+    element.paused ? resume() : pause()
   }
-
-  useEventListener(audioElement, 'ratechange', onRateChange)
-  useEventListener(audioElement, 'playing', onPlaying)
-  useEventListener(audioElement, 'pause', onPause)
-  useEventListener(audioElement, 'ended', onEnded)
-  useEventListener(audioElement, 'timeupdate', onTimeUpdate)
-  useEventListener(audioElement, 'durationchange', onDurationChange)
-  useEventListener(audioElement, 'canplay', onCanplay)
 
   /**
    * 销毁音频元素
-   * 清理音频资源
+   * 停止播放、释放媒体资源并移除元素引用
    * @example
    * destroy() // 销毁音频元素
    */
   function destroy() {
-    audioElement.remove()
+    if (!element) {
+      return
+    }
+    const target = element
+    element = null
+    target.pause()
+    target.removeAttribute('src')
+    // 主动 load 一次，促使浏览器释放已缓冲的媒体数据
+    target.load()
+    target.remove()
   }
 
   tryOnScopeDispose(() => {
@@ -228,6 +281,7 @@ export function useAudio(src?: string, options?: UseAudioOptions): UseAudioRetur
     resume,
     stop,
     toggle,
+    destroy,
     onVolumeUpdate: onVolumeUpdateEv.on,
     onMuted: onMutedEv.on,
     onRateUpdate: onRateUpdateEv.on,
@@ -299,22 +353,24 @@ export type UseAudioReturns = {
   stop: () => void
   /** 切换播放/暂停状态 */
   toggle: () => void
+  /** 销毁音频元素并释放媒体资源 */
+  destroy: () => void
   /** 音量变化事件 */
-  onVolumeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onVolumeUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 静音状态变化事件 */
-  onMuted: EventHookOn<[HTMLAudioElement]>
+  onMuted: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放速率变化事件 */
-  onRateUpdate: EventHookOn<[HTMLAudioElement]>
+  onRateUpdate: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放进度更新事件 */
-  onTimeUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onTimeUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 基于 RAF 的播放进度更新事件 */
-  onTimeUpdateRaf: EventHookOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
+  onTimeUpdateRaf: MultiArgEventOn<[HTMLAudioElement, { currentTime: number, progress: number }, UseRafFnCallbackArguments]>
   /** 总时长变化事件 */
-  onDurationUpdate: EventHookOn<[HTMLAudioElement, number]>
+  onDurationUpdate: MultiArgEventOn<[HTMLAudioElement, number]>
   /** 开始播放事件 */
-  onPlaying: EventHookOn<[HTMLAudioElement]>
+  onPlaying: MultiArgEventOn<[HTMLAudioElement]>
   /** 暂停事件 */
-  onPaused: EventHookOn<[HTMLAudioElement]>
+  onPaused: MultiArgEventOn<[HTMLAudioElement]>
   /** 播放结束事件 */
-  onEnded: EventHookOn<[HTMLAudioElement]>
+  onEnded: MultiArgEventOn<[HTMLAudioElement]>
 }

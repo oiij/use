@@ -29,11 +29,19 @@ const {
   destroy,
   send,
   sendRaw,
+  data,
   dataRecord,
+  messageEvent,
+  messageEventRecord,
+  error,
+  controller,
   status,
   registerHandler,
   registerEvent,
+  cancelHandler,
   onOpen,
+  onMessage,
+  onError,
   onClose,
   onFailed,
 } = useWebSocket<HandlerEvent>(url, {
@@ -64,6 +72,19 @@ registerHandler('message', (message) => {
 registerEvent('message', () => {
   rawFrames.value += 1
 })
+
+// 取消注册：用同一个函数引用调用 cancelHandler 后不再收到该类消息
+const cancelDemoCount = ref(0)
+function cancelDemoHandler(message: HandlerEvent['message']) {
+  cancelDemoCount.value += 1
+  lastMessage.value = message.data
+}
+registerHandler('message', cancelDemoHandler)
+
+function cancelDemo() {
+  cancelHandler('message', cancelDemoHandler)
+  log(`已 cancelHandler('message')：该处理器不再收到消息（已处理 ${cancelDemoCount.value} 条）`)
+}
 
 function time() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -143,6 +164,11 @@ onOpen(() => {
   offlineSent.value = 0
   log('连接已打开')
 })
+onMessage((event) => {
+  // 原生 MessageEvent：data 里是原始字符串，onMessage 比 registerHandler 更接近底层
+  log(`onMessage 收到原生帧：${String(event.data).slice(0, 40)}`)
+})
+onError(() => log('onError：连接出错'))
 onClose((event) => {
   if (event.code !== 1000)
     retries.value += 1
@@ -169,6 +195,9 @@ onFailed(() => log('重试次数已用尽，请确认本地服务已启动（pnp
       <NButton @click="reconnect">
         重置并重连
       </NButton>
+      <NButton @click="cancelDemo">
+        cancelHandler 演示
+      </NButton>
     </NFlex>
 
     <NFlex :size="6" align="center" wrap>
@@ -194,6 +223,10 @@ onFailed(() => log('重试次数已用尽，请确认本地服务已启动（pnp
     </div>
     <div style="font-size: 13px; opacity: 0.75;">
       最近消息：{{ lastMessage || '-' }} · 心跳回显：{{ lastPong }} · 原生帧：{{ rawFrames }}
+    </div>
+    <div style="font-size: 13px; opacity: 0.75;">
+      data：{{ data ?? '-' }} · messageEvent 记录：{{ messageEventRecord.length }} 条 · error：{{ error ? '有' : '无' }} ·
+      controller.aborted：{{ controller?.signal.aborted ?? '-' }} · 最近 messageEvent：{{ messageEvent ? String(messageEvent.data).slice(0, 30) : '-' }}
     </div>
 
     <NInputGroup>

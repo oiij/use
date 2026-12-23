@@ -25,12 +25,18 @@ const {
   connect,
   close,
   destroy,
+  data,
   dataRecord,
+  messageEvent,
+  messageEventRecord,
+  controller,
   status,
   error,
   registerHandler,
   registerEvent,
+  cancelHandler,
   onOpen,
+  onMessage,
   onError,
   onFailed,
 } = useEventSource<HandlerEvent>(url, {
@@ -53,6 +59,19 @@ registerHandler('message', (message) => {
 registerEvent('message', () => {
   rawEvents.value += 1
 })
+
+// 取消注册：同一个函数引用调用 cancelHandler 后不再收到该类消息
+const cancelDemoCount = ref(0)
+function cancelDemoHandler() {
+  cancelDemoCount.value += 1
+}
+
+registerHandler('message', cancelDemoHandler)
+
+function cancelDemo() {
+  cancelHandler('message', cancelDemoHandler)
+  log(`已 cancelHandler('message')：该处理器不再收到消息（已处理 ${cancelDemoCount.value} 条）`)
+}
 
 function time() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -98,6 +117,7 @@ function teardown() {
 }
 
 onOpen(() => log('连接已打开'))
+onMessage(event => log(`onMessage 收到原生事件：${String(event.data).slice(0, 40)}`))
 onError((event) => {
   errors.value += 1
   log(`连接出错，交给 autoRetry 处理（${event.type}）`)
@@ -116,6 +136,9 @@ onFailed(() => log('重试次数已用尽，请确认本地服务已启动（pnp
       </NButton>
       <NButton @click="teardown">
         Destroy
+      </NButton>
+      <NButton @click="cancelDemo">
+        cancelHandler 演示
       </NButton>
       <span style="font-size: 13px; opacity: 0.75;">
         SSE 单向：只能接收消息，send / queue / heartbeat 不适用
@@ -142,6 +165,11 @@ onFailed(() => log('重试次数已用尽，请确认本地服务已启动（pnp
     </div>
     <div style="font-size: 13px; opacity: 0.75;">
       最近消息：{{ lastMessage || '-' }} · 消息数：{{ messages }} · 原生事件：{{ rawEvents }} · 最近错误：{{ error?.type ?? '-' }}
+    </div>
+    <div style="font-size: 13px; opacity: 0.75;">
+      data：{{ data ?? '-' }} · messageEvent 记录：{{ messageEventRecord.length }} 条 ·
+      controller.aborted：{{ controller?.signal.aborted ?? '-' }} ·
+      最近 messageEvent：{{ messageEvent ? String(messageEvent.data).slice(0, 30) : '-' }}
     </div>
 
     <NCard title="消息记录">

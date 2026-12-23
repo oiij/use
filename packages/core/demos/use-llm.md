@@ -19,8 +19,8 @@ yarn add @oiij/use
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 
 ## 基本使用
 
@@ -61,13 +61,13 @@ yarn add @oiij/use
 
 | 属性                      | 类型                                  | 说明                                             |
 | ------------------------- | ------------------------------------- | ------------------------------------------------ |
-| `messages`                | `Ref<LLMMessage[]>`                   | 对话记录（包含流式写入的回复与推理）             |
-| `content`                 | `Ref<string>`                         | 当前回复的累计正文                               |
-| `reasoning`               | `Ref<string>`                         | 当前回复的累计思考/推理内容                      |
-| `loading`                 | `Ref<boolean>`                        | 是否正在请求                                     |
-| `completed`               | `Ref<boolean>`                        | 本次请求是否正常完成                             |
-| `error`                   | `Ref<Error \| null>`                  | 错误信息                                         |
-| `controller`              | `ShallowRef<AbortController \| null>` | 当前请求的中断控制器                             |
+| `messages`                | `Ref<LLMMessage[]>`                   | 对话记录（可写，可注入历史消息）                 |
+| `content`                 | `Readonly<Ref<string>>`               | 当前回复的累计正文（只读）                       |
+| `reasoning`               | `Readonly<Ref<string>>`               | 当前回复的累计思考/推理内容（只读）              |
+| `loading`                 | `Readonly<Ref<boolean>>`              | 是否正在请求（只读）                             |
+| `completed`               | `Readonly<Ref<boolean>>`              | 本次请求是否正常完成（只读）                     |
+| `error`                   | `Readonly<Ref<Error \| null>>`        | 错误信息（只读）                                 |
+| `controller`              | `Readonly<ShallowRef<AbortController \| null>>` | 当前请求的中断控制器（只读，中断请用 `abort`） |
 | `send(input, overrides?)` | `Function`                            | 发送对话请求，`input` 支持字符串、单条或多条消息 |
 | `abort()`                 | `Function`                            | 中断当前请求，已输出内容会保留                   |
 | `reset()`                 | `Function`                            | 中断并重置对话与状态                             |
@@ -125,12 +125,12 @@ export type UseLLMOptions = LLMRequestOptions & {
 
 export type UseLLMReturns = {
   messages: Ref<LLMMessage[]>
-  content: Ref<string>
-  reasoning: Ref<string>
-  loading: Ref<boolean>
-  completed: Ref<boolean>
-  error: Ref<Error | null>
-  controller: ShallowRef<AbortController | null>
+  content: Readonly<Ref<string>>
+  reasoning: Readonly<Ref<string>>
+  loading: Readonly<Ref<boolean>>
+  completed: Readonly<Ref<boolean>>
+  error: Readonly<Ref<Error | null>>
+  controller: Readonly<ShallowRef<AbortController | null>>
   send: (input: string | LLMMessage | LLMMessage[], overrides?: Partial<LLMRequestOptions>) => Promise<void>
   abort: () => void
   reset: () => void
@@ -200,6 +200,8 @@ await send('你好')
 ```
 
 调用 `reset()` 后，持久化内容会同步覆盖为初始消息。
+
+> **为什么不是 `useStorage`？** 流式输出期间消息内容每个分片都在变，`useStorage` 的即时写入会变成逐 token 序列化。这里改用内部防抖持久化：300ms 合并写入、1000ms 强制落盘的 `maxWait` 上限，并在 `visibilitychange` / `pagehide` / 作用域销毁时立刻补写一次；异步 `getItem` 完成前（`ready` 为 `false`）的改动只置脏标记，不会用空状态覆盖已有记录。自定义适配器只需实现 `getItem` / `setItem`（可返回 Promise），与 `useStorageAsync` 的异步介质也能配合。
 
 ### 接入其他服务商
 

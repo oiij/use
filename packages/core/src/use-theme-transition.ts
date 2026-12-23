@@ -3,6 +3,7 @@ import type { ThemeRevealOptions, ThemeRevealOrigin, ThemeRevealPoint, ThemeReve
 import type { UseThemeReturns } from './use-theme'
 import { readonly, toValue } from 'vue'
 import { revealRunning, runThemeReveal } from './_theme-reveal'
+import { useTheme } from './use-theme'
 
 /**
  * 主题切换动画的原点坐标（视口坐标系，单位 px）
@@ -72,15 +73,15 @@ export type UseThemeTransitionReturns = {
 /**
  * 为主题切换加上过渡动画
  *
- * 只负责「动画」这一件事：主题状态由外部的 `useTheme` 实例提供，
- * 通过参数注入，内部不创建也不持有主题存储，因此可以在任意位置复用同一个主题实例。
+ * 只负责「动画」这一件事：主题状态由 `useTheme` 提供，默认取用页面共享的主题实例，
+ * 也可以显式传入一个实例（必须是页面共享的那一份，否则动画作用于 `isDark` 的另一个副本）。
  *
  * 动画基于 View Transitions API，支持 `reveal`（模糊圆形扩散，默认）、
  * `circle`（硬边圆形扩散）、`fade`（整体淡入）、`wipe`（线性擦除）四种类型。
  * 键盘触发（`clientX`、`clientY` 均为 0）时以触发元素中心为原点；
  * 目标主题与当前一致时只同步状态，不播放动画。
  *
- * @param theme 主题实例，来自 `useTheme()`
+ * @param theme 主题实例，省略时使用 `useTheme()` 的共享实例
  * @param options 过渡动画配置，支持传入 ref 或 getter 以便动态调整
  * @returns 过渡动画的状态与 `toggle`、`setMode` 方法
  *
@@ -103,21 +104,18 @@ export type UseThemeTransitionReturns = {
  *
  * @example
  * ```ts
- * // 动态切换动画类型，并以指定元素中心为动画原点
- * const theme = useTheme()
+ * // 直接使用共享主题实例，并动态切换动画类型
  * const animation = ref<ThemeTransitionAnimation>('fade')
- * const { setMode } = useThemeTransition(theme, () => ({
+ * const { setMode } = useThemeTransition(undefined, () => ({
  *   animation: animation.value,
  *   duration: 600,
  * }))
  *
  * await setMode('dark', toggleButtonRef.value)
  * ```
- *
- * **Returns** 过渡动画的状态与 `toggle`、`setMode` 方法
  */
 export function useThemeTransition(
-  theme: UseThemeReturns,
+  theme: UseThemeReturns = useTheme(),
   options?: MaybeRefOrGetter<UseThemeTransitionOptions>,
 ): UseThemeTransitionReturns {
   async function setMode(mode: 'dark' | 'light' | 'auto', origin?: ThemeRevealOrigin): Promise<void> {

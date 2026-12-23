@@ -39,16 +39,16 @@ yarn add @oiij/use
 
 ## API
 
-### `useThemeTransition(theme, options?)`
+### `useThemeTransition(theme?, options?)`
 
 为主题实例加上带过渡动画的切换能力。
 
 #### 参数
 
-| 参数      | 类型                                          | 说明                                      |
-| --------- | --------------------------------------------- | ----------------------------------------- |
-| `theme`   | `UseThemeReturns`                             | `useTheme()` 返回的主题实例               |
-| `options` | `MaybeRefOrGetter<UseThemeTransitionOptions>` | 过渡动画配置，可传 ref 或 getter 动态调整 |
+| 参数      | 类型                                          | 默认值         | 说明                                      |
+| --------- | --------------------------------------------- | -------------- | ----------------------------------------- |
+| `theme`   | `UseThemeReturns`                             | `useTheme()`   | 主题实例，省略时使用页面共享的 `useTheme()` 实例；传自定义实例时需注意与页面其余部分保持同一份状态 |
+| `options` | `MaybeRefOrGetter<UseThemeTransitionOptions>` | -              | 过渡动画配置，可传 ref 或 getter 动态调整 |
 
 #### UseThemeTransitionOptions
 
@@ -113,7 +113,7 @@ export type UseThemeTransitionReturns = {
 }
 
 export declare function useThemeTransition(
-  theme: UseThemeReturns,
+  theme?: UseThemeReturns,
   options?: MaybeRefOrGetter<UseThemeTransitionOptions>,
 ): UseThemeTransitionReturns
 ```
