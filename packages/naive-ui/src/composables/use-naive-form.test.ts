@@ -44,6 +44,57 @@ describe('useNaiveForm clearRules', () => {
   })
 })
 
+describe('useNaiveForm dirty', () => {
+  it('初始为 false，修改字段后变 true', () => {
+    const { formValues, dirty } = useNaiveForm(createFormInstRef(), {
+      values: { name: '', nested: { age: 0, tags: [] as string[] } },
+    })
+
+    expect(dirty.value).toBe(false)
+
+    formValues.value.name = '张三'
+
+    expect(dirty.value).toBe(true)
+  })
+
+  it('reset 后回到快照状态且 dirty 为 false', () => {
+    const { formValues, dirty, reset } = useNaiveForm(createFormInstRef(), {
+      values: { name: '', nested: { age: 0, tags: [] as string[] } },
+    })
+
+    formValues.value.nested.age = 18
+    expect(dirty.value).toBe(true)
+
+    reset()
+
+    expect(formValues.value.nested.age).toBe(0)
+    expect(dirty.value).toBe(false)
+  })
+
+  it('updateCache 后 dirty 重新变为 false', () => {
+    const { dirty, setValue, updateCache } = useNaiveForm(createFormInstRef(), {
+      values: { name: '' },
+    })
+
+    setValue({ name: '李四' })
+    expect(dirty.value).toBe(true)
+
+    updateCache()
+
+    expect(dirty.value).toBe(false)
+  })
+
+  it('空数组与空对象不参与 dirty 比较', () => {
+    const { formValues, dirty } = useNaiveForm(createFormInstRef(), {
+      values: { name: '', nested: { age: 0, tags: [] as string[] } },
+    })
+
+    formValues.value.nested.tags = []
+
+    expect(dirty.value).toBe(false)
+  })
+})
+
 describe('useNaiveForm syncValues', () => {
   it('开启后内部变更回写外部 Ref，并保持引用隔离', async () => {
     const values = ref({ name: '张三', tags: ['a'], nested: { age: 1 } })

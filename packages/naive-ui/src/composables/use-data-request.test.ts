@@ -15,7 +15,8 @@ function createRequest(options: Record<string, unknown> = {}) {
   const request = scope.run(() => useDataRequest<DataObject, DataObject, DataObject>(
     (params: DataObject) => {
       calls.push(params)
-      return Promise.resolve({ list: [], count: 0 })
+      // count 给足，避免页码收敛（page 超界）参与这些「参数合并」用例的断言
+      return Promise.resolve({ list: [], count: 100 })
     },
     options,
   ))!
