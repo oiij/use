@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: 质量门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # type:check 通过 @oiij/use / @oiij/css-render 的 dist 解析类型，必须先构建
+      - run: pnpm -F @oiij/use -F @oiij/css-render build
+
+      - run: pnpm lint
+
+      - run: pnpm type:check
+
+      - run: pnpm vitest run
+
+  min-peer:
+    # 验证 peerDependencies 声明的下界真的可用：vue ^3.5.0 / @vueuse/core ^14.0.0
+    # 区间一旦被开发时的安装版本悄悄收紧，这里会先红
+    # 只验证运行时（构建 + 单测）：仓库内部 SFC 的类型检查需要较新的 vue patch
+    # （TemplateRef 类型 3.5.14 才引入、liquid-glass 依赖新版 style 推断），
+    # 那是源码开发问题，与使用者拿到的 dist 类型无关，所以 type:check 只在 quality 跑
+    name: 最低 peer 版本
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: 覆盖到 peer 下界
+        run: |
+          node -e "const fs=require('node:fs');const p='pnpm-workspace.yaml';let t=fs.readFileSync(p,'utf8');t=t.replace('trustPolicy: no-downgrade','trustPolicy: off');t=t.trimEnd()+'\n\noverrides:\n  vue: 3.5.0\n  \'@vueuse/core\': 14.0.0\n';fs.writeFileSync(p,t)"
+          pnpm install
+
+      - run: pnpm -F @oiij/use -F @oiij/css-render build
+
+      - run: pnpm vitest run
