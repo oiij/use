@@ -34,7 +34,7 @@ yarn add @oiij/naive-ui
 | 属性             | 类型                                                  | 说明                                                                                                                 |
 | ---------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `api`            | `(params: P) => Promise<D>`                           | 异步接口方法，接收一个参数对象                                                                                       |
-| `value`          | `PresetSelectValue`                                   | 选择器的值（支持 `v-model:value`）                                                                                   |
+| `value`          | `PresetSelectValue \| null`                           | 选择器的值，`null` 表示未选择 / 已清空（支持 `v-model:value`）                                                       |
 | `fallbackLabel`  | `string \| ((val: string \| number) => SelectOption)` | 字符串作为所有缺失项的统一占位文案，函数可按值返回选项                                                               |
 | `defaultParams`  | `Partial<P>`                                          | 默认请求参数；内置 page / pageSize 会在此值之后作为兜底，用户显式传入不会被覆盖                                      |
 | `manual`         | `boolean`                                             | 是否手动触发请求，默认 `false`                                                                                       |
@@ -43,7 +43,7 @@ yarn add @oiij/naive-ui
 | `debounce`       | `boolean \| number`                                   | 搜索防抖时间（毫秒）；传 `true` 使用默认 500ms                                                                       |
 | `optionFormat`   | `OptionFormat<R>`                                     | 把响应列表项格式化为 Naive UI SelectOption / SelectGroupOption / false（过滤掉）                                     |
 | `fields`         | `PresetSelectFields`                                  | 字段重命名；`list` / `count` 支持点路径（如 `'data.items'` / `'data.total'`）                                        |
-| `pagination`     | `PaginationProps \| boolean`                          | 分页配置；传 `true` 使用默认配置；切换每页数量会自动回到第一页，用户配置优先于内部默认值                             |
+| `pagination`     | `PaginationProps \| boolean`                          | 分页展示配置；传 `true` 使用默认配置；切换每页数量会自动回到第一页。`page` / `pageSize` / `itemCount` 由内部状态托管，传进来会被忽略——初始每页数量请用 `defaultParams: { pageSize: 20 }`             |
 | `selectProps`    | `PresetSelectPassThroughProps`                        | 透传给 Naive UI Select 的配置；已排除 value / options / multiple / loading / show 等受控字段，不可覆盖               |
 | `requestOptions` | `UseRequestOptions`                                   | vue-hooks-plus useRequest 原生配置                                                                                   |
 | `requestPlugins` | `UseRequestPlugin[]`                                  | vue-hooks-plus useRequest 插件                                                                                       |
@@ -64,6 +64,26 @@ yarn add @oiij/naive-ui
 | `update:page`     | `(page: number)`                                                                          | 页码变更时                                                          |
 | `update:pageSize` | `(pageSize: number)`                                                                      | 每页数量变更时                                                      |
 
+#### Slots
+
+| 插槽           | 作用域   | 说明                                                         |
+| -------------- | -------- | ------------------------------------------------------------ |
+| `header`       | 暴露对象 | 下拉顶部内容                                                 |
+| `footer`       | 暴露对象 | **完全替换**底部 action 区域（传了它，`footer-extra` 与分页器都不渲染） |
+| `footer-extra` | 暴露对象 | 底部附加操作区，与分页器并排靠左（`extra` 在前）             |
+| `empty`        | 暴露对象 | 空状态                                                       |
+| `arrow`        | 暴露对象 | 选择器箭头                                                   |
+
+> `footer` / `footer-extra` / `pagination` 都不存在时不会渲染底部区域（避免下拉里留一条空白）。`footer` 语义与 NSelect 原生插槽一致——它替换整个 action 区域，需要分页时请自行在 `footer` 里渲染，或改用 `footer-extra` + `pagination`。
+
+未传 `footer` 时底部布局固定为：`footer-extra` 靠左、分页器**贴右**；分页器默认 `size="small"`，需要更大可传 `pagination.size`（如 `{ size: 'medium' }`）覆盖。
+
+#### 选项与字段
+
+- `fields.label` / `fields.value` / `fields.children` **只描述响应行的字段名**；组件内部会把行统一映射成 Naive UI 标准 `SelectOption`（`label` / `value` / `children`）再交给 `NSelect`。
+- `optionFormat` 必须返回标准键的 `SelectOption` / `SelectGroupOption`（`{ label, value }`，分组用 `type: 'group'` + `children`），返回 `false` / `null` / `undefined` 表示过滤掉该行。
+- 组件不会把 `labelField` / `valueField` / `childrenField` 传给 `NSelect`（`selectProps` 中也已排除）。这很重要：一旦透传自定义字段名，`optionFormat` 返回的标准键就全部读不到，所有选项的 `value` 都是 `undefined`，表现为**整列同时高亮（pending/selected）且没有文字**。
+
 #### Expose（通过 ref 访问）
 
 继承自 `useDataRequest` 的全部返回值 + Select 实例：
@@ -83,7 +103,17 @@ yarn add @oiij/naive-ui
 | `forgetSelected(keys)` | `(keys: (string \| number)[]) => void`                                  | 清除已选项缓存中的指定值，行被删除后调用避免继续展示旧 label |
 | … 其余                 | 同 `useDataRequest` 返回值                                              | ——                                                           |
 
-> 已选项会缓存，跨页 / 搜索后 label 与多选的 raw 仍可还原；从未加载过的值可能只有 fallback（或 `fallbackLabel`）。
+> 已选项会缓存，跨页 / 搜索后 label 与多选的 raw 仍可还原；从未加载过的值可能只有 fallback（或 `fallbackLabel`）。缓存按 LRU 维护（上限 500 条），只在行被「选中 / 回显」时写入，翻页浏览不会无限增长。
+
+#### 配置快照约束
+
+`api` / `defaultParams` / `debounce` / `optionFormat` 都在 `setup` 期被读取并固化：
+
+- `api` 换成另一个函数不会切换请求源，需要重建组件（`<PresetSelect :key="apiVersion" />`）。
+- `defaultParams` 的后续修改不会合并进请求；需要改参数请用 `runParams()` / `setParams()`。
+- `debounce` 改值不改变已生效的防抖间隔。
+
+`api` 必须返回 Promise 且满足 `fields` 描述的 list / count 结构；请求函数在 vue-hooks-plus 的 `useRequest` 中被调用，因此 **必须在 `setup`（或 `app.runWithContext`）内使用本组件**。
 
 ## 类型定义
 

@@ -1,10 +1,19 @@
 <script setup lang='ts'>
-import type { DataTableColumns } from 'naive-ui'
+import type { DataTableColumns, GlobalThemeOverrides } from 'naive-ui'
 import { shadcnPreset, useNaiveTheme } from '@oiij/naive-ui'
 import { NAlert, NButton, NCard, NCheckbox, NConfigProvider, NDataTable, NDivider, NFlex, NForm, NFormItem, NInput, NRadio, NRadioGroup, NSelect, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
-import { h, ref } from 'vue'
+import { computed, h, ref } from 'vue'
 
 const { darkMode, theme, themeOverrides } = useNaiveTheme({ preset: shadcnPreset })
+
+// 在 preset 之上再叠一层自定义覆写，演示 preset 与 globalThemeOverrides 的分层
+const extraOverrides: GlobalThemeOverrides = {
+  common: { borderRadius: '6px' },
+}
+const mergedOverrides = computed<GlobalThemeOverrides>(() => ({
+  ...themeOverrides.value,
+  common: { ...themeOverrides.value.common, ...extraOverrides.common },
+}))
 
 const form = ref({
   name: '',
@@ -40,15 +49,15 @@ const data: Row[] = [
 </script>
 
 <template>
-  <NConfigProvider :theme="theme" :theme-overrides="themeOverrides">
+  <NConfigProvider :theme="theme" :theme-overrides="mergedOverrides">
     <NFlex vertical size="large">
       <NFlex justify="space-between" align="center">
         <div>
-          <div style="font-size: 20px; font-weight: 600;">
+          <div class="demo-shadcn-title">
             shadcn theme
           </div>
-          <div style="font-size: 13px; opacity: 0.6;">
-            中性色、细边框、小圆角
+          <div class="demo-shadcn-subtitle">
+            中性色、细边框、小圆角；可在 preset 之上继续叠加 globalThemeOverrides
           </div>
         </div>
         <NSwitch v-model:value="darkMode">
@@ -64,10 +73,10 @@ const data: Row[] = [
       <NCard title="新建项目">
         <NForm label-placement="top">
           <NFlex :size="16" :wrap="true">
-            <NFormItem label="项目名称" style="flex: 1; min-width: 220px;">
+            <NFormItem label="项目名称" class="demo-shadcn-field">
               <NInput v-model:value="form.name" placeholder="例如：Design system" />
             </NFormItem>
-            <NFormItem label="技术栈" style="flex: 1; min-width: 220px;">
+            <NFormItem label="技术栈" class="demo-shadcn-field">
               <NSelect v-model:value="form.framework" :options="frameworkOptions" placeholder="选择技术栈" clearable />
             </NFormItem>
           </NFlex>
@@ -80,7 +89,7 @@ const data: Row[] = [
             </NCheckbox>
           </NFlex>
           <NFlex align="center" size="small">
-            <span style="font-size: 13px;">计费周期</span>
+            <span class="demo-shadcn-hint">计费周期</span>
             <NRadioGroup v-model:value="form.plan">
               <NRadio value="monthly">
                 月付
@@ -132,6 +141,42 @@ const data: Row[] = [
           </NTabPane>
         </NTabs>
       </NCard>
+
+      <pre class="demo-shadcn-code">{{ JSON.stringify({
+        preset: 'shadcnPreset',
+        darkMode,
+        themeOverrides: mergedOverrides,
+      }, null, 2) }}</pre>
     </NFlex>
   </NConfigProvider>
 </template>
+
+<style scoped>
+.demo-shadcn-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.demo-shadcn-subtitle {
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+.demo-shadcn-field {
+  flex: 1;
+  min-width: 220px;
+}
+
+.demo-shadcn-hint {
+  font-size: 13px;
+}
+
+.demo-shadcn-code {
+  padding: 12px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  background-color: #fafafc;
+  border-radius: 8px;
+}
+</style>

@@ -36,7 +36,10 @@ yarn add @oiij/naive-ui
 | 属性              | 类型              | 默认值   | 说明                    |
 | ----------------- | ----------------- | -------- | ----------------------- |
 | `name`            | `string`          | `'fade'` | 动画名                  |
+| `mode`            | `'default' \| 'in-out' \| 'out-in'` | -        | 多元素切换模式，默认同时过渡 |
 | `transitionProps` | `TransitionProps` | -        | Transition 组件的 props |
+
+> `mode` 默认不设置：进入与离场同时进行，适合遮罩、提示层这类需要立刻可见的元素。`out-in` 会先等离场结束再进入，切换列表项时才用。
 
 #### Slots
 
@@ -72,6 +75,10 @@ export type TransitionProps = {
    * @default 'fade'
    */
   name?: string
+  /**
+   * 多元素切换模式，默认同时过渡
+   */
+  mode?: 'default' | 'in-out' | 'out-in'
   /**
    * Transition 组件的 props
    */

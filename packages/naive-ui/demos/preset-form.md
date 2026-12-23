@@ -177,6 +177,8 @@ export type PresetFormProps<V extends DataObject = DataObject> = {
 | **required 处理**  | **只**传给 mergeRule 合成 FormItemRule.required，不直接透传给 NFormItem（Naive UI NFormItem 没有 required prop，是个易踩的坑）             | 最终效果：`required: true` → `rule: { required: true }`                          |
 | **dirty 计算**     | `computed(() => !isEqual(formValues, cacheValue))`，cacheValue 在初始化和 updateCache 时更新                                               | updateCache 后 dirty 立刻变 false；resetForm 恢复 cacheValue 后 dirty 也变 false |
 | **slot 懒渲染**    | header / footer slot 加了 `v-if="$slots.header"`，用户不传 slot 时不渲染空容器                                                             |                                                                                  |
+| **values 必须是响应式对象** | 内部 `setValue` 先写自己的 `formValues`，`syncValues: true` 时再原地深同步回 `values`                                          | 传 `reactive({...})` / `ref` 的内容可以双向生效；模板里写 `:values="{ name: '' }"` 这类字面量时，写入落在临时对象上，表单看起来「打不进字」 |
+| **字段 key 判空**  | `if (key !== undefined && key !== null)`，`rawKey` 传值也用同样口径                                                                        | 修复了 key 为 `0` / `''` 的字段更新被静默丢弃的问题                                                                                |
 
 ## 使用示例
 

@@ -40,7 +40,7 @@ yarn add @oiij/naive-ui
 | `type`         | `string`                      | -       | 输入框类型         |
 | `placeholder`  | `string`                      | -       | 输入框占位符       |
 | `autoTrigger`  | `boolean \| number`           | `true`  | 是否自动触发搜索   |
-| `searchButton` | `boolean \| 'text' \| 'icon'` | `true`  | 是否显示搜索按钮   |
+| `searchButton` | `boolean \| 'text' \| 'icon'` | `false` | 是否显示搜索按钮   |
 | `loading`      | `boolean`                     | `false` | 搜索按钮是否加载中 |
 | `inputProps`   | `InputProps`                  | -       | 输入框配置         |
 | `buttonProps`  | `ButtonProps`                 | -       | 按钮配置           |
@@ -58,6 +58,8 @@ yarn add @oiij/naive-ui
 | -------- | ------------------ |
 | `icon`   | 自定义图标内容     |
 | `button` | 自定义搜索按钮内容 |
+
+> `autoTrigger` 的延迟在 `setup` 期就被快照下来（内部交给 `useTimeoutFn`）。运行期改这个 prop 不会改变已生效的防抖间隔；需要动态调整请给组件挂 `:key` 强制重建。
 
 ## 类型定义
 
@@ -81,8 +83,8 @@ export type SearchInputProps = {
    */
   autoTrigger?: boolean | number
   /**
-   * 是否显示搜索按钮
-   * @default true
+   * 搜索按钮形态，默认不渲染按钮，true 等价于 'text'
+   * @default false
    */
   searchButton?: 'text' | 'icon' | boolean
   /**

@@ -60,6 +60,21 @@ yarn add @oiij/naive-ui
 | ---------------- | ------------ | -------------- |
 | `scrollToBottom` | `() => void` | 滚动到列表底部 |
 
+#### 高度约束（必读）
+
+组件内部用 `NScrollbar` 承载消息，**必须给固定高度**，否则列表会随内容无限增高、不出现滚动条，`autoScroll` 与 `scrollToBottom()` 也就无从生效。两种写法：
+
+```vue
+<div style="height: 360px">
+  <NConversationList style="height: 100%" :messages="messages" />
+</div>
+
+<!-- 或者直接给组件定高 -->
+<NConversationList style="height: 360px" :messages="messages" />
+```
+
+`autoScroll` 只在「当前距底部 ≤ 40px」时才吸底，用户上滑查看历史期间内容增长不会把视图拉回底部。
+
 ## 类型定义
 
 ```ts

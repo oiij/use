@@ -44,6 +44,7 @@ yarn add @oiij/naive-ui
 | `maxLength`   | `number`                  | `undefined`                  | 最大输入长度，不传则不限制               |
 | `autosize`    | `InputProps['autosize']`  | `{ minRows: 1, maxRows: 6 }` | 输入框自适应高度配置                     |
 | `inputProps`  | `InputProps & ClassStyle` | `undefined`                  | 透传给内部 `NInput` 的属性               |
+| `clearOnSubmit` | `boolean`               | `true`                       | 提交后是否清空输入并派发 `update:value('')` |
 
 #### Events
 
@@ -87,6 +88,7 @@ export type SenderProps = {
   maxLength?: number
   autosize?: InputProps['autosize']
   inputProps?: InputProps & ClassStyle
+  clearOnSubmit?: boolean
 }
 ```
 

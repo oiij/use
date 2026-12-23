@@ -56,6 +56,15 @@ yarn add @oiij/naive-ui
 | `footer`  | 自定义底部内容           |
 | `loading` | 自定义加载状态内容       |
 
+#### 文字颜色与主题
+
+`placement="end"` 的气泡背景取主题 `primaryColor`。组件会用 `colord` 判断该颜色的亮度：
+
+- 深色 primary（默认 `#18a058`）→ 文字白色，meta 为半透明白；
+- 浅色 primary（如自定义浅色主题 `#f2f3f5`）→ 文字改用 `textColor1`，meta 改用 `textColor3`，避免白底白字。
+
+两个颜色都通过 `--n-bubble-text-color` / `--n-bubble-meta-color` 变量下发，需要强制指定时可以直接覆盖这两个变量。
+
 ## 类型定义
 
 ```ts

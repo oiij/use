@@ -38,6 +38,7 @@ yarn add @oiij/naive-ui
 | ------------ | ------------ | ------------ |
 | `value`      | `string`     | 文本输入的值 |
 | `inputProps` | `InputProps` | 输入框配置   |
+| `disabled`   | `boolean`    | 是否禁用。禁用时不可进入编辑态、不参与 Tab 序列、鼠标与键盘都无效 |
 
 #### Events
 
@@ -45,6 +46,18 @@ yarn add @oiij/naive-ui
 | -------------- | ----------------- | ------------------------------------ |
 | `update:value` | `(value: string)` | 输入框值停止输入时触发               |
 | `updateValue`  | `(value: string)` | 输入框值停止输入时触发（与上者同时） |
+
+#### 键盘与无障碍
+
+非编辑态渲染为一个可聚焦的按钮：
+
+| 按键      | 行为                 |
+| --------- | -------------------- |
+| `Enter`   | 进入编辑态           |
+| `Space`   | 进入编辑态（并阻止页面滚动） |
+| `Escape`  | 退出编辑态，丢弃本次输入 |
+
+同时下发 `role="button"`、`tabindex`（`disabled` 时为 `-1`）与 `aria-disabled`，屏幕阅读器可以正确识别。
 
 ## 类型定义
 

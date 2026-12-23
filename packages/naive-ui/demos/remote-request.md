@@ -62,7 +62,7 @@ yarn add @oiij/naive-ui
 | `list`                 | `ComputedRef<R[]>`                                                                 | 列表数据（按 `fields.list` 点路径解析，路径缺失时返回空数组）                    |
 | `pagination`           | `Ref<UseDataRequestPagination>`                                                    | 分页状态（可手动写 `.value.page = 2`；包含 `pageCount`）                         |
 | `paginationProps`      | `ComputedRef<{ page, pageSize, itemCount, pageCount, showSizePicker, pageSizes }>` | 可直接丢给 `<n-pagination v-bind>` 或 `<n-data-table :pagination>` 的 props 对象 |
-| `run(params)`          | `(params?: P) => void`                                                             | 发起一次请求（同步返回 task）                                                    |
+| `run(params)`          | `(params?: P) => void`                                                             | 发起一次请求（不返回 Promise，需要结果请用 `runAsync`）                          |
 | `runAsync(params)`     | `(params?: P) => Promise<D>`                                                       | 发起一次请求（返回 Promise）                                                     |
 | `runParams(next)`      | `(next: Partial<P>) => void`                                                       | 基于当前参数 + 增量参数发起请求                                                  |
 | `runParamsAsync(next)` | `(next: Partial<P>) => Promise<D>`                                                 | 同上，返回 Promise                                                               |
@@ -77,6 +77,8 @@ yarn add @oiij/naive-ui
 | `clearRequestCache`    | `() => void`                                                                       | 清空全部请求缓存（内存与持久化存储）                                             |
 | `warmCache`            | `(next?: Partial<P>) => Promise<void>`                                             | 静默预热缓存，不改变当前数据、`loading` 与参数                                   |
 | `onPaginationChange`   | `(cb: (state: UseDataRequestPagination) => void) => void`                          | 分页变更监听（可多次注册，返回取消函数）                                         |
+
+> **使用约束**：`api` / `defaultParams` 在 `setup` 期读取并固化（组件内交给 `useRequest`）。替换 `api` 函数不会切换请求源，需要先用 `runParams()` / `setParams()` 改参数，或给组件换 `:key` 重建。同理，`useDataRequest` 内部调用了 vue-hooks-plus 的 `useRequest`，必须在 `setup`（或 `app.runWithContext`）内调用，在普通 ts 模块 / Pinia store 顶层调用会收到 `inject() can only be used inside setup()` 告警并拿不到全局配置。
 
 ## 类型定义
 

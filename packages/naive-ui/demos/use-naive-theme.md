@@ -62,6 +62,13 @@ yarn add @oiij/naive-ui
 | `locale`           | `ComputedRef<Locales[T]>`           | 当前语言配置 |
 | `setColor(colors)` | `Function`                          | 设置颜色     |
 
+#### 配置快照约束
+
+- `language` / `darkMode` 传 `Ref` 时是活绑定，运行期修改会立即生效。
+- `colors` 只在初始化时合并一次：之后整体替换 `options.colors` 不会生效，需要改色请调用 `setColor()`；直接改原始对象的属性也不保证触发（内部是合并后的新对象）。
+- `locales` 同理，是一次性合并，不支持运行期增补语言包；需要新语言请在初始化前准备好。
+- `themeColors` 暴露的是内部 `Ref` 本身，直接 `themeColors.value.foo = 'bar'` 会绕过合并逻辑，请优先用 `setColor`。
+
 ## 类型定义
 
 ```ts

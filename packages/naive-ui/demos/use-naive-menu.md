@@ -328,3 +328,4 @@ const { menuOptions } = useNaiveMenu(routes, {
 - 对于复杂的路由结构，建议使用 `flattenedMenuOptions` 进行搜索和筛选操作
 - `renderIcon` 函数接收的是图标字符串，而不是整个路由对象
 - 默认情况下，`hidden`、`root`、`labelField`、`keyField`、`iconField` 都有预设的默认值
+- **`options` 只在 setup 期读一次**：内部对传入的 `options` 做的是取值而非持有引用，之后整体替换 `options`（如权限变化后换一份菜单）不会反映到 `menuOptions`。需要动态菜单时，请用 computed 在外部拼好再重建，或直接以 `options` 作为 `:key` 的一部分重建组件

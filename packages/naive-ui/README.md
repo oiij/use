@@ -51,9 +51,10 @@ yarn add @oiij/naive-ui
 
 - `vue`: ^3.5.0
 - `naive-ui`: ^2.45.0
-- `vue-router`: ^5.3.0
 - `@vueuse/core`: ^14.0.0
-- `vue-hooks-plus`: ^2.4.0
+- `vue-router`: ^5.3.0（可选，仅 `useNaiveMenu` 的类型需要）
+
+> 其余运行时依赖（`@oiij/css-render`、`es-toolkit`、`colord`、`vue-hooks-plus`、`async-validator`、`vue-component-type-helpers`）随包自动安装，无需手动声明。
 
 ## 组合式 API
 
