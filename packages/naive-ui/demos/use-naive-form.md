@@ -19,9 +19,9 @@ yarn add @oiij/naive-ui
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `naive-ui`: ^2.0.0
-- `es-toolkit`: ^1.0.0
+- `vue`: ^3.5.0
+- `naive-ui`: ^2.45.0
+- `es-toolkit`: ^1.52.0
 
 ## 基本使用
 

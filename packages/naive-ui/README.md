@@ -49,11 +49,11 @@ yarn add @oiij/naive-ui
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `naive-ui`: ^2.0.0
-- `vue-router`: ^4.0.0
-- `@vueuse/core`: ^10.0.0
-- `vue-hooks-plus`: ^2.0.0
+- `vue`: ^3.5.0
+- `naive-ui`: ^2.45.0
+- `vue-router`: ^5.3.0
+- `@vueuse/core`: ^14.0.0
+- `vue-hooks-plus`: ^2.4.0
 
 ## 组合式 API
 

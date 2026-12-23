@@ -34,9 +34,9 @@ yarn add @oiij/aora-bot @aora-bot/engine @oiij/css-render
 
 ## 依赖
 
-- `vue`: ^3.5.42
+- `vue`: ^3.5.0
 - `@aora-bot/engine`: ^0.3.0
-- `@oiij/css-render`: 与当前版本匹配
+- `@oiij/css-render`: workspace:^
 
 ## 快速开始
 

@@ -54,8 +54,8 @@ yarn add @oiij/v-charts
 
 ## 依赖
 
-- `vue`: ^3.5.42
-- `@vueuse/core`: ^14.4.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 - `@visactor/vchart`: ^2.1.6
 
 ## 示例

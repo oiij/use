@@ -19,8 +19,8 @@ yarn add @oiij/e-charts
 
 ## 依赖
 
-- `vue`: ^3.5.42
-- `@vueuse/core`: ^14.4.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
 - `echarts`: ^6.1.0
 
 ## 基本使用

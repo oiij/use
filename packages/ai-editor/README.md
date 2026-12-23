@@ -48,9 +48,9 @@ yarn add @oiij/ai-editor
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `aieditor`: ^1.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
+- `aieditor`: ^2.0.0
 
 ## 示例
 

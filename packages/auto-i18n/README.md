@@ -43,7 +43,7 @@ yarn add @oiij/auto-i18n
 ## 依赖
 
 - `vue`: ^3.5.0
-- `@vueuse/core`: >=10.0.0
+- `@vueuse/core`: ^14.0.0
 - `vue-i18n`: >=9.0.0
 
 ## 示例

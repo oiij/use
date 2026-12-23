@@ -28,8 +28,8 @@ pnpm add @oiij/liquid-glass @oiij/css-render
 
 ## 依赖
 
-- `vue`: ^3.5.42
-- `@oiij/css-render`: ^0.0.16
+- `vue`: ^3.5.0
+- `@oiij/css-render`: workspace:^
 
 ## 快速开始
 

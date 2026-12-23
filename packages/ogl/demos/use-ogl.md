@@ -21,9 +21,9 @@ yarn add @oiij/ogl
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `ogl`: ^1.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
+- `ogl`: ^1.0.11
 
 ## 基本使用
 

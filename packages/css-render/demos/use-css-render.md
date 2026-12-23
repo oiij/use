@@ -19,10 +19,10 @@ yarn add @oiij/css-render
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `css-render`: ^0.15.0
-- `@css-render/plugin-bem`: ^0.15.0
-- `@css-render/vue3-ssr`: ^0.15.0
+- `vue`: ^3.5.0
+- `css-render`: ^0.15.14
+- `@css-render/plugin-bem`: ^0.15.14
+- `@css-render/vue3-ssr`: ^0.15.14
 
 ## 基本使用
 

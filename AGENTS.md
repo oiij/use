@@ -85,6 +85,8 @@ Git 钩子：pre-commit 自动执行 `pnpm lint-staged && pnpm type:check`。
 
 - 文档与注释统一使用中文。
 - 文档中的类型定义保持与源码一致；API 表格按需列出默认值与说明。
+- 文档中 `## 依赖` 段的版本必须与所在包 `package.json` 的 `peerDependencies` 一致（`dependencies` 兜底），内部 `@oiij/*` 包写 `workspace:^`，不得手写与实际声明不同的版本号。
+- `peerDependencies` 表达「最低可用版本」，不跟随开发时安装的 patch：`vue` 写 `^3.5.0`、`@vueuse/core` 写 `^14.0.0`，第三方库保持 `^<已验证 minor>.0`；开发实际版本放在 `devDependencies`。
 - 文档路径由 `.vitepress/config.ts` 的 rewrites 规则决定：`packages/:pkg/demos/:name` → `/:pkg/:name`。
 
 ## 提交与质量门禁

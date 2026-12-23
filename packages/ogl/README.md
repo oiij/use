@@ -33,7 +33,7 @@ yarn add @oiij/ogl
 
 - `vue`: ^3.5.0
 - `@vueuse/core`: ^14.0.0
-- `ogl`: ^1.0.0
+- `ogl`: ^1.0.11
 
 ## 快速开始
 

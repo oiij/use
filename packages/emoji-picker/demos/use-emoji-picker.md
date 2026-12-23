@@ -19,10 +19,10 @@ yarn add @oiij/emoji-picker
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@vueuse/core`: ^10.0.0
-- `emoji-mart`: ^5.0.0
-- `@emoji-mart/data`: ^1.0.0
+- `vue`: ^3.5.0
+- `@vueuse/core`: ^14.0.0
+- `emoji-mart`: ^5.6.0
+- `@emoji-mart/data`: ^1.2.0
 
 ## 基本使用
 

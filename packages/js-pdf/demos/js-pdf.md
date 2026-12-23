@@ -12,8 +12,8 @@ pnpm add @oiij/js-pdf jspdf pdfjs-dist jszip
 
 ## 依赖
 
-- `jspdf`: ^4.2.1
-- `pdfjs-dist`: ^6.3.289（按需动态加载）
+- `jspdf`: ^4.2.0
+- `pdfjs-dist`: ^6.3.0（按需动态加载）
 - `jszip`: ^3.10.1（按需动态加载）
 
 ## 基本使用

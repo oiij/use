@@ -56,8 +56,8 @@ yarn add @oiij/directives
 
 ## 依赖
 
-- `vue`: ^3.0.0
-- `@oiij/utils`: workspace:\*
+- `vue`: ^3.5.0
+- `@oiij/utils`: workspace:^
 
 ## 示例
 

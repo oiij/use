@@ -19,8 +19,8 @@ yarn add @oiij/viselect
 
 ## 依赖
 
-- `@viselect/vanilla`: ^3.10.1
-- `vue`: ^3.5.42
+- `@viselect/vanilla`: ^3.10.0
+- `vue`: ^3.5.0
 
 ## 约定
 
