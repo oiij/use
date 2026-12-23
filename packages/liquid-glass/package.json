@@ -35,8 +35,8 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@oiij/css-render": "workspace:*",
-    "vue": "^3.5.42"
+    "@oiij/css-render": "workspace:^",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@oiij/css-render": "workspace:*",

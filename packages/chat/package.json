@@ -54,9 +54,9 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@oiij/use": "workspace:*",
-    "@vueuse/core": "^14.4.0",
-    "vue": "^3.5.42"
+    "@oiij/use": "workspace:^",
+    "@vueuse/core": "^14.0.0",
+    "vue": "^3.5.0"
   },
   "dependencies": {
     "crossws": "^0.4.17",

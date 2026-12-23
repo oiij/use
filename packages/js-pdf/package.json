@@ -39,9 +39,9 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "jspdf": "^4.2.1",
+    "jspdf": "^4.2.0",
     "jszip": "^3.10.1",
-    "pdfjs-dist": "^6.3.289"
+    "pdfjs-dist": "^6.3.0"
   },
   "devDependencies": {
     "jspdf": "^4.2.1",

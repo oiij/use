@@ -38,8 +38,8 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@viselect/vanilla": "^3.10.1",
-    "vue": "^3.5.42"
+    "@viselect/vanilla": "^3.10.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@viselect/vanilla": "^3.10.1",

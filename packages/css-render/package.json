@@ -35,7 +35,7 @@
     "@css-render/plugin-bem": "^0.15.14",
     "@css-render/vue3-ssr": "^0.15.14",
     "css-render": "^0.15.14",
-    "vue": "^3.5.42"
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@css-render/plugin-bem": "^0.15.14",

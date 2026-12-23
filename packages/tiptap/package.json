@@ -42,13 +42,13 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@oiij/css-render": "workspace:*",
-    "@tiptap/core": "^3.31.3",
-    "@tiptap/extension-image": "^3.31.3",
-    "@tiptap/pm": "^3.31.3",
-    "@tiptap/starter-kit": "^3.31.3",
-    "@vueuse/core": "^14.4.0",
-    "vue": "^3.5.42"
+    "@oiij/css-render": "workspace:^",
+    "@tiptap/core": "^3.31.0",
+    "@tiptap/extension-image": "^3.31.0",
+    "@tiptap/pm": "^3.31.0",
+    "@tiptap/starter-kit": "^3.31.0",
+    "@vueuse/core": "^14.0.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@oiij/css-render": "workspace:*",

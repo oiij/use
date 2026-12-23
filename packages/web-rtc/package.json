@@ -48,8 +48,8 @@
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
-    "@vueuse/core": "^14.4.0",
-    "vue": "^3.5.42"
+    "@vueuse/core": "^14.0.0",
+    "vue": "^3.5.0"
   },
   "dependencies": {
     "crossws": "^0.4.17",

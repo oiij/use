@@ -50,12 +50,12 @@
     "@tweakpane/core": "^2.0.5",
     "@tweakpane/plugin-essentials": "^0.2.1",
     "@tweenjs/tween.js": "^25.0.0",
-    "@vueuse/core": "^14.4.0",
+    "@vueuse/core": "^14.0.0",
     "cannon-es": "^0.20.0",
-    "postprocessing": "^6.39.4",
+    "postprocessing": "^6.39.0",
     "three": "^0.186.0",
     "tweakpane": "^4.0.5",
-    "vue": "^3.5.42"
+    "vue": "^3.5.0"
   },
   "peerDependenciesMeta": {
     "@tweakpane/core": {

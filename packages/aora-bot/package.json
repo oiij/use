@@ -36,8 +36,8 @@
   },
   "peerDependencies": {
     "@aora-bot/engine": "^0.3.0",
-    "@oiij/css-render": "workspace:*",
-    "vue": "^3.5.42"
+    "@oiij/css-render": "workspace:^",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@aora-bot/engine": "^0.3.0",
