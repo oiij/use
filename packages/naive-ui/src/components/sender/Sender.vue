@@ -17,6 +17,7 @@ const {
   maxLength,
   autosize = { minRows: 1, maxRows: 6 },
   inputProps,
+  clearOnSubmit = true,
 } = defineProps<SenderProps>()
 
 const emit = defineEmits<{
@@ -45,7 +46,10 @@ const style = computed(() => {
 const canSubmit = computed(() => !disabled && !loading && _value.value.trim() !== '')
 
 watch(() => value, (v) => {
-  _value.value = v ?? ''
+  // 只在内容真的变化时覆盖内部值，避免父级未回写时与内部状态来回抖动
+  const next = v ?? ''
+  if (next !== _value.value)
+    _value.value = next
 })
 
 function handleUpdateValue(v: string) {
@@ -58,7 +62,9 @@ function handleSubmit() {
   if (!canSubmit.value)
     return
   emit('submit', _value.value.trim())
-  handleUpdateValue('')
+  // clearOnSubmit 为 false 时把清空时机交给父级，内部值保持与用户输入一致
+  if (clearOnSubmit)
+    handleUpdateValue('')
   nextTick(() => inputRef.value?.focus())
 }
 
@@ -110,10 +116,10 @@ defineExpose({ focus, blur })
 </script>
 
 <template>
-  <div class="n-sender" :class="{ 'n-sender--disabled': disabled }" :style="style">
+  <div :class="[cName, { [`${cName}--disabled`]: disabled }]" :style="style">
     <NInput
       ref="input-ref"
-      class="n-sender__input"
+      :class="`${cName}__input`"
       type="textarea"
       :value="_value"
       :placeholder="placeholder"
@@ -126,20 +132,21 @@ defineExpose({ focus, blur })
       @update:value="handleUpdateValue"
       @keydown="handleKeydown"
     />
-    <div class="n-sender__footer">
-      <div class="n-sender__actions">
+    <div :class="`${cName}__footer`">
+      <div :class="`${cName}__actions`">
         <slot name="actions" />
       </div>
-      <div class="n-sender__submit">
+      <div :class="`${cName}__submit`">
         <slot name="submit" :loading="loading" :disabled="!canSubmit">
           <NButton
             circle
             type="primary"
+            :aria-label="loading ? '停止生成' : '发送'"
             :disabled="disabled || (!loading && !canSubmit)"
             @click="handleClick"
           >
             <template #icon>
-              <NSpin v-if="loading" :size="18" stroke="#fff" />
+              <NSpin v-if="loading" :size="18" stroke="currentColor" />
               <slot v-else name="send-icon">
                 <MageArrowUp />
               </slot>

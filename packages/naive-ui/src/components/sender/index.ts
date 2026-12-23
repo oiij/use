@@ -37,4 +37,9 @@ export type SenderProps = {
   autosize?: InputProps['autosize']
   /** 输入框属性，默认为 undefined */
   inputProps?: InputProps & ClassStyle
+  /**
+   * 提交成功后是否清空内部值并派发 `update:value('')`，默认为 true
+   * 父级自行控制清空时机时传 false，避免内部值与 `value` 抖动
+   */
+  clearOnSubmit?: boolean
 }

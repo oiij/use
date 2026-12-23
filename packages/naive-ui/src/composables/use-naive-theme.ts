@@ -153,6 +153,28 @@ export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T
     return darkModeRef.value ? darkTheme : undefined
   })
 
+  // 覆写合并只与 preset 片段和外部 globalThemeOverrides 的引用有关，命中缓存时不再深合并
+  let mergedOverridesCache: {
+    preset: GlobalThemeOverrides | undefined
+    global: GlobalThemeOverrides | undefined
+    dark: boolean
+    result: GlobalThemeOverrides
+  } | null = null
+
+  function getMergedOverrides(presetOverrides: GlobalThemeOverrides | undefined, global: GlobalThemeOverrides | undefined, dark: boolean): GlobalThemeOverrides {
+    if (
+      mergedOverridesCache
+      && mergedOverridesCache.preset === presetOverrides
+      && mergedOverridesCache.global === global
+      && mergedOverridesCache.dark === dark
+    ) {
+      return mergedOverridesCache.result
+    }
+    const result = merge(presetOverrides ?? {}, global ?? {}) as GlobalThemeOverrides
+    mergedOverridesCache = { preset: presetOverrides, global, dark, result }
+    return result
+  }
+
   const themeOverrides: ComputedRef<GlobalThemeOverrides> = computed(() => {
     const { primary, info, success, warning, error } = getColors(themeColors.value)
 
@@ -181,7 +203,7 @@ export function useNaiveTheme<T extends string>(options?: UseNaiveThemeOptions<T
 
     const presetOverrides = preset ? (darkModeRef.value ? preset.dark : preset.light) : undefined
 
-    const { common: mergedCommon, ...mergedExtra } = merge(merge({}, presetOverrides ?? {}), globalThemeOverrides ?? {})
+    const { common: mergedCommon, ...mergedExtra } = getMergedOverrides(presetOverrides, globalThemeOverrides, darkModeRef.value)
 
     return {
       common: { ...commonColors, ...mergedCommon },

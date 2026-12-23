@@ -4,22 +4,32 @@ import type { DataTableBaseColumn, DataTableColumns, DataTableFilterState, DataT
 import type { CreateRowProps, InternalRowData, RowKey } from 'naive-ui/es/data-table/src/interface'
 import type { DataObject } from '../../composables/index'
 import type { DataTablePlusEmits, DataTablePlusExpose, DataTablePlusFields, DataTablePlusProps } from './index'
-import { NDataTable, NFlex, NPagination } from 'naive-ui'
+import { useStyle } from '@oiij/css-render'
+import { NDataTable, NPagination } from 'naive-ui'
 import { computed, reactive, ref, toRaw, useTemplateRef, watch } from 'vue'
+import { DEFAULT_PAGE_SIZES } from '../../composables/use-data-request'
 import { useRemotePagination } from '../../composables/use-remote-pagination'
 import { useRemoteRequest } from '../../composables/use-remote-request'
+import { cloneColumns } from '../_utils/columns'
 import { createExpose } from '../_utils/expose'
 import { mergeFields } from '../_utils/fields'
 import { NSearchInput } from '../search-input/index'
+import { cName, dataTablePlusCssr } from './data-table-plus.cssr'
 
-const { api, defaultParams, title, manual, columns: initialColumns, fields, search, pagination: propsPagination, columnsFilterOptions, columnsSorterOptions, requestOptions, requestPlugins, cache, dataTableProps } = defineProps<DataTablePlusProps<P, D, R>>()
+const { api, defaultParams, title, manual, columns: initialColumns, fields, search, pagination: propsPagination, paginationPrefix, columnsFilterOptions, columnsSorterOptions, requestOptions, requestPlugins, cache, dataTableProps } = defineProps<DataTablePlusProps<P, D, R>>()
 const emit = defineEmits<DataTablePlusEmits<P, D, R>>()
 
-const columnsReactive = reactive<DataTableColumns<R>>(initialColumns ?? [])
+useStyle(cName, dataTablePlusCssr())
 
-watch(() => initialColumns ?? [], (newCols) => {
-  columnsReactive.splice(0, columnsReactive.length, ...newCols)
-}, { deep: true })
+const columnsReactive = reactive<DataTableColumns<R>>(cloneColumns(initialColumns))
+
+// 父级替换列配置时同步到本地副本，并把已保存的筛选 / 排序状态重新挂回新列对象
+// deep: 2 只追到「列对象自身的属性」这一层：既能响应对 title / width 的直接改写，
+// 又不会为了 render / filterOptions 的深层扩展去遍历整棵列配置
+watch(() => initialColumns, (next) => {
+  columnsReactive.splice(0, columnsReactive.length, ...cloneColumns(next))
+  updateColumnFiltersAndSorters()
+}, { deep: 2 })
 
 const dataTableInst = useTemplateRef<DataTableInst>('data-table-ref')
 
@@ -41,9 +51,9 @@ const searchProps = computed(() => ({
 
 const paginationConfig = computed<PaginationProps>(() => ({
   showSizePicker: true,
-  pageSizes: [10, 20, 30],
+  pageSizes: [...DEFAULT_PAGE_SIZES],
   pageSlot: 5,
-  prefix: info => `共${info.itemCount}条数据`,
+  prefix: paginationPrefix ?? (info => `共${info.itemCount}条数据`),
   ...(propsPagination && typeof propsPagination === 'boolean' ? {} : propsPagination),
 }))
 
@@ -74,15 +84,45 @@ watch(list, () => {
   emit('loadedRows', getRawList())
 }, { immediate: true })
 
+/**
+ * 把列宽换算成像素
+ * 支持数字、纯数字字符串与 `px` 后缀；百分比 / rem / calc 等无法静态换算，返回 undefined
+ * @param value 列宽配置
+ * @returns 像素值或 undefined
+ */
+function toPx(value?: number | string): number | undefined {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? value : undefined
+  if (typeof value !== 'string')
+    return undefined
+  const text = value.trim()
+  const plain = Number(text)
+  if (text !== '' && Number.isFinite(plain))
+    return plain
+  if (text.endsWith('px')) {
+    const px = Number.parseFloat(text)
+    return Number.isFinite(px) ? px : undefined
+  }
+  return undefined
+}
+
+// 列宽跟随本地列副本，父级动态替换列后横向滚动宽度同步更新
+// 任一列无法换算（百分比 / calc）时退回 undefined，交给 naive-ui 自适应，避免算出 0 导致横向滚动条消失
 const scrollX = computed(() => {
-  return (initialColumns ?? []).reduce((sum, column) => {
-    const w = column.width ?? 100
-    const num = Number(w)
-    return sum + (Number.isNaN(num) ? 0 : num)
-  }, 0)
+  if (!columnsReactive.length)
+    return undefined
+  let total = 0
+  for (const column of columnsReactive) {
+    const { width, minWidth } = column as { width?: number | string, minWidth?: number | string }
+    const px = toPx(width) ?? toPx(minWidth)
+    if (px === undefined)
+      return undefined
+    total += px
+  }
+  return total
 })
 
-function isBaseColumnWithKey(column: any): column is DataTableBaseColumn {
+function isBaseColumnWithKey(column: DataTableColumns<R>[number]): column is DataTableBaseColumn {
   return column && 'key' in column
 }
 
@@ -171,7 +211,17 @@ const eventHandlers = {
   },
 }
 
-const rowProps: CreateRowProps<R> = (row: R, index: number) => {
+/** 行级事件处理器 */
+type RowEventHandlers = {
+  onClick: (event: MouseEvent) => void
+  onDblclick: (event: MouseEvent) => void
+  onContextmenu: (event: MouseEvent) => void
+}
+
+// 行事件按行对象缓存，避免每次渲染都为每一行重建三个闭包
+const rowHandlersCache = new WeakMap<R, { index: number, handlers: RowEventHandlers }>()
+
+function createRowHandlers(row: R, index: number): RowEventHandlers {
   const rawRow = toRaw(row)
   const rawList = getRawList()
   return {
@@ -187,8 +237,38 @@ const rowProps: CreateRowProps<R> = (row: R, index: number) => {
   }
 }
 
-function handleSearch(val: any) {
-  runParams(resetPage({ [_fields.search]: val } as Partial<P>))
+const rowProps: CreateRowProps<R> = (row: R, index: number) => {
+  const cached = rowHandlersCache.get(row)
+  if (cached && cached.index === index)
+    return cached.handlers
+  const handlers = createRowHandlers(row, index)
+  rowHandlersCache.set(row, { index, handlers })
+  return handlers
+}
+
+function handleSearch(val?: string | null) {
+  runParams(resetPage({ [_fields.search]: val ?? null } as Partial<P>))
+}
+
+let warnedMissingRowKey = false
+/**
+ * 行键
+ * 优先取 `fields.rowKey` 指定字段；缺失时退回行下标并只告警一次，
+ * 不要统一回落成 0（多行拿到同一个 key 会让勾选、展开、树形全部错乱）
+ * @param row 行数据
+ * @param index 行下标（由 naive-ui 传入）
+ * @returns 行键
+ */
+function rowKey(row: R, index?: number): RowKey {
+  const key = row?.[_fields.rowKey]
+  if (key === undefined || key === null) {
+    if (!warnedMissingRowKey) {
+      warnedMissingRowKey = true
+      console.warn(`[NDataTablePlus] 行数据缺少 rowKey 字段「${_fields.rowKey}」，已退回行下标作为 key，建议通过 fields.rowKey 指定唯一字段`)
+    }
+    return (index ?? 0) as RowKey
+  }
+  return key as RowKey
 }
 
 /**
@@ -248,36 +328,36 @@ defineExpose(expose)
 </script>
 
 <template>
-  <NFlex :style="{ width: '100%', height: '100%' }" vertical>
+  <div :class="cName">
     <slot name="header" v-bind="slotProps">
-      <NFlex>
+      <div :class="`${cName}__header`">
         <slot name="title">
-          <div :style="{ height: '100%', display: 'flex', alignItems: 'center' }">
-            <span v-if="title" :style="{ fontSize: '16px' }">{{ title }}</span>
+          <div :class="`${cName}__title`">
+            <span v-if="title">{{ title }}</span>
           </div>
         </slot>
         <NSearchInput
           v-if="search"
           v-bind="searchProps"
-          :style="{ marginLeft: 'auto', width: '280px' }"
+          :class="`${cName}__search`"
           :value="params?.[0]?.[_fields.search]"
           :loading="loading"
-          @update:value="(val?:string | null) => handleSearch(val) "
+          @update:value="handleSearch"
         />
         <slot name="header-extra" v-bind="slotProps" />
-      </NFlex>
+      </div>
     </slot>
     <slot name="filter" v-bind="slotProps" />
-    <div :style="{ flex: 1, position: 'relative' }">
+    <div :class="`${cName}__body`">
       <NDataTable
         ref="data-table-ref"
         v-bind="dataTableProps"
+        :class="`${cName}__table`"
         remote
         flex-height
         :single-line="false"
         :scroll-x="scrollX"
-        :style="{ width: '100%', height: '100%' }"
-        :row-key="(row: R) => (row?.[_fields.rowKey] as RowKey) ?? 0"
+        :row-key="rowKey"
         :children-key="_fields.children"
         :loading="loading"
         :columns="columnsReactive"
@@ -296,17 +376,17 @@ defineExpose(expose)
       </NDataTable>
     </div>
     <slot name="footer" v-bind="slotProps">
-      <NFlex>
+      <div :class="`${cName}__footer`">
         <slot name="footer-extra" v-bind="slotProps" />
         <NPagination
           v-if="propsPagination"
           v-bind="paginationBindings"
-          :style="{ marginLeft: 'auto' }"
+          :class="`${cName}__pagination`"
           :disabled="loading"
           @update:page="eventHandlers.handlePageUpdate"
           @update:page-size="eventHandlers.handlePageSizeUpdate"
         />
-      </NFlex>
+      </div>
     </slot>
-  </NFlex>
+  </div>
 </template>

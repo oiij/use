@@ -30,10 +30,12 @@ export type PresetPickerExpose<R extends DataObject = DataObject> = {
   showModal: () => void
   /** 更新选中行键效果 */
   updateCheckedRowKeysEffect: (keys: (string | number)[], rows: (R | undefined)[], meta: { row: R | undefined, action: 'check' | 'uncheck' | 'checkAll' | 'uncheckAll' }, currentData: R[]) => void
-  /** 点击行效果 */
-  clickRowEffect: (row: R) => void
+  /** 点击行效果（自动跳过复选框 / 单选列，避免与选择事件互相抵消） */
+  clickRowEffect: (row: R, index?: number, event?: MouseEvent) => void
   /** 清空值 */
   clearValue: () => void
+  /** 数据加载完成后补齐已选行原始数据（接到列表组件的 `loaded-rows` 事件） */
+  handleLoadedRows: (rows: R[]) => void
   /** 设置选中行键 */
   setCheckedRowKeys: (keys: (string | number)[]) => void
   /** 设置选中行数据 */
@@ -50,8 +52,11 @@ export type PresetPickerExpose<R extends DataObject = DataObject> = {
  * @template R 列表项类型
  */
 export type PresetPickerProps<V extends PresetPickerValue, R extends DataObject = DataObject> = {
-  /** 值 */
-  value?: V
+  /**
+   * 值，`null` 表示未选择 / 已清空
+   * 单选为 `string | number`，多选为数组，与 `v-model:value` 的初始 `null` 直接兼容
+   */
+  value?: V | null
   /** 回退标签 */
   fallbackLabel?: string | ((val: string | number) => string)
   /** 是否多选 */

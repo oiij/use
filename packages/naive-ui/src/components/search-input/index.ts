@@ -17,7 +17,7 @@ export type SearchInputProps = {
   loading?: boolean
   /** 是否自动触发，为 number 时表示防抖延迟（ms），false 时关闭自动触发 */
   autoTrigger?: boolean | number
-  /** 搜索按钮形态，true 等价于 'text' */
+  /** 搜索按钮形态，默认不渲染按钮，true 等价于 'text' */
   searchButton?: 'text' | 'icon' | boolean
   /** 输入框属性 */
   inputProps?: InputProps & ClassStyle

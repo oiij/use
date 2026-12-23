@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import type { DataObject } from '../../composables/use-data-request'
 import type { PresetPickerEmits, PresetPickerExpose, PresetPickerProps, PresetPickerValue } from './index'
 import { computed, reactive, ref, toRaw, watch, watchEffect } from 'vue'
+import { cloneColumns } from '../_utils/columns'
 import { createExpose } from '../_utils/expose'
 import { mergeFields } from '../_utils/fields'
 
@@ -40,13 +41,15 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
       : current === null || current === undefined
         ? []
         : [current]
+    const keySet = new Set(keys)
     checkedRowKeys.value = keys as (string | number)[]
-    checkedRows.value = checkedRows.value.filter(row => keys.includes(row?.[fields.value]))
+    checkedRows.value = checkedRows.value.filter(row => keySet.has(row?.[fields.value]))
   }
 
-  watch(() => props.value, syncKeysFromValue, { immediate: true, deep: true })
+  // value 由调用方整体替换（数组增删都是新数组），无需深监听，避免长数组的深度遍历开销
+  watch(() => props.value, syncKeysFromValue, { immediate: true })
 
-  const selectionColumn = computed<TableColumn<any>>(() => ({
+  const selectionColumn = computed<TableColumn<R>>(() => ({
     type: 'selection',
     width: 60,
     fixed: 'left',
@@ -54,10 +57,12 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     multiple: props.multiple,
   }))
 
-  const columns = reactive<DataTableColumns<any>>([])
+  const columns = reactive<DataTableColumns<R>>([])
 
+  // 每次同步都克隆列对象：n-data-table 会往列上写 sortOrder / filterOptionValue，
+  // 共享父级引用会让同一份 columns 在多个表格间串台，冻结列对象还会直接抛错
   watchEffect(() => {
-    columns.splice(0, columns.length, selectionColumn.value, ...props.columns ?? [])
+    columns.splice(0, columns.length, selectionColumn.value, ...cloneColumns(props.columns))
   })
 
   const showModalFlag = ref(false)
@@ -67,7 +72,12 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     showModalFlag.value = true
   }
 
-  function clickRowEffect(row: R) {
+  function clickRowEffect(row: R, _index?: number, event?: MouseEvent) {
+    // 复选框 / 单选列自己会派发 update:checked-row-keys，这里必须跳过，
+    // 否则「点复选框」会同时走 select 事件和行点击，把刚勾上的行又切回去
+    const target = event?.target
+    if (target instanceof Element && target.closest('.n-data-table-td--selection, .n-checkbox, .n-radio'))
+      return
     const rowValue = row?.[fields.value]
     if (props.multiple) {
       const index = checkedRowKeys.value.indexOf(rowValue)
@@ -93,16 +103,29 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     currentData: R[],
   ) {
     if (meta.action === 'checkAll') {
-      const allKeys = keys.filter(key => !checkedRowKeys.value.includes(key))
+      const keySet = new Set(checkedRowKeys.value)
+      const allKeys = keys.filter(key => !keySet.has(key))
       checkedRowKeys.value.push(...allKeys)
-      const allRows = rows.filter(row => row && !checkedRows.value.some(item => item?.[fields.value] === row?.[fields.value]))
+      const rowKeySet = new Set(checkedRows.value.map(row => row?.[fields.value]))
+      const allRows = rows.filter(row => row && !rowKeySet.has(row?.[fields.value]))
       checkedRows.value.push(...allRows as R[])
       return
     }
     if (meta.action === 'uncheckAll') {
-      checkedRowKeys.value = checkedRowKeys.value.filter(key => !currentData?.some(item => item?.[fields.value] === key))
-      checkedRows.value = checkedRows.value.filter(row => !currentData?.some(item => item?.[fields.value] === row?.[fields.value]))
+      const currentKeySet = new Set((currentData ?? []).map(item => item?.[fields.value]))
+      checkedRowKeys.value = checkedRowKeys.value.filter(key => !currentKeySet.has(key))
+      checkedRows.value = checkedRows.value.filter(row => !currentKeySet.has(row?.[fields.value]))
+      return
     }
+    // 单行 check / uncheck：以表格回传的 keys + rows 为准，
+    // 这样父级只接 @update:checked-row-keys（不接 @click-row）也能正常勾选
+    const nextRows = rows.filter((row): row is R => !!row)
+    const keySet = new Set(keys)
+    // 跨页选中且本页未加载的行，保留本地已缓存的原始行
+    const keptRows = checkedRows.value.filter(row => keySet.has(row?.[fields.value]))
+    const keptKeys = new Set(keptRows.map(row => row?.[fields.value]))
+    checkedRowKeys.value = [...keys]
+    checkedRows.value = [...keptRows, ...nextRows.filter(row => !keptKeys.has(row?.[fields.value])).map(row => toRaw(row))]
   }
 
   function onNegativeClick() {
@@ -130,15 +153,40 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     showModalFlag.value = false
   }
 
+  /**
+   * 清空值
+   * 多选回传空数组（与 `number[]` 的 v-model 类型保持一致），单选回传 `null`
+   */
   function clearValue() {
-    emit('update:value', null, null)
-    emit('updateValue', null, null)
+    checkedRowKeys.value = []
+    checkedRows.value = []
+    const empty = (props.multiple ? [] : null) as V | null
+    emit('update:value', empty, null)
+    emit('updateValue', empty, null)
   }
 
+  /**
+   * 数据加载完成后补齐已选行的原始数据
+   * 已选但当前页未加载的行无法直接取到 label，把列表组件派发的 `loadedRows` 接到这里即可回填
+   * @param rows 刚加载完成的行数据
+   * @example
+   * ```vue
+   * <NDataTablePlus v-bind="slotProps" @loaded-rows="handleLoadedRows" />
+   * ```
+   */
   function handleLoadedRows(rows: R[]) {
-    const newRows = rows.filter(row => checkedRowKeys.value.includes(row?.[fields.value]) && !checkedRows.value.some(item => item?.[fields.value] === row?.[fields.value]))
-    checkedRows.value.push(...newRows)
+    const keySet = new Set(checkedRowKeys.value)
+    const loadedKeySet = new Set(checkedRows.value.map(item => item?.[fields.value]))
+    const newRows = rows.filter(row => keySet.has(row?.[fields.value]) && !loadedKeySet.has(row?.[fields.value]))
+    checkedRows.value.push(...newRows.map(row => toRaw(row)))
   }
+
+  const checkedRowMap = computed(() => {
+    const map = new Map<string | number | undefined, R>()
+    for (const row of checkedRows.value)
+      map.set(row?.[fields.value], row)
+    return map
+  })
 
   const label = computed(() => {
     const { placeholder = '请选择', fallbackLabel, value } = props
@@ -148,12 +196,12 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
       if (typeof fallbackLabel === 'string')
         return fallbackLabel
       return value.map((item) => {
-        const row = checkedRows.value.find(row => row?.[fields.value] === item)
+        const row = checkedRowMap.value.get(item)
         return row?.[fields.label] ?? (typeof fallbackLabel === 'function' ? fallbackLabel(item) : item)
       }).join(',')
     }
     if (value !== undefined && value !== null) {
-      const row = checkedRows.value.find(item => item?.[fields.value] === value)
+      const row = checkedRowMap.value.get(value)
       return row?.[fields.label] ?? (typeof fallbackLabel === 'function' ? fallbackLabel(value as string | number) : (fallbackLabel ?? value))
     }
     return placeholder
@@ -172,8 +220,9 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
   function pruneSelection(keys: (string | number)[]) {
     if (!keys.length)
       return
-    checkedRowKeys.value = checkedRowKeys.value.filter(key => !keys.includes(key))
-    checkedRows.value = checkedRows.value.filter(row => !keys.includes(row?.[fields.value]))
+    const keySet = new Set(keys)
+    checkedRowKeys.value = checkedRowKeys.value.filter(key => !keySet.has(key))
+    checkedRows.value = checkedRows.value.filter(row => !keySet.has(row?.[fields.value]))
   }
 
   const expose: PresetPickerExpose<R> = {
@@ -191,6 +240,7 @@ export function usePresetPicker<V extends PresetPickerValue, R extends DataObjec
     setCheckedRows: (rows: R[]) => {
       checkedRows.value = rows
     },
+    handleLoadedRows,
     pruneSelection,
     runPositiveClick: onPositiveClick,
   }

@@ -25,7 +25,3 @@ const emit = defineEmits<{
     </slot>
   </NTooltip>
 </template>
-
-<style scoped lang='less'>
-
-</style>

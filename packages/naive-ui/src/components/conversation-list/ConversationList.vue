@@ -4,9 +4,9 @@ import type { CSSProperties } from 'vue'
 import type { ConversationListProps } from './index'
 import { useStyle } from '@oiij/css-render'
 import { NScrollbar, useThemeVars } from 'naive-ui'
-import { computed, nextTick, ref, useSlots, watch } from 'vue'
-import { NBubble } from '../bubble'
+import { computed, nextTick, onScopeDispose, ref, useSlots, watch } from 'vue'
 import { cName, conversationListCssr } from './conversation-list.cssr'
+import ConversationItem from './ConversationItem.vue'
 
 const {
   messages = [],
@@ -33,21 +33,11 @@ const style = computed(() => {
   } as CSSProperties
 })
 
-const items = computed(() => messages.map((message, index) => {
-  const placement = message.placement ?? (message.role === 'user' ? 'end' : 'start')
-  return {
-    message,
-    index,
-    placement,
-    name: message.name ?? (placement === 'end' ? userName : assistantName),
-    avatar: message.avatar ?? (placement === 'end' ? userAvatar : assistantAvatar),
-    datetime: message.datetime ?? '',
-    loading: message.loading ?? false,
-    typing: message.typing ?? message.status === 'streaming',
-  }
-}))
-
 const showEmpty = computed(() => !messages.length && (emptyText !== '' || !!slots.empty))
+
+/** 距底部多少像素内仍视为「跟随底部」 */
+const STICK_THRESHOLD = 40
+const stickToBottom = ref(true)
 
 /**
  * 滚动到列表底部
@@ -60,13 +50,41 @@ function scrollToBottom(): void {
   scrollbarRef.value?.scrollTo({ top: Number.MAX_SAFE_INTEGER })
 }
 
+function onScroll(event: Event): void {
+  const el = event.target as HTMLElement | null
+  if (!el || typeof el.scrollHeight !== 'number')
+    return
+  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD
+}
+
+// 流式输出时把多次滚动合并到一帧，避免每个 token 都触发一次 scrollTo
+let rafId = 0
+function scheduleScrollToBottom(): void {
+  if (typeof requestAnimationFrame !== 'function') {
+    scrollToBottom()
+    return
+  }
+  if (rafId)
+    return
+  rafId = requestAnimationFrame(() => {
+    rafId = 0
+    scrollToBottom()
+  })
+}
+
+onScopeDispose(() => {
+  if (rafId && typeof cancelAnimationFrame === 'function')
+    cancelAnimationFrame(rafId)
+})
+
+// 只在最后一条内容/状态变化时滚动，并且用户已上滑查看历史时不打断
+const lastMessage = computed(() => messages[messages.length - 1])
 watch(
-  () => [messages.length, messages[messages.length - 1]?.content, messages[messages.length - 1]?.status],
+  () => [lastMessage.value?.content, lastMessage.value?.status, messages.length],
   () => {
-    if (!autoScroll) {
+    if (!autoScroll || !stickToBottom.value)
       return
-    }
-    nextTick(() => scrollToBottom())
+    nextTick(() => scheduleScrollToBottom())
   },
   { immediate: true },
 )
@@ -77,36 +95,36 @@ defineExpose({ scrollToBottom })
 <template>
   <NScrollbar
     ref="scrollbarRef"
-    class="n-conversation-list"
-    content-class="n-conversation-list__content"
+    :class="cName"
+    :content-class="`${cName}__content`"
+    role="log"
+    aria-live="polite"
+    aria-relevant="additions text"
     :style="style"
+    @scroll="onScroll"
   >
-    <template v-for="item in items" :key="item.message.id ?? item.index">
-      <div v-if="item.message.role === 'system'" class="n-conversation-list__system">
-        {{ item.message.content }}
-      </div>
-      <NBubble
-        v-else
-        :placement="item.placement"
-        :name="item.name"
-        :avatar="item.avatar"
-        :datetime="item.datetime"
-        :loading="item.loading"
-        :typing="item.typing"
-        :max-width="maxWidth"
-      >
-        <template v-if="$slots.avatar" #avatar>
-          <slot name="avatar" :message="item.message" :index="item.index" :placement="item.placement" />
-        </template>
-        <slot :message="item.message" :index="item.index" :placement="item.placement">
-          {{ item.message.content }}
-        </slot>
-        <template v-if="$slots.footer" #footer>
-          <slot name="footer" :message="item.message" :index="item.index" :placement="item.placement" />
-        </template>
-      </NBubble>
-    </template>
-    <div v-if="showEmpty" class="n-conversation-list__empty">
+    <ConversationItem
+      v-for="(message, index) in messages"
+      :key="message.id ?? index"
+      :message="message"
+      :index="index"
+      :max-width="maxWidth"
+      :user-name="userName"
+      :user-avatar="userAvatar"
+      :assistant-name="assistantName"
+      :assistant-avatar="assistantAvatar"
+    >
+      <template v-if="$slots.avatar" #avatar="itemProps">
+        <slot name="avatar" v-bind="itemProps" />
+      </template>
+      <template v-if="$slots.default" #default="itemProps">
+        <slot v-bind="itemProps" />
+      </template>
+      <template v-if="$slots.footer" #footer="itemProps">
+        <slot name="footer" v-bind="itemProps" />
+      </template>
+    </ConversationItem>
+    <div v-if="showEmpty" :class="`${cName}__empty`">
       <slot name="empty">
         {{ emptyText }}
       </slot>

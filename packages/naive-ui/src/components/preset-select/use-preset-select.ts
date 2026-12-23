@@ -55,27 +55,60 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
   }, emit)
 
   // 已选项缓存：跨页/搜索后仍能还原 label 与原始行
+  // 只记录被选中的行，并限制容量，避免长时间翻页/搜索后无限增长
+  const SELECTED_CACHE_MAX = 200
   const selectedCache = shallowReactive(new Map<string | number, R>())
 
+  /**
+   * 把行格式化为 Naive UI 标准 SelectOption（`label` / `value` / `children`）
+   * 统一在这里做字段映射，不要依赖 NSelect 的 labelField / valueField：
+   * 否则 `optionFormat` 返回标准键时会与自定义字段名冲突，
+   * 导致所有选项的 value 都是 undefined（表现为整列同时高亮 / 无文字）。
+   */
   function formatRow(row: R): SelectOption | SelectGroupOption | null {
     if (typeof props.optionFormat === 'function')
       return props.optionFormat(row) || null
-    return {
-      [fields.label]: row?.[fields.label],
-      [fields.value]: row?.[fields.value],
-      [fields.children]: row?.[fields.children],
+    const option = {
+      label: row?.[fields.label],
+      value: row?.[fields.value],
     } as SelectOption
+    const children = row?.[fields.children]
+    if (children !== undefined)
+      (option as SelectOption & { children?: unknown }).children = children
+    return option
   }
 
-  function rememberRows(rows: R[]) {
+  /**
+   * 写入已选项缓存
+   * 命中已有 key 时先删后插，保持 Map 的访问顺序用于超限淘汰
+   * @param row 被选中的行
+   */
+  function cacheRow(row: R | undefined | null): void {
+    const key = row?.[fields.value] as string | number | undefined
+    if (key === undefined || key === null)
+      return
+    if (selectedCache.has(key))
+      selectedCache.delete(key)
+    selectedCache.set(key, row as R)
+    if (selectedCache.size > SELECTED_CACHE_MAX) {
+      const oldest = selectedCache.keys().next().value
+      if (oldest !== undefined)
+        selectedCache.delete(oldest)
+    }
+  }
+
+  /** 只刷新已缓存条目的数据，不为未选中的行占用内存 */
+  function refreshCachedRows(rows: R[]) {
     for (const row of rows) {
       const key = row?.[fields.value] as string | number | undefined
-      if (key !== undefined && key !== null && !selectedCache.has(key))
+      if (key === undefined || key === null)
+        continue
+      if (selectedCache.has(key))
         selectedCache.set(key, row)
     }
   }
 
-  watch(request.list, rows => rememberRows(rows), { immediate: true })
+  watch(request.list, rows => refreshCachedRows(rows), { immediate: true })
 
   const options = computed<(SelectOption | SelectGroupOption)[]>(() => {
     return request.list.value
@@ -93,8 +126,8 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
     return typeof props.fallbackLabel === 'function'
       ? props.fallbackLabel(val)
       : {
-          [fields.label]: props.fallbackLabel ?? `${val}`,
-          [fields.value]: val,
+          label: props.fallbackLabel ?? `${val}`,
+          value: val,
         }
   }
 
@@ -146,12 +179,19 @@ export function usePresetSelect<V extends PresetSelectValue, P extends DataObjec
   }
 
   function onUpdateValue(val: V | null, option: SelectOption | SelectOption[] | null) {
-    rememberRows(request.list.value)
+    // 先查已选缓存，再回落到当前页列表，保证跨页选中的行也能拿到原始数据
+    const pickRow = (key: string | number) => selectedCache.get(key) ?? request.list.value.find(row => row?.[fields.value] === key)
     const raw = Array.isArray(val)
-      ? val.map(item => selectedCache.get(item)).filter((row): row is R => !!row)
+      ? val.map(pickRow).filter((row): row is R => !!row)
       : val === null || val === undefined
         ? null
-        : selectedCache.get(val) ?? null
+        : pickRow(val) ?? null
+
+    // 只在真正选中时写入缓存，未选中的行不再占用内存
+    if (Array.isArray(raw))
+      raw.forEach(row => cacheRow(row))
+    else
+      cacheRow(raw)
 
     emit(
       'update:value',

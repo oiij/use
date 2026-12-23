@@ -4,16 +4,12 @@ import { useStyle } from '@oiij/css-render'
 import { nB } from '../_utils/cssr-bem'
 import { cName, transitionCssr } from './transition.cssr'
 
-const { name = 'fade', transitionProps } = defineProps<TransitionProps>()
+const { name = 'fade', mode, transitionProps } = defineProps<TransitionProps>()
 useStyle(cName, transitionCssr())
 </script>
 
 <template>
-  <Transition :name="nB(name)" appear mode="out-in" v-bind="transitionProps">
+  <Transition :name="nB(name)" appear :mode="mode" v-bind="transitionProps">
     <slot />
   </Transition>
 </template>
-
-<style scoped>
-
-</style>

@@ -77,7 +77,8 @@ function createRenderArgs(overflow: any) {
 }
 
 function onPresetFieldUpdate(val: any, key?: keyof V) {
-  if (key) {
+  // key 为 0 / '' 的字段也是合法字段名，必须用 != null 判断，不能用真值判断
+  if (key !== undefined && key !== null) {
     setValue({ [key]: val } as V)
   }
 }
@@ -104,7 +105,7 @@ defineExpose(expose)
               :rule="mergeRule({ key, label, required, rule })"
             >
               <component :is="render(createRenderArgs(overflow))" v-if="render" />
-              <NPresetField v-else :type="type" :empty-value="emptyValue" :options="inputOption" :value="rawKey ? formValues[rawKey as keyof V] : undefined" @update:value="(val?: unknown) => onPresetFieldUpdate(val, rawKey as keyof V)" />
+              <NPresetField v-else :type="type" :empty-value="emptyValue" :options="inputOption" :value="rawKey === undefined || rawKey === null ? undefined : formValues[rawKey as keyof V]" @update:value="(val?: unknown) => onPresetFieldUpdate(val, rawKey as keyof V)" />
             </NFormItem>
           </template>
         </NGi>

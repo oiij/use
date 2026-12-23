@@ -2,6 +2,13 @@ import { c, cB, cE, cM, nB } from '../_utils/cssr-bem'
 
 export const cName = nB('bubble')
 
+/**
+ * 加载动画的关键帧名
+ * 与 cName 同源生成，避免改块前缀后 animation 引用与 @keyframes 定义脱钩
+ */
+const bounceKeyframes = nB('bubble-bounce')
+const blinkKeyframes = nB('bubble-blink')
+
 export function bubbleCssr() {
   return c([
     cB('bubble', {
@@ -78,7 +85,7 @@ export function bubbleCssr() {
           borderRadius: '50%',
           background: 'currentColor',
           opacity: '0.4',
-          animation: 'n-bubble-bounce 1.2s ease-in-out infinite',
+          animation: `${bounceKeyframes} 1.2s ease-in-out infinite`,
         }, [
           c('&:nth-child(2)', {
             animationDelay: '0.2s',
@@ -98,12 +105,12 @@ export function bubbleCssr() {
             marginLeft: '2px',
             verticalAlign: '-0.15em',
             background: 'currentColor',
-            animation: 'n-bubble-blink 1s steps(1) infinite',
+            animation: `${blinkKeyframes} 1s steps(1) infinite`,
           }),
         ]),
       ]),
     ]),
-    c('@keyframes n-bubble-bounce', {
+    c(`@keyframes ${bounceKeyframes}`, {
       '0%, 60%, 100%': {
         opacity: '0.4',
         transform: 'translateY(0)',
@@ -113,7 +120,7 @@ export function bubbleCssr() {
         transform: 'translateY(-4px)',
       },
     }),
-    c('@keyframes n-bubble-blink', {
+    c(`@keyframes ${blinkKeyframes}`, {
       '50%': {
         opacity: '0',
       },

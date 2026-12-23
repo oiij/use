@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'vue'
 import type { BubbleProps } from './index'
 import { useStyle } from '@oiij/css-render'
+import { colord } from 'colord'
 import { NAvatar, useThemeVars } from 'naive-ui'
 import { computed } from 'vue'
 import { bubbleCssr, cName } from './bubble.cssr'
@@ -22,12 +23,38 @@ useStyle(cName, bubbleCssr())
 
 const themeVars = useThemeVars()
 const isEnd = computed(() => placement === 'end')
+
+/** 浅色气泡背景上的正文色（不随主题翻转，深色主题下同样是深色字） */
+const INK_COLOR = 'rgba(0, 0, 0, 0.9)'
+/** 浅色气泡背景上的辅助文字色 */
+const INK_META_COLOR = 'rgba(0, 0, 0, 0.55)'
+
+/**
+ * 判断背景色是否为浅色
+ * `end` 气泡的背景是主题 `primaryColor`，浅色 primary（自定义浅色主题）下白字会看不清
+ * @param color 背景色
+ * @returns 是否为浅色
+ */
+function isLightColor(color?: string): boolean {
+  if (!color)
+    return false
+  try {
+    return colord(color).isLight()
+  }
+  catch {
+    return false
+  }
+}
+
 const style = computed(() => {
   const vars = themeVars.value
+  // 深色 primary 用白字，浅色 primary 换成固定墨色，保证对比度
+  // 不能用主题的 textColor1：深色主题下它本身就是近白色，遇到浅色 primary（如 #63e2b7）就是白底白字（实测对比度 1.2）
+  const lightPrimary = isLightColor(vars.primaryColor)
   return {
     '--n-bubble-color': isEnd.value ? vars.primaryColor : vars.actionColor,
-    '--n-bubble-text-color': isEnd.value ? '#fff' : vars.textColor1,
-    '--n-bubble-meta-color': isEnd.value ? 'rgba(255, 255, 255, .72)' : vars.textColor3,
+    '--n-bubble-text-color': isEnd.value ? (lightPrimary ? INK_COLOR : '#fff') : vars.textColor1,
+    '--n-bubble-meta-color': isEnd.value ? (lightPrimary ? INK_META_COLOR : 'rgba(255, 255, 255, .72)') : vars.textColor3,
     '--n-bubble-font-size': vars.fontSize,
     '--n-bubble-max-width': typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth,
   } as CSSProperties
@@ -35,22 +62,22 @@ const style = computed(() => {
 </script>
 
 <template>
-  <div class="n-bubble" :class="{ 'n-bubble--end': isEnd, 'n-bubble--typing': typing && !loading }" :style="style">
-    <div v-if="avatar || $slots.avatar" class="n-bubble__avatar">
+  <div :class="[cName, { [`${cName}--end`]: isEnd, [`${cName}--typing`]: typing && !loading }]" :style="style">
+    <div v-if="avatar || $slots.avatar" :class="`${cName}__avatar`">
       <slot name="avatar">
         <NAvatar round :src="avatar" v-bind="avatarProps" />
       </slot>
     </div>
-    <div class="n-bubble__body">
-      <div v-if="name || datetime || $slots.header" class="n-bubble__header">
+    <div :class="`${cName}__body`">
+      <div v-if="name || datetime || $slots.header" :class="`${cName}__header`">
         <slot name="header">
-          <span v-if="name" class="n-bubble__name">{{ name }}</span>
-          <span v-if="datetime" class="n-bubble__datetime">{{ datetime }}</span>
+          <span v-if="name" :class="`${cName}__name`">{{ name }}</span>
+          <span v-if="datetime" :class="`${cName}__datetime`">{{ datetime }}</span>
         </slot>
       </div>
-      <div class="n-bubble__content">
+      <div :class="`${cName}__content`">
         <slot v-if="loading" name="loading">
-          <span class="n-bubble__dots">
+          <span :class="`${cName}__dots`">
             <i />
             <i />
             <i />
@@ -60,7 +87,7 @@ const style = computed(() => {
           {{ content }}
         </slot>
       </div>
-      <div v-if="$slots.footer" class="n-bubble__footer">
+      <div v-if="$slots.footer" :class="`${cName}__footer`">
         <slot name="footer" />
       </div>
     </div>

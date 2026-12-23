@@ -10,7 +10,7 @@ import { toRaw } from 'vue'
 type CacheParams = Record<string, any>
 
 /** 持久化数据的版本号，结构变更时递增 */
-const CACHE_VERSION = 1
+const CACHE_VERSION = 2
 
 /** 持久化存储的键前缀 */
 const STORAGE_PREFIX = 'oiij:request-cache:'
@@ -27,14 +27,38 @@ const DEFAULT_MAX = 50
 /** 单条缓存允许持久化的最大体积（约 512KB） */
 const MAX_PERSIST_SIZE = 512 * 1024
 
-/** 模块级内存缓存，跨组件卸载保留，key 已包含命名空间 */
-const memoryStore = new Map<string, RequestCacheEntry<any, any>>()
+/** 持久化写入的合并窗口（毫秒） */
+const PERSIST_DEBOUNCE = 200
+
+/**
+ * 按命名空间分桶的内存缓存，跨组件卸载保留
+ * 分桶后淘汰只需处理当前命名空间，写入成本与其它命名空间无关
+ */
+const memoryStores = new Map<string, Map<string, RequestCacheEntry<any, any>>>()
 
 /** 缓存实例自增标识 */
 let cacheInstanceSeed = 0
 
 /** 按命名空间维护的缓存变更监听表，用于跨实例同步 */
 const namespaceListeners = new Map<string, Set<(event: RequestCacheEvent<any, any>) => void>>()
+
+/**
+ * 进行中的请求表（模块级，key 已包含命名空间）
+ * 同一命名空间下的多个实例共享同一个 Promise，避免重复请求
+ */
+const inflightRequests = new Map<string, Promise<unknown>>()
+
+/** 待刷盘的实例集合，页面隐藏时统一写出 */
+const persistFlushers = new Set<() => void>()
+
+/** 持久化状态的重置函数，clearRequestCache 时连同自定义适配器一起清空 */
+const persistResetters = new Set<() => void>()
+
+/** 是否已绑定页面级刷盘事件 */
+let pageHideBound = false
+
+/** clearRequestCache 广播时使用的来源标识，与实例 id 不冲突 */
+const CLEAR_SOURCE = -1
 
 /**
  * 自定义缓存存储适配器
@@ -93,6 +117,11 @@ export type RequestCacheEntry<P extends CacheParams = CacheParams, D = unknown> 
   params: P
   /** 写入时间戳（毫秒） */
   time: number
+  /**
+   * 最近一次读取时间戳（毫秒），用于持久化淘汰时按 LRU 排序
+   * 仅持久化模式维护，内存模式依靠 Map 的插入顺序
+   */
+  access?: number
 }
 
 /**
@@ -124,6 +153,8 @@ export type RequestCache<P extends CacheParams = CacheParams, D = unknown> = {
   remove: (params: P) => void
   /** 移除当前命名空间下的全部缓存 */
   removeAll: () => void
+  /** 立即写出待持久化的数据（页面隐藏、测试断言等场景） */
+  flush: () => void
   /** 订阅缓存变更，返回取消订阅函数 */
   subscribe: (listener: (event: RequestCacheEvent<P, D>) => void) => () => void
 }
@@ -183,13 +214,29 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
 
   const adapter = resolveStorage(storage)
   const storageKey = `${STORAGE_PREFIX}${namespace}`
-  const prefix = `${namespace}:`
-  const pending = new Map<string, Promise<D>>()
   const id = cacheInstanceSeed++
   let persisted: Record<string, RequestCacheEntry<P, D>> | undefined
+  let persistTimer: ReturnType<typeof setTimeout> | undefined
+
+  if (adapter) {
+    // 自定义适配器不在 window.localStorage / sessionStorage 的清理范围内，登记重置函数保证被一起清空
+    persistResetters.add(() => {
+      persisted = undefined
+      if (persistTimer !== undefined) {
+        clearTimeout(persistTimer)
+        persistTimer = undefined
+      }
+      try {
+        adapter.remove(storageKey)
+      }
+      catch {
+        // 存储不可用时忽略
+      }
+    })
+  }
 
   function emit(event: RequestCacheEvent<P, D>) {
-    for (const listener of namespaceListeners.get(namespace) ?? [])
+    for (const listener of [...namespaceListeners.get(namespace) ?? []])
       listener(event)
   }
 
@@ -221,11 +268,16 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
     return persisted
   }
 
+  /** 按最近访问时间淘汰，读过的热点分页不会因为写入早而先被清掉 */
   function prunePersisted() {
     if (!persisted)
       return
     const alive = Object.entries(persisted).filter(([, entry]) => !isExpired(entry))
-    const kept = alive.length > max ? alive.slice(alive.length - max) : alive
+    const kept = alive.length > max
+      ? alive
+          .sort((a, b) => (a[1].access ?? a[1].time) - (b[1].access ?? b[1].time))
+          .slice(alive.length - max)
+      : alive
     persisted = Object.fromEntries(kept)
   }
 
@@ -241,12 +293,47 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
     }
   }
 
-  function trimMemory() {
-    const keys = [...memoryStore.keys()].filter(key => key.startsWith(prefix))
-    if (keys.length <= max)
+  /** 合并窗口内的多次变更，避免每次写入都序列化整个命名空间 */
+  function schedulePersist() {
+    if (!adapter)
       return
-    for (const key of keys.slice(0, keys.length - max))
-      memoryStore.delete(key)
+    persistFlushers.add(flush)
+    bindPageHideFlush()
+    if (persistTimer !== undefined)
+      return
+    persistTimer = setTimeout(() => {
+      persistTimer = undefined
+      savePersisted()
+    }, PERSIST_DEBOUNCE)
+  }
+
+  function flush() {
+    if (persistTimer !== undefined) {
+      clearTimeout(persistTimer)
+      persistTimer = undefined
+    }
+    savePersisted()
+  }
+
+  function getMemoryStore(): Map<string, RequestCacheEntry<any, any>> {
+    let store = memoryStores.get(namespace)
+    if (!store) {
+      store = new Map()
+      memoryStores.set(namespace, store)
+    }
+    return store
+  }
+
+  /** 只淘汰当前命名空间的条目，Map 插入序即 LRU 序 */
+  function trimMemory(store: Map<string, RequestCacheEntry<any, any>>) {
+    if (store.size <= max)
+      return
+    let overflow = store.size - max
+    for (const key of store.keys()) {
+      if (overflow-- <= 0)
+        break
+      store.delete(key)
+    }
   }
 
   function readEntry(key: string): RequestCacheEntry<P, D> | undefined {
@@ -256,38 +343,45 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
       if (!entry)
         return undefined
       if (isExpired(entry)) {
+        // 读路径只标记脏，交给合并窗口统一落盘
         delete entries[key]
-        savePersisted()
+        schedulePersist()
         return undefined
       }
+      entry.access = Date.now()
+      schedulePersist()
       return entry
     }
-    const entry = memoryStore.get(key) as RequestCacheEntry<P, D> | undefined
+    const store = getMemoryStore()
+    const entry = store.get(key) as RequestCacheEntry<P, D> | undefined
     if (!entry)
       return undefined
     if (isExpired(entry)) {
-      memoryStore.delete(key)
+      store.delete(key)
       return undefined
     }
     // LRU：命中的条目移动到末尾，淘汰时优先清理最久未使用
-    memoryStore.delete(key)
-    memoryStore.set(key, entry)
+    store.delete(key)
+    store.set(key, entry)
     return entry
   }
 
   function writeEntry(key: string, entry: RequestCacheEntry<P, D>) {
     if (adapter) {
-      loadPersisted()[key] = entry
-      const size = JSON.stringify(entry).length
-      if (size > MAX_PERSIST_SIZE) {
+      const entries = loadPersisted()
+      // 先量体积再写入，避免超限条目被后续任意一次落盘带出去
+      if (exceedsPersistSize(JSON.stringify(entry))) {
         console.warn(`[useDataRequest] 单条缓存体积超过上限，已跳过持久化：${key}`)
+        delete entries[key]
         return
       }
-      savePersisted()
+      entries[key] = entry
+      schedulePersist()
       return
     }
-    memoryStore.set(key, entry)
-    trimMemory()
+    const store = getMemoryStore()
+    store.set(key, entry)
+    trimMemory(store)
   }
 
   function removeEntry(key: string) {
@@ -296,10 +390,10 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
       if (!(key in entries))
         return
       delete entries[key]
-      savePersisted()
+      schedulePersist()
       return
     }
-    memoryStore.delete(key)
+    getMemoryStore().delete(key)
   }
 
   function entryKey(params: P): string {
@@ -314,17 +408,19 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
   }
 
   function write(params: P, data: D) {
+    const now = Date.now()
     const entry: RequestCacheEntry<P, D> = {
       data: toRaw(data),
       params: toRaw({ ...(params ?? {}) }) as P,
-      time: Date.now(),
+      time: now,
+      access: now,
     }
     writeEntry(entryKey(params), entry)
     emit({ type: 'write', source: id, params: entry.params, data: entry.data })
   }
 
   function fetchData(params: P, key: string, args: P[]): Promise<D> {
-    const running = pending.get(key)
+    const running = inflightRequests.get(key) as Promise<D> | undefined
     if (running)
       return running
     const promise = api(...args)
@@ -333,9 +429,9 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
         return data
       })
       .finally(() => {
-        pending.delete(key)
+        inflightRequests.delete(key)
       })
-    pending.set(key, promise)
+    inflightRequests.set(key, promise)
     return promise
   }
 
@@ -375,10 +471,7 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
       }
     }
     else {
-      for (const key of [...memoryStore.keys()]) {
-        if (key.startsWith(prefix))
-          memoryStore.delete(key)
-      }
+      memoryStores.delete(namespace)
     }
     emit({ type: 'clear', source: id })
   }
@@ -401,13 +494,14 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
     write,
     remove,
     removeAll,
+    flush,
     subscribe,
   }
 }
 
 /**
  * 清空全部请求缓存（内存与持久化存储）
- * 适用于登录、登出等需要整体丢弃缓存的场景
+ * 适用于登录、登出等需要整体丢弃缓存的场景；会向所有命名空间的订阅者广播失效事件
  * @example
  * ```ts
  * clearRequestCache()
@@ -416,7 +510,14 @@ export function createRequestCache<P extends CacheParams, D>(options: RequestCac
  * **Returns** 无
  */
 export function clearRequestCache(): void {
-  memoryStore.clear()
+  inflightRequests.clear()
+  memoryStores.clear()
+  for (const reset of [...persistResetters])
+    reset()
+  for (const listeners of [...namespaceListeners.values()]) {
+    for (const listener of [...listeners])
+      listener({ type: 'clear', source: CLEAR_SOURCE })
+  }
   if (typeof window === 'undefined')
     return
   try {
@@ -434,6 +535,34 @@ export function clearRequestCache(): void {
   catch {
     // 存储不可访问时忽略
   }
+}
+
+/** 绑定一次页面隐藏刷盘，避免合并窗口内的数据丢失 */
+function bindPageHideFlush() {
+  if (pageHideBound || typeof window === 'undefined')
+    return
+  pageHideBound = true
+  const flushAll = () => {
+    for (const flush of [...persistFlushers])
+      flush()
+  }
+  window.addEventListener('beforeunload', flushAll)
+  window.addEventListener('pagehide', flushAll)
+}
+
+/**
+ * 判断序列化后的条目是否超过持久化上限
+ * 先用长度上界快速判断，只有落在区间内才真正编码统计字节数
+ */
+function exceedsPersistSize(serialized: string): boolean {
+  if (serialized.length > MAX_PERSIST_SIZE)
+    return true
+  // UTF-8 每个 UTF-16 码元最多 3 字节，乘以 3 仍不超限即可提前返回
+  if (serialized.length * 3 <= MAX_PERSIST_SIZE)
+    return false
+  if (typeof TextEncoder === 'undefined')
+    return serialized.length * 2 > MAX_PERSIST_SIZE
+  return new TextEncoder().encode(serialized).length > MAX_PERSIST_SIZE
 }
 
 function resolveStorage(storage: RequestCacheStorage): RequestCacheAdapter | undefined {

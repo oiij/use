@@ -47,5 +47,3 @@ const NaiveProviderContent = defineComponent({
     <NGlobalStyle v-if="globalStyle" />
   </NConfigProvider>
 </template>
-
-<style scoped></style>

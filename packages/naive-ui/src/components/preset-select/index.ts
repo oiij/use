@@ -60,8 +60,11 @@ export type PresetSelectPassThroughProps = Omit<SelectProps, 'value' | 'options'
  * @template R 列表项类型
  */
 export type PresetSelectProps<V extends PresetSelectValue, P extends DataObject = DataObject, D extends DataObject = DataObject, R extends DataObject = DataObject> = RemoteRequestProps<P, D> & {
-  /** 值 */
-  value?: V
+  /**
+   * 值，`null` 表示未选择 / 已清空
+   * 单选为 `string | number`，多选为数组，与 `v-model:value` 的初始 `null` 直接兼容
+   */
+  value?: V | null
   /** 回退标签 */
   fallbackLabel?: string | ((val: string | number) => SelectOption)
   /** 是否多选 */

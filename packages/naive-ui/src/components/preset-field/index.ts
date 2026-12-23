@@ -212,10 +212,7 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends any ? Omit<T, K> : n
 
 type MaybeArray<T> = T | T[]
 
-/** 透传更新回调，value / 返回值类型随字段类型精确关联 */
-
 /**
- * 透传更新回调，返回值（非 undefined）会作为字段 update:value 的值
  * 透传更新回调，返回值（非 undefined）会作为字段 update:value 的值
  */
 type PresetFieldUpdateProps<K extends keyof PresetFieldType> = {

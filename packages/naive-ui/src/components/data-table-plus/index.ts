@@ -61,6 +61,8 @@ export type DataTablePlusProps<P extends DataObject = DataObject, D extends Data
   search?: SearchInputProps & ClassStyle | boolean
   /** 分页配置 */
   pagination?: Omit<PaginationProps, 'page' | 'pageSize' | 'itemCount'> & ClassStyle | boolean
+  /** 分页前缀文案，默认 `共 N 条数据`，需要 i18n 时通过该属性覆盖 */
+  paginationPrefix?: PaginationProps['prefix']
   /** 列筛选选项 */
   columnsFilterOptions?: (filters: DataTableFilterState) => Record<string, any>
   /** 列排序选项 */

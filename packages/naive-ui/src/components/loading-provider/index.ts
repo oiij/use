@@ -8,13 +8,19 @@ export { default as NLoadingProvider } from './LoadingProvider.vue'
  * 加载提供者实例
  */
 export type LoadingProviderInst = {
-  /** 显示加载 */
+  /**
+   * 显示加载
+   * @param options 文本与自动关闭时长
+   * @param options.text 加载文本
+   * @param options.duration 自动关闭时长（毫秒），优先于组件级 duration
+   * @returns 可手动隐藏的句柄
+   */
   show: (options?: {
     /** 加载文本 */
     text?: string
-    /** 持续时间 */
+    /** 自动关闭时长（毫秒），优先于组件级 duration */
     duration?: number
-  }) => void
+  }) => { hide: () => void }
   /** 隐藏加载 */
   hide: () => void
 }

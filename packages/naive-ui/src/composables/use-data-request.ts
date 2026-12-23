@@ -14,9 +14,58 @@ import { clearRequestCache, createRequestCache } from './_request-cache'
 export type { DataRequestCacheOptions, RequestCacheAdapter, RequestCacheStorage } from './_request-cache'
 
 /**
+ * 可重放的事件钩子
+ * vue-hooks-plus 的 useRequest 在 setup 期就会发起首次请求，而调用方拿到返回值之后才能注册监听，
+ * 因此首个 before 事件会落空。这里把「无监听时触发」的参数缓存下来，等第一个监听注册时补发一次，
+ * 让 @before 能覆盖首次自动请求；有监听时行为与 createEventHook 一致
+ * @template T 事件参数元组
+ * @returns on 注册监听（返回 { off }），trigger 触发监听
+ */
+function createReplayableHook<T extends unknown[]>() {
+  const listeners = new Set<(...args: T) => void>()
+  let replayArgs: T | undefined
+
+  return {
+    on(fn: (...args: T) => void) {
+      listeners.add(fn)
+      if (replayArgs) {
+        const args = replayArgs
+        replayArgs = undefined
+        fn(...args)
+      }
+      return {
+        off: () => {
+          listeners.delete(fn)
+        },
+      }
+    },
+    trigger(...args: T) {
+      if (listeners.size === 0) {
+        replayArgs = args
+        return
+      }
+      for (const fn of [...listeners])
+        fn(...args)
+    },
+  }
+}
+
+/**
  * 数据对象类型
  */
 export type DataObject = Record<string, any>
+
+/**
+ * 分页配置默认值
+ * 统一由 useDataRequest、DataTablePlus、PresetSelect 复用，避免各处默认值漂移
+ */
+export const DEFAULT_PAGE_SIZES: number[] = [10, 20, 30, 50, 100]
+
+/**
+ * 默认每页大小
+ * 与 DEFAULT_PAGE_SIZES 首项保持一致，供分页状态初始化使用
+ */
+export const DEFAULT_PAGE_SIZE: number = DEFAULT_PAGE_SIZES[0] ?? 10
 
 /**
  * 数据请求字段配置
@@ -106,13 +155,15 @@ function pathGet(target: unknown, path: string | undefined, fallback?: any) {
 
 /**
  * 解析分页数据：从请求参数读取 page / pageSize，从响应数据（支持点路径）读取 count
+ * 最后会把 `page` 夹回 `[1, pageCount]`，避免总数缩水（删除最后一条、筛选命中变少）后停在越界空页
+ * @returns 是否发生了页码夹取
  */
 function parsePagination<P extends DataObject, D extends DataObject>(
   params: P[] | undefined,
   data: D | undefined,
   fields: Required<DataRequestFields>,
   state: UseDataRequestPagination,
-) {
+): boolean {
   const param = params?.[0]
   if (param) {
     const _page = Number(pathGet(param, fields.page))
@@ -128,11 +179,26 @@ function parsePagination<P extends DataObject, D extends DataObject>(
       state.itemCount = _count
   }
   state.pageCount = Math.max(0, Math.ceil(state.itemCount / state.pageSize))
+  // 页码收敛：总数变小后把 page 夹回有效范围，调用方据此决定是否补拉正确页
+  const maxPage = Math.max(1, state.pageCount)
+  if (state.page > maxPage) {
+    state.page = maxPage
+    return true
+  }
+  if (state.page < 1) {
+    state.page = 1
+    return true
+  }
+  return false
 }
 
 /**
  * 用于处理数据请求的组合式 API
  * 封装 vue-hooks-plus useRequest，统一分页管理、点路径字段解析、事件钩子与分页状态
+ *
+ * 注意：内部基于 `useRequest`，会读取 Vue 的注入上下文，因此必须在组件 `setup`
+ * 或 `app.runWithContext(fn)` 中调用；直接在 Pinia store 顶层或普通 ts 模块里调用会触发
+ * `inject() can only be used inside setup()` 告警（`effectScope` 无法替代注入上下文）。
  * @template P 请求参数类型
  * @template D 响应数据类型
  * @template R 列表项类型
@@ -166,7 +232,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   // 分页内部状态（reactive 让手动赋值也能触发更新）
   const paginationState = reactive<UseDataRequestPagination>({
     page: 1,
-    pageSize: 10,
+    pageSize: DEFAULT_PAGE_SIZE,
     itemCount: 0,
     pageCount: 0,
   })
@@ -176,7 +242,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   // manual 模式首次请求前还没有 params 对象，暂存 setParams 的增量，交由 getQuery 合并
   let pendingParams: Partial<P> | undefined
 
-  const onBeforeEvent = createEventHook<[P[]]>()
+  const onBeforeEvent = createReplayableHook<[P[]]>()
   const onSuccessEvent = createEventHook<[D, P[]]>()
   const onErrorEvent = createEventHook<[Error, P[]]>()
   const onFinallyEvent = createEventHook<[P[], D | undefined, Error | undefined]>()
@@ -225,9 +291,15 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
     },
     onSuccess: (d, p) => {
       onSuccessEvent.trigger(d, p)
-      parsePagination(p, d, _fields, paginationState)
+      const clamped = parsePagination(p, d, _fields, paginationState)
       onPaginationChangeEvent.trigger({ ...paginationState })
       requestOptions?.onSuccess?.(d, p)
+      // 页码被夹回、且这一页本来就是空的（删掉最后一条 / 筛选后命中变少）时，补拉一次正确页，
+      // 否则会停在越界的空页上；只有空页才补拉，避免覆盖乐观更新等非空结果。
+      // 夹取后 page 一定落在有效范围内，补拉拿到的新响应不会再触发补拉，不会形成循环
+      const rows = pathGet(d, _fields.list)
+      if (clamped && Array.isArray(rows) && rows.length === 0 && Number(pathGet(p?.[0], _fields.page)) !== paginationState.page)
+        void runParamsAsync({ [_fields.page]: paginationState.page } as Partial<P>).catch(() => {})
     },
     onError: (err, p) => {
       onErrorEvent.trigger(err, p)
@@ -253,6 +325,19 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
 
   // 同一命名空间下的其它实例变更缓存后，同步数据或重新拉取当前页
   if (requestCache) {
+    // 失效刷新合并到同一轮宏任务，避免一次 clear 让 N 个实例在同一 tick 内各发一次请求
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+    const scheduleStaleRefresh = () => {
+      if (refreshTimer !== undefined)
+        return
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined
+        if (data.value === undefined || loading.value)
+          return
+        void refreshAsync().catch(() => {})
+      }, 0)
+    }
+
     const unsubscribe = requestCache.subscribe((event) => {
       if (event.source === requestCache.id)
         return
@@ -263,14 +348,19 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
         return
       }
       // 缓存被移除时，已加载过的实例重新拉取当前页；未加载过（如手动模式未展开）则保持不动
-      if (data.value === undefined || loading.value)
+      if (data.value === undefined)
         return
       const affected = event.type === 'clear' || requestCache.entryKey(event.params) === requestCache.entryKey(getQuery())
       if (affected)
-        void refreshAsync().catch(() => {})
+        scheduleStaleRefresh()
     })
-    if (getCurrentScope())
-      onScopeDispose(unsubscribe)
+    if (getCurrentScope()) {
+      onScopeDispose(() => {
+        if (refreshTimer !== undefined)
+          clearTimeout(refreshTimer)
+        unsubscribe()
+      })
+    }
   }
 
   /**
@@ -290,7 +380,7 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
     pageSize: paginationState.pageSize,
     itemCount: paginationState.itemCount,
     showSizePicker: true,
-    pageSizes: [10, 20, 30, 50, 100],
+    pageSizes: [...DEFAULT_PAGE_SIZES],
   }))
 
   /**
@@ -333,10 +423,9 @@ export function useDataRequest<P extends DataObject = DataObject, D extends Data
   }
 
   /**
-   * 基于当前参数 + 增量参数发起请求（同步返回 task）
-   * 内部与 runParamsAsync 共用同一段参数构造逻辑
+   * 基于当前参数 + 增量参数发起请求（不返回 Promise）
+   * 内部与 runParamsAsync 共用同一段参数构造逻辑，需要等待结果时请改用 runParamsAsync
    * @param next 增量参数
-   * @returns useRequest 返回的 task 对象
    * @example
    * ```ts
    * runParams({ page: 2 })

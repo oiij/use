@@ -6,7 +6,7 @@ import type { DataObject } from './use-data-request'
 import { createEventHook } from '@vueuse/core'
 import { cloneDeep } from 'es-toolkit/object'
 import { isEqual, isPlainObject } from 'es-toolkit/predicate'
-import { computed, isReadonly, isRef, ref, toRaw, toValue, watch } from 'vue'
+import { computed, isReadonly, isRef, ref, shallowRef, toRaw, toValue, watch } from 'vue'
 
 /**
  * 表单清空规则配置
@@ -145,28 +145,56 @@ function syncDeep(target: Record<string, unknown>, source: Record<string, unknow
   }
 }
 
-function omitEmpty<T>(value: T): T {
+/** 判断值在「忽略空值」语义下是否为空：null / undefined / 空数组 / 全空对象 */
+function isEmptyLike(value: unknown): boolean {
+  if (value === null || value === undefined)
+    return true
   if (Array.isArray(value))
-    return value.map(item => omitEmpty(item)) as T
+    return value.length === 0
+  if (isPlainObject(value))
+    return Object.keys(value).length === 0
+  return false
+}
 
-  if (isPlainObject(value)) {
-    const record = value as Record<string, unknown>
-    const result: Record<string, unknown> = {}
-    for (const key in record) {
-      const item = record[key]
-      if (item === null || item === undefined)
-        continue
-      const cleaned = omitEmpty(item)
-      if (Array.isArray(cleaned) && cleaned.length === 0)
-        continue
-      if (isPlainObject(cleaned) && Object.keys(cleaned).length === 0)
-        continue
-      result[key] = cleaned
-    }
-    return result as T
+/**
+ * 忽略空值的深度比较
+ * 与「各自 omitEmpty 后再 isEqual」等价（对象上为空的键不参与比较），但不构造副本，
+ * 适合 dirty 这类高频读取的场景：一次遍历即可，避免每帧都产生两份深层拷贝。
+ * @param left 左值
+ * @param right 右值
+ */
+function isEqualOmitEmpty(left: unknown, right: unknown): boolean {
+  const leftEmpty = isEmptyLike(left)
+  const rightEmpty = isEmptyLike(right)
+  if (leftEmpty || rightEmpty)
+    return leftEmpty === rightEmpty
+
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length)
+      return false
+    return left.every((item, index) => isEqualOmitEmpty(item, right[index]))
   }
 
-  return value
+  if (isPlainObject(left) && isPlainObject(right)) {
+    const leftRecord = left as Record<string, unknown>
+    const rightRecord = right as Record<string, unknown>
+    let leftCount = 0
+    for (const key in leftRecord) {
+      if (isEmptyLike(leftRecord[key]))
+        continue
+      leftCount += 1
+      if (!(key in rightRecord) || !isEqualOmitEmpty(leftRecord[key], rightRecord[key]))
+        return false
+    }
+    let rightCount = 0
+    for (const key in rightRecord) {
+      if (!isEmptyLike(rightRecord[key]))
+        rightCount += 1
+    }
+    return leftCount === rightCount
+  }
+
+  return isEqual(left, right)
 }
 
 /**
@@ -215,15 +243,16 @@ export type UseNaiveFormOptions<T extends DataObject> = {
 export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: TemplateRef<FormInst>, options?: UseNaiveFormOptions<T>): UseNaiveFormReturns<T> {
   const { values, rules, clearRules, syncValues = false } = options ?? {}
 
-  let cacheValue = normalizeUndefined(cloneDeep(toValue(values) ?? {})) as T
+  // 快照用 shallowRef 持有：updateCache / resetForm 更新后 dirty 能立即失效重算
+  const cacheValue = shallowRef(normalizeUndefined(cloneDeep(toValue(values) ?? {}))) as Ref<T>
 
   const onUpdateValueEvent = createEventHook<[T]>()
   const onValidatedEvent = createEventHook<[T]>()
 
-  const formValuesRef = ref(cloneDeep(cacheValue)) as Ref<T>
+  const formValuesRef = ref(cloneDeep(cacheValue.value)) as Ref<T>
 
   // 记录上一次外部 values 的内容快照，用于区分「内容真的变了」与「只是引用变了」
-  let lastExternalValue = cloneDeep(cacheValue) as T
+  let lastExternalValue = cloneDeep(cacheValue.value) as T
 
   watch(() => toValue(values), (newValues) => {
     const next = normalizeUndefined(cloneDeep(newValues) ?? {}) as T
@@ -231,7 +260,8 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
     // 模板内联对象字面量等场景会传入内容相同的新引用，此时不覆盖用户正在编辑的表单值
     if (isEqual(next, prev))
       return
-    lastExternalValue = cloneDeep(next)
+    // next 已是全新深拷贝，直接作为新快照，避免重复 cloneDeep
+    lastExternalValue = next
     if (isEqual(next, formValuesRef.value))
       return
     // 只回填外部真正变更的字段，避免用外部快照整体替换内部值，
@@ -355,7 +385,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    * ```
    */
   function updateCache(): void {
-    cacheValue = normalizeUndefined(cloneDeep(formValuesRef.value))
+    cacheValue.value = normalizeUndefined(cloneDeep(formValuesRef.value))
   }
 
   /**
@@ -369,7 +399,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
    */
   function resetForm(): void {
     clearObjectValues(formValuesRef.value, toValue(clearRules))
-    assignDeep(formValuesRef.value, cloneDeep(cacheValue) as Record<string, unknown>)
+    assignDeep(formValuesRef.value, cloneDeep(cacheValue.value) as Record<string, unknown>)
     normalizeUndefined(formValuesRef.value)
   }
 
@@ -385,7 +415,7 @@ export function useNaiveForm<T extends DataObject = DataObject>(formInstRef: Tem
     resetForm()
   }
 
-  const dirty = computed(() => !isEqual(omitEmpty(formValuesRef.value), omitEmpty(cacheValue)))
+  const dirty = computed(() => !isEqualOmitEmpty(formValuesRef.value, cacheValue.value))
 
   return {
     formInst: formInstRef,

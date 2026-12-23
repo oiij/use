@@ -57,10 +57,14 @@ export function useRemotePagination<P extends DataObject, D extends DataObject, 
 
   const bindings = computed<PaginationProps>(() => {
     const config = toValue(pagination)
-    return {
-      ...request.paginationProps.value,
-      ...(config && typeof config === 'object' ? config : {}),
-    }
+    const base = request.paginationProps.value
+    if (!config || typeof config !== 'object')
+      return base
+    // page / pageSize / itemCount 由 request 内部状态托管：用户从 pagination 里传进来只会改到展示层，
+    // 与真实请求参数脱节（分页器显示每页 20 条、请求仍按 10 条取数，翻页会重复或漏行），这里直接丢弃
+    // 初始每页数量 / 页码请用 useDataRequest 的 defaultParams
+    const { page: _page, pageSize: _pageSize, itemCount: _itemCount, ...rest } = config
+    return { ...base, ...rest }
   })
 
   return { handlers, bindings }
