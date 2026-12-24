@@ -26,8 +26,6 @@ const isEnd = computed(() => placement === 'end')
 
 /** 浅色气泡背景上的正文色（不随主题翻转，深色主题下同样是深色字） */
 const INK_COLOR = 'rgba(0, 0, 0, 0.9)'
-/** 浅色气泡背景上的辅助文字色 */
-const INK_META_COLOR = 'rgba(0, 0, 0, 0.55)'
 
 /**
  * 判断背景色是否为浅色
@@ -53,8 +51,11 @@ const style = computed(() => {
   const lightPrimary = isLightColor(vars.primaryColor)
   return {
     '--n-bubble-color': isEnd.value ? vars.primaryColor : vars.actionColor,
+    // 正文色跟着气泡底色走：end 的底色是 primary，需要按 primary 明暗决定字色
     '--n-bubble-text-color': isEnd.value ? (lightPrimary ? INK_COLOR : '#fff') : vars.textColor1,
-    '--n-bubble-meta-color': isEnd.value ? (lightPrimary ? INK_META_COLOR : 'rgba(255, 255, 255, .72)') : vars.textColor3,
+    // meta 色（header 的名称/时间、footer）永远渲染在彩色气泡**外面**，底色是页面背景，
+    // 因此不能跟着 primary 走白色，否则浅色页面上就是白底白字（实测对比度 1.06）
+    '--n-bubble-meta-color': vars.textColor3,
     '--n-bubble-font-size': vars.fontSize,
     '--n-bubble-max-width': typeof maxWidth === 'number' ? `${maxWidth}px` : maxWidth,
   } as CSSProperties

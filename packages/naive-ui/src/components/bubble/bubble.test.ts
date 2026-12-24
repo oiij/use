@@ -54,7 +54,14 @@ describe('nBubble 文字对比度', () => {
     const wrapper = mountWithPrimary('#63e2b7', true)
 
     expect(readVariable(wrapper, '--n-bubble-text-color')).toBe('rgba(0, 0, 0, 0.9)')
-    expect(readVariable(wrapper, '--n-bubble-meta-color')).toBe('rgba(0, 0, 0, 0.55)')
+    expect(readVariable(wrapper, '--n-bubble-meta-color')).toBe(darkTheme.common.textColor3)
+  })
+
+  it('meta 色（header / footer）跟随主题 textColor3，不跟着 primary 变白', () => {
+    // 回归：header / footer 渲染在彩色气泡外面，白色 meta 落在浅色页面上对比度只有 1.06
+    const wrapper = mount(NBubble, { props: { placement: 'end', content: 'hi' } })
+
+    expect(readVariable(wrapper, '--n-bubble-meta-color')).toBe('rgb(118, 124, 130)')
   })
 
   it('非 end 气泡始终使用正文色', () => {

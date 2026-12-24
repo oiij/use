@@ -58,12 +58,14 @@ yarn add @oiij/naive-ui
 
 #### 文字颜色与主题
 
-`placement="end"` 的气泡背景取主题 `primaryColor`。组件会用 `colord` 判断该颜色的亮度：
+只有**正文**落在彩色气泡里：`placement="end"` 时正文背景取主题 `primaryColor`，组件用 `colord` 判断该颜色的亮度决定正文字色：
 
-- 深色 primary（默认 `#18a058`）→ 文字白色，meta 为半透明白；
-- 浅色 primary（如自定义浅色主题 `#f2f3f5`）→ 文字改用 `textColor1`，meta 改用 `textColor3`，避免白底白字。
+- 深色 primary（默认 `#18a058`）→ 正文白色；
+- 浅色 primary（如自定义浅色主题 `#f2f3f5`）→ 正文改用固定墨色 `rgba(0, 0, 0, 0.9)`，避免白底白字。
 
-两个颜色都通过 `--n-bubble-text-color` / `--n-bubble-meta-color` 变量下发，需要强制指定时可以直接覆盖这两个变量。
+`header`（名称、时间）与 `footer` 渲染在彩色气泡**外面**，底色是页面背景，因此其颜色始终取主题 `textColor3`，不随 primary 变白。
+
+正文色与 meta 色分别通过 `--n-bubble-text-color` / `--n-bubble-meta-color` 变量下发，需要强制指定时可以直接覆盖这两个变量。
 
 ## 类型定义
 
