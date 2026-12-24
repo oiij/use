@@ -110,7 +110,7 @@ const nameOptions = transitionNames.map(item => ({ label: item, value: item }))
   align-items: center;
   justify-content: center;
   height: 120px;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 12px;
 }
 
@@ -143,7 +143,7 @@ const nameOptions = transitionNames.map(item => ({ label: item, value: item }))
   width: 112px;
   height: 40px;
   font-size: 12px;
-  background-color: #f2f2f5;
+  background-color: var(--vp-c-bg-alt, #f2f2f5);
   border-radius: 6px;
 }
 

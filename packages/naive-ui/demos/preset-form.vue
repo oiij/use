@@ -296,6 +296,6 @@ function handleShowNicknameToggle() {
     </NPresetForm>
 
     <NDivider>实时 value（v-model:value 双向绑定）</NDivider>
-    <pre style="margin: 0; background: #f8f8f8; padding: 12px; border-radius: 4px; font-size: 13px; max-height: 300px; overflow: auto"><code>{{ JSON.stringify(valuesRef, null, 2) }}</code></pre>
+    <pre style="margin: 0; background: var(--vp-c-bg-alt, #f8f8f8); padding: 12px; border-radius: 4px; font-size: 13px; max-height: 300px; overflow: auto"><code>{{ JSON.stringify(valuesRef, null, 2) }}</code></pre>
   </NCard>
 </template>

@@ -114,7 +114,7 @@ const content = ref('content 属性与默认插槽都能作为正文，loading �
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 12px;
 }
 

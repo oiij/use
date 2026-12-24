@@ -180,11 +180,11 @@ const legacyConfig = { legacy: true } as const
 }
 
 .demo-check {
-  color: #18a058;
+  color: var(--vp-c-green-1, #18a058);
   font-weight: 700;
 }
 
 .demo-tooltip b {
-  color: #2080f0;
+  color: var(--vp-c-indigo-1, #2080f0);
 }
 </style>

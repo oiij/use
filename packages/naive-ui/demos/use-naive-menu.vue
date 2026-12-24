@@ -160,7 +160,7 @@ const flatCount = computed(() => flattenedMenuOptions.value.length)
   flex: none;
   width: 240px;
   padding: 12px 0;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 12px;
 }
 
@@ -191,7 +191,7 @@ const flatCount = computed(() => flattenedMenuOptions.value.length)
   overflow: auto;
   font-size: 12px;
   line-height: 1.7;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 8px;
 }
 </style>

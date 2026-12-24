@@ -198,7 +198,7 @@ function api(params?: Params) {
   padding: 12px;
   font-size: 13px;
   line-height: 1.9;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 8px;
 }
 
@@ -212,7 +212,7 @@ function api(params?: Params) {
   font-family: monospace;
   font-size: 12px;
   line-height: 1.8;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 8px;
 }
 </style>

@@ -126,7 +126,7 @@ const typeOptions = [
   font-family: monospace;
   font-size: 12px;
   line-height: 1.8;
-  background-color: #fafafc;
+  background-color: var(--vp-c-bg-soft, #fafafc);
   border-radius: 8px;
 }
 
