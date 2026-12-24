@@ -1,6 +1,3 @@
-// @ts-nocheck
-// 本文件从上游 liquid-glass 逐字移植（MIT），保留原始说明与版权头；包内不对其做类型检查。
-
 // glass-gather — the page leans in towards a point, lets go, and a ripple runs out of it.
 //
 // What arrives on a page nobody pressed (a toast) is met by the page itself: for a third of a
@@ -219,10 +216,13 @@ function shownWithin(a: number, b: number, l: number, reach: number): number {
   return hi
 }
 
+const UNIFORMS = ['uRes', 'uDpr', 'uO', 'uSpan', 'uReach', 'uScale', 'uGather', 'uHaze', 'uFront', 'uWidth', 'uRing', 'uLean', 'uWave', 'uSplit', 'uKeep', 'uKeepR', 'uKeepSoft'] as const
+type UniformName = (typeof UNIFORMS)[number]
+
 type Field = {
   canvas: HTMLCanvasElement
   gl: WebGL2RenderingContext
-  at: Record<string, WebGLUniformLocation | null>
+  at: { readonly [K in UniformName]: WebGLUniformLocation | null }
   tex: WebGLTexture | null
   /** The size the texture's storage was made for. */
   tw: number
@@ -232,6 +232,29 @@ type Field = {
 }
 
 let field: Field | null | undefined
+
+/**
+ * 多久没有转场就把这块画面的 WebGL2 交还给浏览器（ms）。浏览器给的上下文是有数的
+ * （桌面 16、移动端更少），而 gather 只在「有东西要聚过来」的那一两秒里真在干活：
+ * 闲着的一律放掉，下一次 gather 再建。稳态下整页只留引擎自己那一个。
+ */
+const IDLE_RELEASE = 15_000
+let idleTimer = 0
+function armRelease() {
+  clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    idleTimer = 0
+    // 正在跑就不放：run 自己结束时还会再排一次。
+    if (running) return
+    const f = field
+    field = null
+    ahead = null
+    if (!f) return
+    f.canvas.remove()
+    // 主动放手：没有这个扩展（老 Safari）就留着，和以前一样。
+    f.gl.getExtension('WEBGL_lose_context')?.loseContext()
+  }, IDLE_RELEASE)
+}
 
 /** The one field of the page: its canvas, its context and its program, made on the first gather. `null`: no WebGL2. */
 function fieldOf(): Field | null {
@@ -267,20 +290,62 @@ function fieldOf(): Field | null {
   gl.enableVertexAttribArray(attr)
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
   gl.uniform1i(gl.getUniformLocation(program, 'uPage'), 0)
-  const at: Field['at'] = {}
-  for (const name of ['uRes', 'uDpr', 'uO', 'uSpan', 'uReach', 'uScale', 'uGather', 'uHaze', 'uFront', 'uWidth', 'uRing', 'uLean', 'uWave', 'uSplit', 'uKeep', 'uKeepR', 'uKeepSoft']) at[name] = gl.getUniformLocation(program, name)
+  // 位置一次问清、按名字取用：字段名就是 uniform 名，表格里缺哪个都会在类型上露出来。
+  const at = Object.fromEntries(UNIFORMS.map(name => [name, gl.getUniformLocation(program, name)])) as Field['at']
   // Over the page and under everything that opens over it; it takes no press, and no glass pictures it.
   canvas.setAttribute('aria-hidden', 'true')
   canvas.setAttribute('data-glass-skip', '')
   canvas.setAttribute('data-glass-gather', '')
   canvas.style.cssText = 'position:fixed;z-index:2147482999;pointer-events:none;margin:0'
   // A context the GPU took back draws nothing, and gets no second try.
-  canvas.addEventListener('webglcontextlost', () => {
+  // 上下文被收回：这一帧以后再画不出来，下一次 gather 会新建画布与 program。preventDefault 让
+  // 丢失保持可恢复——不做的话浏览器在收回一次之后就停止为这个页面发放上下文。
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
     running?.end()
     field = null
   })
   field = { canvas, gl, at, tex: null, tw: 0, th: 0, picture, ctx }
   return field
+}
+
+/**
+ * The picture made ahead of a lean (`warmLean`), kept for as long as the page is surely the page it
+ * shows: `key` is where it was taken, `fresh` whether nothing has changed since. Anything that may
+ * change how the page looks lets it go, and the lean then takes its own, as it always did: a change
+ * in the document (a theme too: the whole of it is watched), a scroll, a press, a pointer or a
+ * focus that lands elsewhere, a font or an image that arrives, an animation that starts. Only
+ * `keep` and what is in no picture (`skip`) may change under it. Once let go it is not made again:
+ * a page that changes by itself would have it made for ever.
+ */
+let ahead: { key: string; keep?: Element; fresh: () => boolean; drop: () => void } | null = null
+const CHANGES = ['scroll', 'load', 'input', 'change', 'toggle', 'pointerover', 'pointerdown', 'focusin', 'focusout', 'keydown', 'animationstart', 'transitionrun', 'fullscreenchange'] as const
+function keepAhead(key: string, keep: Element | undefined, skip: (el: Element) => boolean) {
+  const outside = (node: EventTarget | null) => {
+    let el = node instanceof Element ? node : node instanceof Node ? node.parentElement : null
+    // (The document and the window themselves are the page.)
+    for (; el; el = el.parentElement) if (el === keep || skip(el)) return false
+    return true
+  }
+  const changed = (records: MutationRecord[]) =>
+    records.some((r) => {
+      // The kit's own marks, and its canvases as they come and go (the field itself, after a warm).
+      if (r.type === 'attributes' && r.attributeName?.startsWith('data-glass')) return false
+      if (r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every((n) => n instanceof Element && n.hasAttribute('data-glass-skip'))) return false
+      return outside(r.target)
+    })
+  const off = new AbortController()
+  const drop = () => {
+    observer.disconnect()
+    off.abort()
+    if (ahead === mine) ahead = null
+  }
+  const observer = new MutationObserver((records) => void (changed(records) && drop()))
+  const mine = { key, keep, fresh: () => !changed(observer.takeRecords()), drop }
+  observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true })
+  for (const type of CHANGES) addEventListener(type, (e) => void (outside(e.target) && drop()), { capture: true, passive: true, signal: off.signal })
+  document.fonts?.addEventListener('loadingdone', drop, { signal: off.signal })
+  ahead = mine
 }
 
 type Run = { end: () => void; gather: number }
@@ -323,11 +388,16 @@ function play(
   options: GatherOptions,
   frame: (t: number, from: number, reach: number) => Frame | null,
   fixed?: () => boolean,
+  /** Nothing is played: the picture is made for the lean that will begin here (see `ahead`). Called once if something was missing from it (an icon drawn for the first time) and has loaded since. */
+  warm?: () => void,
 ): { end: () => void; canvas: HTMLCanvasElement } | null {
   if (!canGather()) return null
   const engine = getGlassEngine()
   const f = fieldOf()
   if (!engine || !f) return null
+  // 又要用这块画面了：暂时别放手。
+  clearTimeout(idleTimer)
+  idleTimer = 0
   const { canvas, gl, at, picture, ctx } = f
 
   const span = Math.max(120, options.span ?? GATHER.span)
@@ -350,12 +420,17 @@ function play(
   const skip = (el: Element) => el.hasAttribute('data-glass-skip') || !!options.skip?.(el)
   /** An icon or an image was not ready when the picture was taken, and has loaded since. */
   let stale = false
+  const onStale = () => {
+    if (!stale) warm?.()
+    stale = true
+    ahead?.drop()
+  }
   const take = () => {
     stale = false
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = surfaceColorOf(document.body)
     ctx.fillRect(0, 0, w, h)
-    drawDom(ctx, document.body, { origin: { left, top }, region: { left, top, right, bottom }, skip, onStale: () => void (stale = true) })
+    drawDom(ctx, document.body, { origin: { left, top }, region: { left, top, right, bottom }, skip, onStale })
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture)
     gl.generateMipmap(gl.TEXTURE_2D)
   }
@@ -370,16 +445,23 @@ function play(
       const box = target.getBoundingClientRect()
       return box.width > 0 && box.height > 0 && box.right > left && box.left < right && box.bottom > top && box.top < bottom
     })
-  picture.width = Math.round(w * dpr)
-  picture.height = Math.round(h * dpr)
-  canvas.width = picture.width
-  canvas.height = picture.height
+  // (A size written again, even the same one, throws the canvas's memory away and makes it anew.)
+  const pw = Math.round(w * dpr)
+  const ph = Math.round(h * dpr)
+  for (const c of [picture, canvas]) {
+    if (c.width !== pw) c.width = pw
+    if (c.height !== ph) c.height = ph
+  }
   canvas.style.left = `${left}px`
   canvas.style.top = `${top}px`
   canvas.style.width = `${w}px`
   canvas.style.height = `${h}px`
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.activeTexture(gl.TEXTURE0)
+  const key = [left, top, w, h, dpr, scrollX, scrollY, surfaceColorOf(document.body)].join()
+  /** The texture already holds the page as it is now: the picture made ahead of this lean. */
+  const ready = !warm && !!f.tex && ahead?.key === key && ahead.keep === options.keep && ahead.fresh() && !moving()
+  ahead?.drop()
   // Storage is made once for a size, with every mip level (the haze reads them), and written in place.
   if (!f.tex || f.tw !== picture.width || f.th !== picture.height) {
     if (f.tex) gl.deleteTexture(f.tex)
@@ -393,7 +475,9 @@ function play(
     f.tw = picture.width
     f.th = picture.height
   } else gl.bindTexture(gl.TEXTURE_2D, f.tex)
-  take()
+  if (!ready) take()
+  // A page that plays by itself (an animation, a video, a canvas) has no picture that lasts.
+  if (warm && !stale && !moving() && ![...document.querySelectorAll('video, canvas')].some((el) => el !== canvas && !options.keep?.contains(el) && !el.closest('[data-glass-skip]'))) keepAhead(key, options.keep, skip)
   let takenAt = performance.now()
 
   const scale = clamp(span / 600, 0.25, 1)
@@ -446,6 +530,8 @@ function play(
     removeEventListener('resize', end)
     canvas.remove()
     if (running === run) running = null
+    // 转场完了：一会儿没人再要，就把上下文交还。
+    armRelease()
   }
   // (Once the picture is fixed the page under it is changing, and may scroll as it does: its caller ends it.)
   const scrolled = () => {
@@ -553,12 +639,14 @@ export function gatherPage(point: { x: number; y: number }, options: GatherOptio
  * What a lean makes the first time it is asked for, made ahead of it while nothing moves: the
  * field's context and program, the storage of its picture, and one picture of the page (which
  * also reads the page's fonts and icons for the first time). Nothing is put on the page: the
- * field is taken away again in the same task. A lean that begins later takes its own picture as
- * always: this one is thrown away. Nothing happens while a gather is on the page.
+ * field is taken away again in the same task. A lean that begins at the same place begins with this
+ * picture when nothing on the page has changed since, and takes its own when anything has (see
+ * `ahead`). `missing` is called once if an icon or an image was not in it yet and has loaded since:
+ * that picture is let go, and a caller may make it again. Nothing happens while a gather is on the page.
  */
-export function warmLean(point: { x: number; y: number }, options: GatherOptions = {}): void {
+export function warmLean(point: { x: number; y: number }, options: GatherOptions = {}, missing: () => void = () => {}): void {
   if (running) return
-  play(point, options, () => null)?.end()
+  play(point, options, () => null, undefined, missing)?.end()
 }
 
 /** The furthest a lean goes: twice the gather's own. Past 1 the page is drawn in harder than a gather draws it (a blow, before it is let go). */

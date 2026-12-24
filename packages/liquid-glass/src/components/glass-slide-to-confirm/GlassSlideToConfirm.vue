@@ -6,6 +6,7 @@ import { useStyle } from '@oiij/css-render'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue'
 import { drawAround, drawDom } from '../../engine/dom-snapshot'
 import { clamp, getGlassEngine, lerp, mixRgb, smooth, SPRINGS, stepSpring, surfaceColorOf } from '../../engine/engine'
+import { useReducedMotion } from '../../internal/reduced-motion'
 import { pullPage, sweepFrom, sweepPage } from '../../sweep'
 import { ensureGlassStyles } from '../glass-layer/glass-layer-core'
 import { cName, glassSlideCssr, REST } from './glass-slide-to-confirm.cssr'
@@ -69,6 +70,7 @@ defineSlots<{
 const slots = useSlots()
 
 useStyle(cName, glassSlideCssr())
+const reduced = useReducedMotion()
 
 /** 拇指按 80 单位设计，光学参数以其 120 单位的镜片换算。 */
 const OPTION_UNITS = 80
@@ -267,7 +269,6 @@ onMounted(() => {
   const ink = mark.querySelector<SVGPathElement>('[data-glass-slide="ink"]')
   const checkPath = check.querySelector<SVGPathElement>('path')
   let engine = getGlassEngine()
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   // 几何（CSS px）：轨道宽高、拇指直径与内边距、拇指行程
   let W = 0
@@ -331,7 +332,7 @@ onMounted(() => {
   const syncShimmer = () => {
     const band = part('band')
     const lit = band?.firstElementChild
-    const on = !!band && !!lit && shimmers.value && view.visible && !faded && !reduced.matches
+    const on = !!band && !!lit && shimmers.value && view.visible && !faded && !reduced.value
     if (on === shimmering)
       return
     shimmering = on
@@ -582,7 +583,7 @@ onMounted(() => {
     view.dirty = true
   }
   const startLens = () => {
-    if (lensOn || !engine || !view.visible || reduced.matches)
+    if (lensOn || !engine || !view.visible || reduced.value)
       return
     measure()
     lensOn = true
@@ -718,7 +719,7 @@ onMounted(() => {
     raf = 0
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
-    if (tick(dt, reduced.matches))
+    if (tick(dt, reduced.value))
       raf = requestAnimationFrame(loop)
     else
       last = 0
@@ -972,7 +973,7 @@ onMounted(() => {
   document.fonts?.addEventListener('loadingdone', forgetLit)
   // 空闲轻推：一次小推动，弹簧会把它送回，直到拇指被碰过
   const nudge = setInterval(() => {
-    if (nudged || !props.hint || !usable() || input !== 'none' || !view.visible || reduced.matches || document.hidden)
+    if (nudged || !props.hint || !usable() || input !== 'none' || !view.visible || reduced.value || document.hidden)
       return
     x.v = 8 * d
     wake()

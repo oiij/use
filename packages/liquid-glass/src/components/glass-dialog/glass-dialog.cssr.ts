@@ -224,7 +224,7 @@ export function glassDialogCssr() {
         backgroundColor: 'rgb(0 0 0 / 0.13)',
       }),
       c('&:focus-visible', {
-        outline: '2px solid #3291ff',
+        outline: '2px solid var(--lg-focus, #3291ff)',
         outlineOffset: '2px',
       }),
       c('&:active', {

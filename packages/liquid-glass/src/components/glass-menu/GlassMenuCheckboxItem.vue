@@ -38,7 +38,7 @@ defineSlots<{
 
 useStyle(cName, glassMenuCssr())
 
-const model = defineModel<boolean>('value')
+const model = defineModel<boolean>('value', { default: undefined as unknown as boolean })
 const inner = ref(props.defaultChecked)
 const checked = computed(() => model.value ?? inner.value)
 const list = inject(glassPopupListKey, null)

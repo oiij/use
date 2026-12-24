@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GlassMaterial } from '../glass-layer/glass-layer-core'
+import type { GlassMaterial, GlassSurface } from '../glass-layer/glass-layer-core'
 import type { GlassButtonGroupOrientation, GlassButtonGroupSize } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, inject, onMounted, provide } from 'vue'
@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   size?: GlassButtonGroupSize
   /** 玻璃外观，默认 `tinted` */
   material?: GlassMaterial
+  /** 用哪套玻璃：`frosted` / `hybrid` / `clear`，不写就是这颗引擎本来的清透玻璃（`liquid`）。 */
+  surface?: GlassSurface | 'clear'
   /** 着色玻璃的底色覆盖程度（0–1） */
   tint?: number
   /** 禁用组内所有元素 */
@@ -150,6 +152,7 @@ useStyle(cName, glassButtonGroupCssr())
   >
     <GlassLayer
       :material="material"
+      :surface="surface"
       :tint="tint"
       :optics="vertical ? stackedOptics : undefined"
     />

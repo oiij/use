@@ -2,7 +2,9 @@
 // https://github.com/bilalgursen/liquid-glass — the engine and this layer's behaviour are
 // copied from the original so the look stays exactly the same.
 import type { GlassView, Rgb, Spring } from '../../engine/engine'
-import { drawAround, drawDom } from '../../engine/dom-snapshot'
+import type { GlassLevels } from '../../internal/glass-adapt'
+import type { GlassLook, GlassSurface } from './glass-surface'
+import { drawAround, drawDom, textBehind } from '../../engine/dom-snapshot'
 import {
   BUD,
   clamp,
@@ -19,8 +21,14 @@ import {
   surfaceColorOf,
   TEMPO_CSS,
 } from '../../engine/engine'
+import { createAdapting } from '../../internal/glass-adapt'
 import { ensureGlassTheme } from '../../internal/theme'
+import { FACE_ROOM, faceOf, frameOf, FROSTED, labelsOn } from './glass-surface'
 
+/* 玻璃背后有字时，它至少要有这么多实度与模糊（`optics.overText`），以及进退的快慢与采样间隔（ms）。 */
+const OVER_TEXT = { tint: 0.85, blur: 3, in: 90, out: 160, after: 500 }
+
+export type { GlassLook, GlassSurface } from './glass-surface'
 /** 玻璃外观：清透或带底色 */
 export type GlassMaterial = 'clear' | 'tinted'
 /** 液滴状态：无、分开或与主体合并 */
@@ -37,10 +45,15 @@ export type GlassOptics = {
   borderColor?: string
   borderAlpha?: number
   borderWidth?: number
-  /** An outline on the very edge of clear glass, outside that line: its colour (default black), opacity (0–1, default 0: none) and width in px (default 1). */
+  /** A line on the very edge of clear glass, outside that line: its colour (default black), opacity (0–1, default 0: none) and width in px (default 1). */
   outlineColor?: string
   outlineAlpha?: number
   outlineWidth?: number
+  /**
+   * 没有面（`liquid`）时，不再画折射，改用一圈「边框线」：`frameOf` 给的亮线、暗线与主体。
+   * 浮层（Dialog、Popup）用它把边勾清。默认不开。
+   */
+  frame?: boolean
   /** With `blur`: how much of the frost shows over the sharp bend (0–1, default 1). */
   frostMix?: number
   /** With `blur`: × the frost at the rim, where the glass bends (default 1). */
@@ -100,6 +113,15 @@ export type GlassOptics = {
   shadowFlush?: boolean
   /** Dark glass (on a dark page): its own tint cover (in place of `tint`), tint colour (in place of black; `tintColor` still wins) and rim line. Unset values follow the rest. */
   dark?: { tint?: number, tintColor?: string, borderColor?: string, borderAlpha?: number, outlineColor?: string, outlineAlpha?: number }
+  /**
+   * 背后有字时，玻璃自动加实到 `tint: 0.85`、`blur: 3`，字才看得清（`false` 为默认：外观完全由 `tint`/`blur` 决定）。
+   * 上游默认开；本地组件都填了 `tint` 默认值，无法分辨「用户显式要多少」，故改成显式开关。
+   * @default false
+   * @example
+   * // 浮在正文上的玻璃：压一层实度，保证字仍可读
+   * const optics = { overText: true }
+   */
+  overText?: boolean
 }
 
 export type GlassLayerProps = {
@@ -140,6 +162,12 @@ export type GlassLayerProps = {
   /** Swell on hover and grow when pressed (default). `false` keeps the glass still under the pointer. */
   swell?: boolean
   /**
+   * With `swell: false`: a press still lights the glass as it lights a button (the engine's GLOW),
+   * this much of it (0–1), though it holds still — the tab bar of `GlassTabBar` asks for it.
+   * Default 0: glass that does not swell takes no light from a press.
+   */
+  flash?: number
+  /**
    * Change it (a counter) and the glass answers once: it swells as if hovered and pressed for a
    * moment. Meanwhile the host has `--glass-bend`, for content that
    * stretches with it (`scale: var(--glass-bend, 1)`). Nothing happens on mount, or under reduced motion.
@@ -163,6 +191,18 @@ export type GlassLayerProps = {
   restHeight?: number
   /** Fine-tuning: tint colour, a rim line, frost mix, bend, light and shadow (see GlassOptics). */
   optics?: GlassOptics
+  /**
+   * 用哪套玻璃：`liquid`（这套组件自己的清透玻璃，`material: 'clear'` 时的默认）、
+   * `frosted`（发白的磨砂）、`hybrid`（磨砂加随指针走的边光）、`clear`（无磨砂无色调，只有弯与边光）。
+   * 只在 `material: 'clear'` 时生效——`tinted` 画的是宿主自己的底色。
+   */
+  surface?: GlassSurface | 'clear'
+  /** 深色页上换成这套（默认与 `surface` 相同）。 */
+  darkSurface?: GlassSurface
+  /** `frosted` 与 `clear` 的微调：磨砂程度、染色、是否跟着背后变。 */
+  look?: GlassLook
+  /** 浮在页面之上（标签栏）：投影更深。 */
+  floating?: boolean
 }
 
 /** Size of the hover/press response. Matches the kit's Button. */
@@ -287,13 +327,20 @@ ${TEMPO_CSS}
 /* No grey flash on a tap: the glass answers the press itself. */
 [data-glass-host],[data-glass-anchor]{-webkit-tap-highlight-color:transparent}
 [data-glass-host][data-glass-ready]{background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* 玻璃上文字的对比色：只有真的写了 --lg-on-glass 的宿主才跟随（watchOnGlass 同时打 data-glass-on-glass）。
+   不加这个标记时保持宿主原本的字色：自绘玻璃（如 GlassBadge 的画布）与各组件自己的 data-glass-tone 规则都靠这一点。 */
+[data-glass-host][data-glass-ready][data-glass-on-glass]{color:var(--lg-on-glass)}
 @keyframes glass-marquee{to{transform:translateX(-50%)}}
 [data-glass-marquee]{animation:glass-marquee var(--glass-marquee-duration,5s) linear infinite}
-/* Swapped labels and icons rise from a soft blur; a check draws itself in. */
-@keyframes glass-in{from{opacity:0;filter:blur(3px);transform:translateY(4px)}}
+/* Swapped labels and icons rise from a soft blur; a check draws itself in.
+   模糊要克制：3px 的模糊在浅色玻璃上会把深色字糊成一层浅灰（看起来像「字变白了」），
+   所以只留 1px 的虚边，靠透明度与位移表达「升起」。 */
+@keyframes glass-in{from{opacity:0;filter:blur(1px);transform:translateY(4px)}}
 [data-glass-in]{animation:glass-in var(--glass-swap-time,.38s) var(--glass-swap-ease,cubic-bezier(.2,.8,.2,1)) both}
-/* What a button says changes letter by letter, each letter out of a blur and the dark (GlassSwap). */
-@keyframes glass-letter{from{opacity:0;filter:blur(10px) brightness(0)}}
+/* What a button says changes letter by letter, each letter out of a blur (GlassSwap).
+   不带 brightness(0)：那会把新字先画成黑色，在浅色玻璃上就是一次黑白闪跳。
+   同理不做浓模糊：10px 的模糊会把每个字糊成一块灰，看着仍像换了个颜色。 */
+@keyframes glass-letter{from{opacity:0;filter:blur(4px)}}
 [data-glass-letter]{animation:glass-letter var(--glass-letter-time,.4s) var(--glass-letter-ease,ease-out) both;animation-delay:calc(var(--glass-c,0) * .01s)}
 @keyframes glass-draw{from{stroke-dashoffset:25}}
 [data-glass-draw]{stroke-dasharray:25;animation:glass-draw .42s cubic-bezier(.65,0,.35,1) .12s both}
@@ -306,6 +353,23 @@ ${TEMPO_CSS}
 @keyframes glass-fade{from{opacity:0}}
 @keyframes glass-breathe{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){[data-glass-marquee],[data-glass-draw]{animation:none}[data-glass-in],[data-glass-letter]{animation:glass-fade .15s ease-out both}[data-glass-spin]{animation:glass-breathe 1.6s ease-in-out infinite}}
+/* 兜底滚动文字（画布画出第一帧之前）跟着引擎一起停：徽标 pointer-events 为 none，不能用 :hover 判断。 */
+[data-glass-paused] [data-glass-marquee]{animation-play-state:paused}
+/* 用户要求降低透明度：玻璃退回实底，画布、滤镜与内嵌模糊一起让位。 */
+@media (prefers-reduced-transparency:reduce){
+[data-glass-host][data-glass-ready]{background:var(--lg-solid-bg,#fff)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+[data-glass-host]>canvas[aria-hidden=true]{visibility:hidden}
+}
+/* 用户要求更高对比：玻璃边缘取前景色，不再只是一层浅描边。 */
+@media (prefers-contrast:more){
+[data-glass-host][data-glass-ready]{border-color:var(--lg-fg,currentColor)!important}
+}
+/* 强制色：玻璃的像素没有意义，画布与转场带都不再绘制，宿主取系统色实底与描边；文字仍由 DOM 给出。 */
+@media (forced-colors:active){
+[data-glass-host][data-glass-ready]{background:Canvas!important;border-color:ButtonBorder!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+[data-glass-host]>canvas[aria-hidden=true]{visibility:hidden}
+[data-glass-sweep-band],[data-glass-gather]{visibility:hidden!important}
+}
 `
 
 const EXTRA_CSS = `
@@ -317,6 +381,10 @@ const EXTRA_CSS = `
 :is(.light,[data-theme=light]) [data-glass-card]:not([data-glass-material=tinted]){background-color:rgb(255 255 255 / var(--glass-card-tint,.85));border-color:transparent}
 [data-glass-card][data-glass-tone=dark]{color:#fff}
 [data-glass-card][data-glass-tone=light]{color:#171717}
+/* 磨砂面最外 1px 会吃到 rim 的提亮，在深色页上表现为一圈只有 1px 的亮白毛边（圆角处还带阶梯）。
+   按实测玻璃色调收一道贴边的线：深色玻璃压得重些，浅色玻璃只轻轻收一下。 */
+[data-glass-host][data-glass-ready][data-glass-card][data-glass-tone=dark]{outline:1px solid rgb(0 0 0 / .62);outline-offset:-1px}
+[data-glass-host][data-glass-ready][data-glass-card][data-glass-tone=light]{outline:1px solid rgb(0 0 0 / .12);outline-offset:-1px}
 `
 
 export const LIQUID_GLASS_CSS = GLASS_CSS + EXTRA_CSS
@@ -366,14 +434,29 @@ export type GlassSurfaceOptions = {
   trigger?: string
   disabled: boolean
   swell: boolean
+  /** 0–1：不膨胀的玻璃（`swell: false`）被按下时仍按这个强度亮一下（引擎的 GLOW）。 */
+  flash?: number
   pulseHold?: number
   pull: boolean
   restHeight?: number
   optics?: GlassOptics
+  /** 已经定下来的表面（`GlassLayer` 解析过 provider 与 `material`）：`liquid` 时不走面。 */
+  surfaced?: 'frosted' | 'hybrid' | 'clear' | null
+  /** 深色页上用的那一套。 */
+  surfacedDark?: 'frosted' | 'hybrid' | 'clear' | null
+  /** `look.amount`：磨砂程度，0.5 是本来的样子。 */
+  amount?: number
+  /** 已经解析成 CSS 颜色的 `look.color`。 */
+  dye?: string
+  /** 有 `look` 时用 squircle 角。 */
+  squircle?: boolean
+  /** 玻璃按背后读到的画面调自己的面（`GlassLook.adaptive`）；读数由 `levels()` 送进来。 */
+  adaptive?: boolean
+  floating?: boolean
 }
 
 /** 一块玻璃表面的控制器，`GlassLayer` 通过它更新配置、触发动画和销毁。 */
-export type GlassSurface = {
+export type GlassSurfaceHandle = {
   /** Re-read tint, frost, optics and the droplet without rebuilding the glass. */
   update: (next: GlassSurfaceOptions) => void
   /** Redraw: the host's look changed. */
@@ -382,6 +465,8 @@ export type GlassSurface = {
   pulse: () => void
   /** Play a nod (a hover's swell alone). */
   nod: () => void
+  /** 送一次背后画面的读数（`look.adaptive`）：玻璃自己慢慢过渡到它。 */
+  levels: (levels: GlassLevels) => void
   /** Remove the surface and its listeners. */
   dispose: () => void
 }
@@ -414,7 +499,7 @@ type GlassSurfaceState = GlassSurfaceOptions
  * **Returns**
  * 玻璃表面控制器；无法初始化时返回 `null`。
  */
-export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSurfaceState): GlassSurface | null {
+export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSurfaceState): GlassSurfaceHandle | null {
   const hostEl = canvasEl.parentElement
   const ctx = canvasEl.getContext('2d')
   const engine = initial.disabled ? null : getGlassEngine()
@@ -423,7 +508,7 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
 
   const { material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, swell, pull } = initial
   let opts = initial
-  const api = {} as GlassSurface
+  const api = {} as GlassSurfaceHandle
   api.update = (next) => {
     opts = next
   }
@@ -455,6 +540,15 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
     let outline: { color: Rgb, alpha: number } | null = null
     /** Clear glass: the tint ended up dark (optics.dark applies). */
     let darkGlass = false
+    /** 玻璃对背后画面的回应（`look.adaptive`）：收到读数后自己慢慢过渡，最后改面。 */
+    let adapting: ReturnType<typeof createAdapting> | null = null
+    /** 上一帧用的那套面（`kind:dark`），变了就换一个新的回应器。 */
+    let adaptingAs = ''
+    /** 背后有没有字（`optics.overText`）：采样与画不同步，它比画慢。 */
+    let overFound = false
+    let overTarget = false
+    let overLevel = 0
+    let overSampled = Number.NEGATIVE_INFINITY
     let colorT = 1
     let unpaintable = false
     let sampled = false
@@ -566,10 +660,27 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       // What this glass is, for the light of a press (see GLOW in engine.ts): one that swells is a
       // button and takes the flash of a press; one that holds still (a card) is a surface.
       button: swell,
+      // 不膨胀的玻璃（tab 的整条）仍可按 `flash` 点亮，虽则它自己不动。
+      flash: opts.flash ?? 0,
       // A button is pulled after the pointer that holds it (PULL); glass that holds still (a card) is not.
       pull: pull && swell,
       grow: 1,
       step: (dt, still) => {
+        // The picture behind it changed (GlassLook.adaptive): it settles towards what it read.
+        const answering = adapting ? adapting.step(dt, still) : false
+        if (answering)
+          view.dirty = true
+        // 背后有字时加的那点实度（`optics.overText`）：进退都快，慢的是采样。
+        const overWanted = overTarget ? 1 : 0
+        let thickening = false
+        if (overLevel !== overWanted) {
+          const ms = overTarget ? OVER_TEXT.in : OVER_TEXT.out
+          overLevel += (overWanted - overLevel) * Math.min(1, (dt * 1000) / ms)
+          if (Math.abs(overWanted - overLevel) < 0.004)
+            overLevel = overWanted
+          thickening = true
+          view.dirty = true
+        }
         if (still) {
           press.x = growX.x = growY.x = press.v = growX.v = growY.v = 0
           drop.x = hasDroplet && opts.droplet === 'apart' ? 1 : 0
@@ -588,7 +699,7 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
           if (colorT !== 1)
             view.dirty = true
           colorT = 1
-          return false
+          return answering || thickening
         }
         const greeting = settle > 0
         settle = Math.max(0, settle - dt)
@@ -628,7 +739,7 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         view.grow = scale.x
         const fading = 1 - colorT > 0.004
         colorT = fading ? colorT + (1 - colorT) * Math.min(1, dt * 14) : 1
-        return a || b || c || d || e || greeting || nodding || nodDue || bend > 0 || fading || (clear && live && view.visible)
+        return a || b || c || d || e || greeting || nodding || nodDue || bend > 0 || fading || answering || thickening || (clear && live && view.visible)
       },
       lens: (refresh) => {
         if (refresh) {
@@ -767,12 +878,45 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         const bezel = bevelWidth > 0 ? { depth: bevelWidth, bend: (tuned?.refraction ?? 2) * 0.5 * bevelWidth, zoom: tuned?.zoom, split: 0.2 * Math.max(0, tuned?.dispersion ?? 0.6), shine: tuned?.rimShine } : undefined
         // (One that bends the other way reads the page past its own edge: room for that.)
         const outward = bezel && bezel.bend < 0 ? Math.ceil(-bezel.bend) + 2 : 0
-        const padX = Math.max(8, Math.ceil(reach * (1 + most) - w / 2 + 2), melt, swing, beside, outward)
-        const above = Math.max(10, Math.ceil(hy * (1 + most) - h / 2 + 2), melt, Math.ceil(beside / 3), outward)
+        // A face of its own (frosted / clear / hybrid): `liquid` is the engine's own glass and takes none.
+        const kind = darkGlass ? (opts.surfacedDark ?? opts.surfaced) : opts.surfaced
+        const face = kind ? faceOf(kind, w, h, darkGlass, !!opts.floating, opts.amount ?? 0.5) : undefined
+        // 玻璃按背后读到的画面调自己（`look.adaptive`）：换了面或明暗就换一个新的回应器，读数是新的一页。
+        const adaptingWanted = opts.adaptive && kind ? `${kind}:${darkGlass}` : ''
+        if (adaptingWanted !== adaptingAs) {
+          adaptingAs = adaptingWanted
+          adapting = adaptingWanted ? createAdapting(kind === 'clear', darkGlass) : null
+        }
+        if (face && opts.squircle) {
+          face.squircle = true
+          const dyed = opts.dye ? engine.resolveColor(opts.dye) : null
+          if (dyed)
+            face.tint = { color: [dyed[0], dyed[1], dyed[2]], alpha: dyed[3] }
+          // 玻璃自身的强色先说话，没有才由背后的画面决定字色。
+          adapting?.apply(face, dyed ? labelsOn([dyed[0], dyed[1], dyed[2]], dyed[3]) : null)
+        }
+        // 没有面时，浮层可以把边勾成一条线（GlassOptics.frame）而不是靠折射。
+        const frame = !face && tuned?.frame ? frameOf(darkGlass) : undefined
+        if (frame)
+          host.dataset.glassFrame = ''
+        else
+          delete host.dataset.glassFrame
+        // Its frost reaches past the glass and its shadow falls below it: the canvas holds that too.
+        // A frosted face also pulls colour in from up to FACE_ROOM away: leave room for all of it,
+        // or the glow is cut off at the canvas edge as a hard ring.
+        // `frost` may be left off a face (the material's own amount): it then means FROSTED.frost,
+        // the same fallback the engine reads (`blur: face.frost ?? FROSTED.frost`). `clear` writes 0.
+        const frosty = face ? (face.frost ?? FROSTED.frost) : 0
+        const spill = frosty > 0 ? FACE_ROOM : 0
+        const faceRoom = face ? Math.max(Math.ceil(2.5 * Math.max(FROSTED.frost, frosty, face.shadow.sigma)) + 2, spill) : 0
+        // A frame's line sits just inside the rim: the canvas needs a hair of room past it.
+        const frameRoom = frame ? 14 : 0
+        const padX = Math.max(8, Math.ceil(reach * (1 + most) - w / 2 + 2), melt, swing, beside, outward, faceRoom, frameRoom)
+        const above = Math.max(10, Math.ceil(hy * (1 + most) - h / 2 + 2), melt, Math.ceil(beside / 3), outward, faceRoom, frameRoom)
         // Below the glass the canvas keeps room for its drop shadow. Glass that casts none (a card:
         // its shadow is CSS) needs no more there than above it, and a canvas that much smaller is
         // that much less to paint, upload, shade and copy on every frame.
-        const padBottom = Math.max(!cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward)
+        const padBottom = Math.max(!cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward, face ? faceRoom + face.shadow.y : 0, frameRoom)
         // Glass that grows keeps its canvas to steps of GROW: the rest of a step is spare room above it.
         const padTop = above + (roomX > 0 || roomY > 0 ? (GROW - ((Math.ceil(h) + above + padBottom) % GROW)) % GROW : 0)
         // Glass that grows sideways keeps its canvas's width to steps of GROW_WIDE: the rest of a step is spare room past its right edge.
@@ -791,6 +935,21 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         const radius = corner === null ? 999 : corner * (hy / (h / 2))
         const each = corners ? (corners.map(r => r * (hy / (h / 2))) as [number, number, number, number]) : undefined
         const { tint, blur, optics: o } = opts
+        // 背后压着字（`optics.overText`）：把实度与模糊抬到看得清字的下限，字一离开就还回去。
+        if (o?.overText) {
+          const at = performance.now()
+          if (at - overSampled > OVER_TEXT.after) {
+            overSampled = at
+            overFound = textBehind(host)
+          }
+          overTarget = overFound
+        }
+        else if (overTarget) {
+          overTarget = false
+        }
+        const lift = overLevel
+        const tintNow = lift > 0 ? lerp(tint, Math.max(tint, OVER_TEXT.tint), lift) : tint
+        const blurNow = lift > 0 ? lerp(blur, Math.max(blur, OVER_TEXT.blur), lift) : blur
         // The engine scales the shadow with the light too; divide it back out, so they tune apart.
         const strength = Math.max(clamp(o?.light ?? 1, 0, 3), 1e-4)
         // The gooey bridge opens as the droplet leaves and closes once it has snapped.
@@ -827,6 +986,8 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
           hy: hy * py,
           radius,
           corners: each,
+          face,
+          frame,
           bodyX: (-pull / 2) * k * px,
           droplets,
           droplet:
@@ -1052,8 +1213,8 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
                 dispersion: Math.max(0, o?.dispersion ?? 0.12),
                 blurCenter: Math.max(0, o?.clearBlur ?? 0.35),
                 blurEdge: Math.max(0, o?.clearBlurEdge ?? 2.2),
-                frost: clamp(darkGlass ? (o?.dark?.tint ?? tint) : tint),
-                blur,
+                frost: clamp(darkGlass ? (o?.dark?.tint ?? tintNow) : tintNow),
+                blur: blurNow,
                 blurMix: o?.frostMix,
                 radial: o?.bendMode === 'radial' ? 0.065 * Math.max(0, o?.refraction ?? 1) : undefined,
                 bezel,
@@ -1083,6 +1244,11 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       engine.wake()
     }
     api.poke = dirty
+    // 背后画面的读数（`look.adaptive`）：由 `GlassLayer` 从 watchOnGlass 转过来，最多每 160ms 一次。
+    api.levels = (levels) => {
+      if (adapting?.read(levels))
+        dirty()
+    }
     // The nod: a hover's swell alone, for PULSE seconds. A droplet melting in swells once it is
     // in: pushed while it is still out, its end would stick out past the body's.
     api.nod = () => {

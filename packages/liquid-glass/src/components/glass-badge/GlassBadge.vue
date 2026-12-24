@@ -45,8 +45,6 @@ const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
 
 const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
-const HOVER_SPEED = 3.5
-const HOVER_ACCEL = 1.6
 
 let dispose: (() => void) | null = null
 let refresh: (() => void) | null = null
@@ -67,8 +65,9 @@ onMounted(() => {
   let font = '600 12px sans-serif'
   let offset = 0
   let still = false
-  let rate = 1
-  let hovered = false
+  // 指针停在徽标上就停下滚动（WCAG 2.2.2：自动开始、超过 5 秒的移动内容要有暂停的办法），
+  // 停下时 step 返回 false，引擎不再为它排帧；离开后从原处接着滚。
+  let paused = false
   const snap = { small: document.createElement('canvas'), stale: true, at: 0 }
 
   let view: GlassView
@@ -83,15 +82,22 @@ onMounted(() => {
     h = host.offsetHeight
     const s = engine.resolveColor(surfaceColorOf(host.parentElement))
     surface = [s[0], s[1], s[2]]
+    // 徽标是自绘玻璃：字色只认组件自己声明的 color。
+    // 不要读 --lg-on-glass —— 那个变量会从外面的玻璃宿主一路继承下来，一旦读到就会把字
+    // 改成外面的对比色，而字色只在重新量尺寸时才取一次，指针离开后颜色就留在那里回不去。
+    // 底色只在非 ready 态读得到（ready 态被 GLASS_CSS 置为透明），读完再恢复 ready。
     const had = 'glassReady' in host.dataset
     if (had)
       delete host.dataset.glassReady
+    // 属性刚删，强制一次样式解析，避免读到删之前的缓存值。
+    void host.offsetWidth
     const st = getComputedStyle(host)
     const p = engine.resolveColor(st.backgroundColor)
+    const own = st.color
     if (had)
       host.dataset.glassReady = ''
     paint = rgbCss([p[0], p[1], p[2]])
-    ink = st.color
+    ink = own
     font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`
     snap.stale = true
   }
@@ -108,10 +114,9 @@ onMounted(() => {
     visible: false,
     step: (dt, reduced) => {
       still = reduced
-      if (reduced || !view.visible)
+      if (reduced || !view.visible || paused)
         return false
-      rate += ((hovered ? HOVER_SPEED : 1) - rate) * Math.min(1, dt * HOVER_ACCEL)
-      offset += dt * props.speed * rate
+      offset += dt * props.speed
       return true
     },
     lens: (redraw) => {
@@ -248,17 +253,24 @@ onMounted(() => {
     ro.observe(parent)
 
   const enter = (e: Event) => {
-    if ((e as PointerEvent).pointerType === 'mouse')
-      hovered = true
+    if ((e as PointerEvent).pointerType !== 'mouse')
+      return
+    paused = true
+    // 画布停下时，DOM 兜底里的滚动文字也一起停：徽标自身 pointer-events 为 none，:hover 永远不成立。
+    host.setAttribute('data-glass-paused', '')
+    dirty()
   }
   const leave = () => {
-    hovered = false
+    paused = false
+    host.removeAttribute('data-glass-paused')
+    dirty()
   }
   parent?.addEventListener('pointerenter', enter)
   parent?.addEventListener('pointerleave', leave)
 
   engine.add(view)
   dispose = () => {
+    host.removeAttribute('data-glass-paused')
     engine.remove(view)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     io.disconnect()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CSSProperties, FunctionalComponent, VNodeChild } from 'vue'
-import type { GlassMaterial } from '../glass-layer/glass-layer-core'
+import type { GlassMaterial, GlassSurface } from '../glass-layer/glass-layer-core'
 import type { GlassActionButtonSize, GlassActionState, GlassActionSweep } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, h, isVNode, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, useSlots, useTemplateRef, watch } from 'vue'
@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   action: () => unknown
   /** 玻璃外观，默认 `clear` */
   material?: GlassMaterial
+  /** 用哪套玻璃：`frosted` / `hybrid` / `clear`，不写就是这颗引擎本来的清透玻璃（`liquid`）。 */
+  surface?: GlassSurface | 'clear'
   /** 尺寸，默认 `md` */
   size?: GlassActionButtonSize
   /** 清透玻璃的底色覆盖程度（0–1） */
@@ -272,6 +274,7 @@ onBeforeUnmount(() => {
   >
     <GlassLayer
       :material="material"
+      :surface="surface"
       :tint="tint"
       :droplet="state === 'idle' ? 'apart' : 'merged'"
       :pulse="landed"

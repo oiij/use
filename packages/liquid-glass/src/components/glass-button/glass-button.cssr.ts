@@ -20,6 +20,7 @@ export const buttonSizeClass: Record<GlassButtonSize, string> = {
 export function glassButtonCssr() {
   return c([
     c('.lg-button', {
+      position: 'relative',
       display: 'inline-flex',
       flexShrink: '0',
       alignItems: 'center',
@@ -34,7 +35,7 @@ export function glassButtonCssr() {
       outline: 'none',
     }, [
       c('&:focus-visible', {
-        outline: '2px solid #3291ff',
+        outline: '2px solid var(--lg-focus, #3291ff)',
         outlineOffset: '2px',
       }),
       c('&:disabled, &[aria-disabled="true"]', {
@@ -120,5 +121,36 @@ export function glassButtonCssr() {
     c('.lg-button[data-glass-tone="light"]', {
       color: '#171717',
     }),
+    // 处理中（onClick 返回 Promise）：光标改「等待」，按压由 aria-disabled 挡掉，焦点不丢
+    c('.lg-button[data-glass-pending]', {
+      cursor: 'progress',
+    }),
+    // 呼吸的点：降低动效时它淡进来就停住，不做缩放循环
+    c('.lg-button__pending', {
+      width: '6px',
+      height: '6px',
+      marginLeft: '2px',
+      borderRadius: '999px',
+      backgroundColor: 'currentColor',
+      animation: 'lg-button-breathe 1.1s ease-in-out infinite',
+    }),
+    c('@keyframes lg-button-breathe', {
+      '0%, 100%': { opacity: '0.25', transform: 'scale(0.8)' },
+      '50%': { opacity: '1', transform: 'scale(1)' },
+    }),
+    c('.lg-button__sr', {
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      overflow: 'hidden',
+      clip: 'rect(0 0 0 0)',
+      whiteSpace: 'nowrap',
+    }),
+    c('@media (prefers-reduced-motion: reduce)', [
+      c('.lg-button__pending', {
+        animation: 'none',
+        opacity: '0.6',
+      }),
+    ]),
   ])
 }

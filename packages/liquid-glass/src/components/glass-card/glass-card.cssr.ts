@@ -21,6 +21,10 @@ export function glassCardCssr() {
       backdropFilter: 'blur(var(--glass-card-blur)) saturate(1.5)',
       WebkitBackdropFilter: 'blur(var(--glass-card-blur)) saturate(1.5)',
     }),
+    // 开了自适应：文字用玻璃实测的明暗（清透玻璃已经写好 `--lg-on-glass`），拿不到时退回页面前景色。
+    c(':where(.lg-card[data-glass-adaptive])', {
+      color: 'var(--lg-on-glass, var(--lg-fg, #171717))',
+    }),
     c('.lg-card--round', {
       borderRadius: '28px',
     }),

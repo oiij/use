@@ -66,7 +66,7 @@ export function glassPopupCssr() {
       WebkitTapHighlightColor: 'transparent',
     }),
     c('.lg-popup__trigger:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-popup__trigger:disabled', {
@@ -109,7 +109,7 @@ export function glassPopupCssr() {
       backgroundColor: 'rgb(0 0 0 / 8%)',
     }),
     c('.lg-popup__item:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '-2px',
     }),
     c('.lg-popup__item:disabled', {

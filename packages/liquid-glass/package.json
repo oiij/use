@@ -18,10 +18,29 @@
     "vue3",
     "component"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.cssr.*",
+    "**/glass-layer-core.*",
+    "**/popup-morph.*"
+  ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./sweep": {
+      "types": "./dist/sweep/index.d.ts",
+      "import": "./dist/sweep/index.js"
+    },
+    "./components/*": {
+      "types": "./dist/components/*/index.d.ts",
+      "import": "./dist/components/*/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "LICENSE",
     "README.md",
@@ -32,7 +51,8 @@
     "dev": "tsdown --watch",
     "build": "vue-tsc --noEmit && tsdown",
     "bumpp": "bumpp --no-push",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "sync:upstream": "node scripts/sync-upstream.mjs"
   },
   "peerDependencies": {
     "@oiij/css-render": "workspace:^",

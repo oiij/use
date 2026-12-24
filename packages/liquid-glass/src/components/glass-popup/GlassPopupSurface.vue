@@ -17,12 +17,13 @@ useStyle(cName, glassPopupCssr())
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const hold = ref<HTMLSpanElement | null>(null)
+const shadow = ref<HTMLSpanElement | null>(null)
 let stop: (() => void) | null = null
 
 onMounted(() => {
   ensureGlassStyles()
   ensureGlassPopupStyles()
-  stop = props.popup.setPanel(canvas.value, hold.value)
+  stop = props.popup.setPanel(canvas.value, hold.value, shadow.value)
 })
 
 onBeforeUnmount(() => {
@@ -34,4 +35,5 @@ onBeforeUnmount(() => {
 <template>
   <canvas ref="canvas" aria-hidden="true" class="lg-popup__canvas" />
   <span ref="hold" aria-hidden="true" data-glass-hold="" />
+  <span ref="shadow" aria-hidden="true" data-glass-card-shadow="" />
 </template>

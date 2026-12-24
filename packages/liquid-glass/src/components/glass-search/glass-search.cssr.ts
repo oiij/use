@@ -252,7 +252,7 @@ export function glassSearchCssr() {
       height: '14px',
     }),
     c('.lg-search__chosen:focus-visible, .lg-search__chip:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-search__list', {
@@ -336,7 +336,7 @@ export function glassSearchCssr() {
       outline: 'none',
     }),
     c('.lg-search__drop:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     // 融回主体后不再接指针，图标也随引擎的回吸隐去

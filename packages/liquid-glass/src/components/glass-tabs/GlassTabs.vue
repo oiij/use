@@ -37,6 +37,15 @@ const model = defineModel<T>('value')
 
 useStyle(cName, glassTabsCssr())
 
+// 开发期兜底：类型已要求 label 与 ariaLabel 二选一，运行时数据仍可能两个都没给，
+// 那样按钮就是一个「没有可访问名称」的单选按钮，屏幕阅读器只能读出声明的角色。
+if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
+  for (const option of props.options) {
+    if (!option.label && !option.ariaLabel)
+      console.warn('[liquid-glass] GlassTabs 的选项缺少 label 与 ariaLabel，屏幕阅读器读不出名称：', option)
+  }
+}
+
 const rootEl = ref<HTMLElement | null>(null)
 
 const inner = ref<T | undefined>(model.value ?? props.defaultValue ?? props.options[0]?.value)

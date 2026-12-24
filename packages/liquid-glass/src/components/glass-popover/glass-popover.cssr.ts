@@ -61,7 +61,7 @@ export function glassPopoverCssr() {
       backgroundColor: 'color-mix(in srgb, currentColor 15%, transparent)',
     }),
     c('.lg-popover__action:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-popover__action--solid', {

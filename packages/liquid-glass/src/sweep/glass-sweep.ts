@@ -466,8 +466,10 @@ function bandOf(): Band | null {
   canvas.setAttribute('data-glass-skip', '')
   canvas.setAttribute('data-sweep-band', '')
   canvas.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;margin:0'
-  // A context the GPU took back is made again on the next sweep.
-  canvas.addEventListener('webglcontextlost', () => {
+  // A context the GPU took back is made again on the next sweep. preventDefault keeps the loss
+  // recoverable for the page as a whole: without it the browser stops offering contexts here.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
     canvas.remove()
     band = undefined
   })
@@ -549,6 +551,31 @@ function rename(marked: Set<Element>) {
 type Wave = { canvas: HTMLCanvasElement; renderer: WaveRenderer; pictures: [HTMLCanvasElement, HTMLCanvasElement]; cut: [CSSStyleRule, CSSStyleRule] | null }
 let wave: Wave | null | undefined
 
+/**
+ * 多久没有转场就把卷动那层的 WebGL2 交还给浏览器（ms）。和 gather 一样：浏览器给的上下文
+ * 有数（桌面 16、移动端更少），而一次 sweep 只跑一两秒，闲着的没必要一直占着。
+ */
+const IDLE_RELEASE = 15_000
+let idleTimer = 0
+/**
+ * 排一次「没人用就放手」。转场在跑（`[data-sweep-band]` 还在页面上）就再等一轮；
+ * 放手后 `wave` 回到未创建，下一次 sweep 会像上下文丢失那样重建。
+ */
+function touchWave() {
+  clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    idleTimer = 0
+    if (document.querySelector('[data-sweep-band]')) return touchWave()
+    const w = wave
+    wave = undefined
+    if (!w) return
+    w.canvas.remove()
+    for (const p of w.pictures) p.remove()
+    for (const css of document.querySelectorAll('style[data-sweep-cut]')) css.remove()
+    w.renderer.release()
+  }, IDLE_RELEASE)
+}
+
 /** The screen the wave was tuned on: a point is as many CSS px as this screen is larger. */
 const PHONE = 393 * 852
 /** The most pixels a picture of the page is taken at. */
@@ -558,7 +585,11 @@ const AT_ONCE: SweepWave = { anticipation: 0, pull: 0, inhale: 0, gatherGlow: 0,
 
 /** The wave's canvas, its renderer and its two pictures of the page, made on the first sweep. `null`: no WebGL2. */
 function waveOf(): Wave | null {
-  if (wave !== undefined) return wave
+  if (wave) {
+    touchWave()
+    return wave
+  }
+  if (wave === null) return null
   wave = null
   const canvas = document.createElement('canvas')
   const renderer = new WaveRenderer(canvas, { alpha: true })
@@ -577,8 +608,10 @@ function waveOf(): Wave | null {
     return made
   }
   const made: Wave = { canvas, renderer, pictures: [picture(), picture()], cut: null }
-  // A context the GPU took back is made again on the next sweep.
-  canvas.addEventListener('webglcontextlost', () => {
+  // A context the GPU took back is made again on the next sweep. preventDefault keeps the loss
+  // recoverable for the page as a whole: without it the browser stops offering contexts here.
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
     canvas.remove()
     for (const p of made.pictures) p.remove()
     wave = undefined
@@ -597,6 +630,7 @@ function waveOf(): Wave | null {
     }
   } catch {}
   wave = made
+  touchWave()
   return made
 }
 

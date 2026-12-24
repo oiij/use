@@ -142,7 +142,7 @@ export function glassButtonGroupCssr() {
       height: '18px',
     }),
     c('.lg-group-item:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-group-item:disabled, .lg-group-item[aria-disabled="true"]', {

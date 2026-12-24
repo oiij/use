@@ -46,12 +46,17 @@ export type GlassViewHandle = {
   stats: () => GlassViewStats
 }
 
+/** How long a lost context may take to come back (ms) before the controls show their CSS look. */
+const GONE_AFTER = 1000
+
 const SHADER_DPR_REF = 2.27 // device px per design unit of the hero slider on a typical laptop
 
 type View = {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
   spec: () => GlassViewSpec
+  /** 上下文迟迟不回时通知控件显示 CSS 外观。 */
+  onGone: (gone: boolean) => void
   /** 自绘层（轨道、填充、标记）与折射层（页面拷贝）合成后的底图。 */
   bgCanvas: HTMLCanvasElement
   /** 控件自己的绘制，透镜外直接显示它。 */
@@ -150,6 +155,11 @@ void main() {
 // in helper functions, or the values as plain uniforms and not a block, came out one level of
 // colour off in a few pixels of every thousand controls. As it stands it matches three's output
 // on every pixel. (No backtick may appear in it: it is a template string.)
+//
+// Two things were changed in it since, both where GLSL leaves the result undefined and some GPUs
+// answer with a stray pixel: a squared value goes through abs() first (pow() of a negative base),
+// and the slope under sdfDir is not normalized where it is ( 0, 0 ). On a GPU that drew them right
+// the pixels are the same. perf/glsl/check.mjs finds such places.
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
@@ -210,6 +220,7 @@ float depth;
 float edge;
 vec2 qDx;
 vec2 qDy;
+vec2 sdfSlope;
 vec2 sdfDir;
 vec2 refr;
 vec2 origin;
@@ -274,7 +285,11 @@ void main() {
   edge = smoothstep( ( uBevel * 0.35 ), 0.0, ( - dist ) );
   qDx = ( ( abs( ( local + vec2( 1.25, 0.0 ) ) ) - uHalf ) + vec2( uRadius ) );
   qDy = ( ( abs( ( local + vec2( 0.0, 1.25 ) ) ) - uHalf ) + vec2( uRadius ) );
-  sdfDir = normalize( vec2( ( ( ( length( max( qDx, 0.0 ) ) + min( max( qDx.x, qDx.y ), 0.0 ) ) - uRadius ) - dist ), ( ( ( length( max( qDy, 0.0 ) ) + min( max( qDy.x, qDy.y ), 0.0 ) ) - uRadius ) - dist ) ) );
+  // On the diagonal of a box's flat middle a step to either side leaves the distance as it was:
+  // the slope is ( 0, 0 ), and normalize() of that is not a number, which some GPUs draw as a
+  // stray pixel. There the glass is flat, so it faces nowhere. Every other pixel is as it was.
+  sdfSlope = vec2( ( ( ( length( max( qDx, 0.0 ) ) + min( max( qDx.x, qDx.y ), 0.0 ) ) - uRadius ) - dist ), ( ( ( length( max( qDy, 0.0 ) ) + min( max( qDy.x, qDy.y ), 0.0 ) ) - uRadius ) - dist ) );
+  sdfDir = ( dot( sdfSlope, sdfSlope ) > 0.0 ) ? normalize( sdfSlope ) : vec2( 0.0 );
 
   // Refraction with chromatic dispersion; the layers are read where nothing was drawn as the
   // surface the control sits on
@@ -312,7 +327,7 @@ void main() {
   down = clamp( sdfDir.y, 0.0, 1.0 );
   glass = ( glass * vec3( pow( clamp( ( 1.0 - ( ( ( smoothstep( ( uBevel * -0.19 ), ( uBevel * -0.024 ), dist ) * ( ( ( up + ( left * 0.6 ) ) + ( right * 0.3 ) ) + ( down * 0.15 ) ) ) * uInner ) * 2.2 ) ), 0.0, 1.0 ), 0.45454545454545453 ) ) );
   glass = ( glass * vec3( pow( clamp( ( 1.0 - ( ( ( smoothstep( ( uBevel * -0.73 ), ( uBevel * -0.13 ), dist ) * left ) * uInner ) * 2.0 ) ), 0.0, 1.0 ), 0.45454545454545453 ) ) );
-  glass = ( glass * vec3( pow( clamp( ( 1.0 - ( ( ( exp( ( - pow( ( ( dist + ( uBevel * 0.45 ) ) / ( uBevel * 0.26 ) ), 2.0 ) ) ) * ( ( ( ( right * 0.9 ) + ( up * 0.5 ) ) + ( left * 0.4 ) ) + ( down * 0.3 ) ) ) * uInner ) * 1.5 ) ), 0.0, 1.0 ), 0.45454545454545453 ) ) );
+  glass = ( glass * vec3( pow( clamp( ( 1.0 - ( ( ( exp( ( - pow( abs( ( ( dist + ( uBevel * 0.45 ) ) / ( uBevel * 0.26 ) ) ), 2.0 ) ) ) * ( ( ( ( right * 0.9 ) + ( up * 0.5 ) ) + ( left * 0.4 ) ) + ( down * 0.3 ) ) ) * uInner ) * 1.5 ) ), 0.0, 1.0 ), 0.45454545454545453 ) ) );
 
   // Rim light + fresnel. With a pointer on the page the rim faces the cursor instead: a bright
   // lit side and a faint cool bounce on the far side, so the highlight drifts a little as the
@@ -325,7 +340,7 @@ void main() {
   lean = ( uLightMix * 0.4 );
   rimCol = mix( rimCol, vec3( 0.12, 0.6, 1.2 ), ( mix( left, away, lean ) * 0.85 ) );
   rimW = max( ( uDevicePx * 1.1 ), 1.0 );
-  glass = ( glass + ( rimCol * vec3( ( ( ( smoothstep( ( rimW * 1.6 ), 0.0, abs( ( dist + ( rimW * 1.8 ) ) ) ) * mix( ( ( ( ( pow( right, 2.0 ) * exp( ( - pow( ( local.y / 30.0 ), 2.0 ) ) ) ) * 0.9 ) + ( pow( down, 2.0 ) * 0.2 ) ) + ( pow( left, 2.0 ) * 0.55 ) ), ( ( pow( facing, 2.0 ) * 0.9 ) + ( pow( away, 2.0 ) * 0.55 ) ), lean ) ) * uRim ) + ( ( pow( clamp( ( 1.0 - normal.z ), 0.0, 1.0 ), 6.0 ) * mix( right, facing, lean ) ) * 0.02 ) ) ) ) );
+  glass = ( glass + ( rimCol * vec3( ( ( ( smoothstep( ( rimW * 1.6 ), 0.0, abs( ( dist + ( rimW * 1.8 ) ) ) ) * mix( ( ( ( ( pow( right, 2.0 ) * exp( ( - pow( abs( ( local.y / 30.0 ) ), 2.0 ) ) ) ) * 0.9 ) + ( pow( down, 2.0 ) * 0.2 ) ) + ( pow( left, 2.0 ) * 0.55 ) ), ( ( pow( facing, 2.0 ) * 0.9 ) + ( pow( away, 2.0 ) * 0.55 ) ), lean ) ) * uRim ) + ( ( pow( clamp( ( 1.0 - normal.z ), 0.0, 1.0 ), 6.0 ) * mix( right, facing, lean ) ) * 0.02 ) ) ) ) );
 
   // Caustic
   glass = ( glass + ( vec3( 1.0, 0.92, 0.86 ) * vec3( ( ( smoothstep( 0.72, 0.98, depth ) * down ) * uCaustic ) ) ) );
@@ -471,10 +486,21 @@ async function createRuntime() {
   }
 
   // A lost context takes the program and every texture with it. When it comes back they are
-  // made again and every view is drawn again; until then the canvases keep their last picture.
+  // made again and every view is drawn again; until then the canvases keep their last picture,
+  // and a control that waits longer than GONE_AFTER shows its CSS look, which can still change.
+  let gone = false
+  let goneTimer = 0
+  const setGone = (next: boolean) => {
+    clearTimeout(goneTimer)
+    if (gone === next) return
+    gone = next
+    for (const v of views) v.onGone(gone)
+  }
   glCanvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     alive = false
+    clearTimeout(goneTimer)
+    goneTimer = window.setTimeout(() => setGone(true), GONE_AFTER)
   })
   glCanvas.addEventListener('webglcontextrestored', () => {
     for (const v of views) {
@@ -484,6 +510,7 @@ async function createRuntime() {
     glW = glCanvas.width
     glH = glCanvas.height
     alive = setUp()
+    if (alive) setGone(false)
     wake()
   })
 
@@ -498,9 +525,14 @@ async function createRuntime() {
     }
     wake()
   })
-  // Theme switches anywhere re-render every view.
+  // Theme switches, scrolling and resizing all move the picture a control has copied: every
+  // visible view takes it again. One frame's worth of events is folded into one: the flag is
+  // read at the top of the tick, so a page scrolled hard does one pass per frame, not one per
+  // event, and views off screen (an IntersectionObserver keeps that up to date) are left alone
+  // until they come back into view.
+  let staleAll = false
   const refreshAll = () => {
-    views.forEach((v) => (v.dirty = true))
+    staleAll = true
     wake()
   }
   new MutationObserver(refreshAll).observe(document.documentElement, {
@@ -831,6 +863,13 @@ async function createRuntime() {
   let last = 0
   function tick(now: number) {
     raf = 0
+    // Whatever asked for a fresh picture since the last frame asks once, here.
+    if (staleAll) {
+      staleAll = false
+      for (const v of views) {
+        if (v.visible) v.dirty = true
+      }
+    }
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const mixTarget = pointer.active ? 1 : 0
@@ -867,11 +906,12 @@ async function createRuntime() {
   wake()
 
   return {
-    async createView(canvas: HTMLCanvasElement, spec: () => GlassViewSpec): Promise<GlassViewHandle> {
+    async createView(canvas: HTMLCanvasElement, spec: () => GlassViewSpec, onGone: (gone: boolean) => void = () => {}): Promise<GlassViewHandle> {
       const view: View = {
         canvas,
         ctx: canvas.getContext('2d', { willReadFrequently: false })!,
         spec,
+        onGone,
         bgCanvas: makeLayer(),
         ownCanvas: makeLayer(),
         pageCanvas: makeLayer(),
@@ -896,6 +936,7 @@ async function createRuntime() {
         renderMs: 0,
       }
       views.add(view)
+      if (gone) onGone(true)
       io.observe(canvas)
       resizeLayers(view, spec())
       wake()

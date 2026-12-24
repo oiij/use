@@ -59,7 +59,11 @@ defineSlots<{
   description?: () => VNodeChild
 }>()
 
-const model = defineModel<boolean>('value')
+// 必须显式 `default: undefined`：Boolean 类型的 prop 在未传时会被 Vue 折成 false，
+// 那样就分不清「没给 value」和「给了 false」，`defaultChecked` 会永远失效。
+// runtime 上「声明了 default」就会跳过 Boolean 折叠（未传即 undefined）；TS 侧
+// DefineModelDefault<boolean> 不含 undefined，故用一次 cast 绕过。
+const model = defineModel<boolean>('value', { default: undefined as unknown as boolean })
 const slots = useSlots()
 const attrs = useAttrs()
 

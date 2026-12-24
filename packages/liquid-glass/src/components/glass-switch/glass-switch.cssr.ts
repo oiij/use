@@ -33,7 +33,7 @@ export function glassSwitchCssr() {
       opacity: '0.4',
     }),
     c('.lg-switch__control:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-switch__canvas', {

@@ -1,12 +1,12 @@
-// @ts-nocheck — vendored from liquid-glass (MIT); keep the upstream code verbatim.
 // dom-snapshot — paints a DOM subtree into a Canvas2D context at its on-screen position.
 //
 // A WebGL lens cannot read the page's pixels, so glass that bends the page needs the
 // page as a texture. This paints a good-enough picture of it: backgrounds (colours,
 // gradients and images, with their size, position and repeat), rounded borders, text,
-// inline SVG icons, canvases, images and video (with object-fit) and backdrop blur.
+// inline SVG icons, canvases, images and video (with object-fit), backdrop blur and a mask
+// that is one gradient (a fade, a progressive blur's bands).
 // Siblings are painted in CSS order: negative z-index, content, positioned, positive z-index.
-// It is not a browser renderer: no shadows, conic gradients, masks, rotation or
+// It is not a browser renderer: no shadows, conic gradients, other masks, rotation or
 // ::before/::after. An image from another origin is requested again with CORS; if its
 // server does not allow that it is left out, because a canvas such an image has touched
 // can never become a WebGL texture. Used by `material="clear"` glass, by GlassBadge and,
@@ -16,6 +16,34 @@
 
 type Box = { x: number; y: number; w: number; h: number }
 type Drawable = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
+/** A box's corners: one length when the four are alike, else each corner's two radii, clockwise from the top left. */
+type Radius = number | { x: number; y: number }[]
+
+const CORNERS = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'] as const
+
+/**
+ * The corners of a box as the page rounds them. Four corners alike, in px, are one length, as
+ * they always were; a box rounded on one side only (a dome, a bowl) or by a share of its size has
+ * each corner's own two radii, which the canvas fits to the box as CSS does.
+ */
+function radiusOf(style: CSSStyleDeclaration, w: number, h: number): Radius {
+  // Four corners alike, each a circle's: the shorthand says so in one read (it is one length then).
+  // Anything else, and a browser that gives no shorthand, is read corner by corner as before.
+  const all = style.borderRadius
+  if (all && !all.includes('%') && !all.includes(' ') && !all.includes('/')) return Math.min(parseFloat(all) || 0, w / 2, h / 2)
+  const first = style.borderTopLeftRadius
+  if (!first.includes('%') && !first.includes(' ') && first === style.borderTopRightRadius && first === style.borderBottomRightRadius && first === style.borderBottomLeftRadius)
+    return Math.min(parseFloat(first) || 0, w / 2, h / 2)
+  return CORNERS.map((corner) => {
+    const [rx = '0', ry = rx] = style[`border${corner}Radius`].split(' ')
+    return { x: Math.max(0, lengthOf(rx, w)), y: Math.max(0, lengthOf(ry, h)) }
+  })
+}
+
+const isRounded = (radius: Radius) => (typeof radius === 'number' ? radius > 0 : radius.some((corner) => corner.x > 0 && corner.y > 0))
+/** The corners of a box `by` px inside this one. */
+const insetRadius = (radius: Radius, by: number): Radius =>
+  typeof radius === 'number' ? Math.max(0, radius - by) : radius.map((corner) => ({ x: Math.max(0, corner.x - by), y: Math.max(0, corner.y - by) }))
 
 const isVisibleColor = (color: string) =>
   !!color && color !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(color) && !/\/\s*0\)$/.test(color)
@@ -137,7 +165,7 @@ function imageCopy(src: string) {
 }
 
 /** Draws an image or a video frame into its box the way `object-fit` and `object-position` place it. */
-function drawFitted(ctx: CanvasRenderingContext2D, source: Drawable, sw: number, sh: number, box: Box, radius: number, style: CSSStyleDeclaration) {
+function drawFitted(ctx: CanvasRenderingContext2D, source: Drawable, sw: number, sh: number, box: Box, radius: Radius, style: CSSStyleDeclaration) {
   const fit = style.objectFit
   let w = box.w
   let h = box.h
@@ -148,7 +176,7 @@ function drawFitted(ctx: CanvasRenderingContext2D, source: Drawable, sw: number,
     h = sh * k
   }
   const [ox, oy] = placeOf(style.objectPosition, box.w - w, box.h - h)
-  const clips = radius > 0 || w > box.w + 0.5 || h > box.h + 0.5
+  const clips = isRounded(radius) || w > box.w + 0.5 || h > box.h + 0.5
   if (clips) {
     ctx.save()
     ctx.beginPath()
@@ -211,7 +239,7 @@ function parseStops(args: string[], currentColor: string): Stop[] | null {
   for (const arg of args) {
     const tokens = splitTop(arg, ' ')
     const positions: string[] = []
-    while (tokens.length && /^-?[\d.]+(%|px)$/.test(tokens[tokens.length - 1])) positions.unshift(tokens.pop() as string)
+    while (tokens.length && /^-?[\d.]+(%|px)$/.test(tokens[tokens.length - 1]!)) positions.unshift(tokens.pop() as string)
     if (!tokens.length) continue // a colour hint (a position alone) is skipped
     const color = tokens.join(' ').replace(/currentcolor/gi, currentColor)
     if (!positions.length) stops.push({ color, at: null, px: false })
@@ -223,11 +251,11 @@ function parseStops(args: string[], currentColor: string): Stop[] | null {
 /** One layer of a computed `background-image`; null for what is not supported (conic gradients, image-set…). */
 function parseImage(text: string, currentColor: string): BackgroundImage | null {
   const url = /^url\((['"]?)(.*)\1\)$/.exec(text)
-  if (url) return { kind: 'url', src: url[2] }
+  if (url) return { kind: 'url', src: url[2]! }
   const gradient = /^(repeating-)?(linear|radial)-gradient\(([\s\S]*)\)$/.exec(text)
   if (!gradient) return null
   const repeating = !!gradient[1]
-  const args = splitTop(gradient[3], ',')
+  const args = splitTop(gradient[3]!, ',')
   // The first argument is the direction or the shape, unless it is already a colour.
   // "in oklab" (the interpolation space) is dropped: canvas always blends in sRGB.
   const first = args[0] ?? ''
@@ -323,8 +351,8 @@ function rampOf(stops: Stop[], length: number, repeating: boolean, reach = 1) {
     if (toAfter) list.push([p, clearOf(after.color)])
     if (!fromBefore && !toAfter) list.push([p, stop.color])
   })
-  let from = list[0][0]
-  let to = list[list.length - 1][0]
+  let from = list[0]![0]
+  let to = list[list.length - 1]![0]
   const period = to - from
   if (repeating && period > 1e-4) {
     const first = Math.floor(-from / period)
@@ -371,7 +399,7 @@ function fillGradient(ctx: CanvasRenderingContext2D, gradient: Gradient, w: numb
   let rx = pick(...dx)
   let ry = pick(...dy)
   if (gradient.size.length) {
-    rx = lengthOf(gradient.size[0], w)
+    rx = lengthOf(gradient.size[0]!, w)
     ry = gradient.size[1] ? lengthOf(gradient.size[1], h) : rx
   } else if (gradient.circle) rx = ry = gradient.extent.endsWith('corner') ? Math.hypot(rx, ry) : pick(rx, ry)
   else if (gradient.extent.endsWith('corner')) {
@@ -474,7 +502,7 @@ function drawText(
   lang: string | undefined,
   isVisible: (rect: DOMRect) => boolean,
   range: Range,
-) {
+): DOMRect[] | undefined {
   const raw = node.textContent ?? ''
   let text = raw.replace(/\s+/g, ' ').trim()
   if (!text) return
@@ -507,7 +535,7 @@ function drawText(
     if (i === lines.length - 1) line = words.slice(next).join(' ')
     else {
       while (next < words.length) {
-        const candidate = line ? `${line} ${words[next]}` : words[next]
+        const candidate = line ? `${line} ${words[next]}` : words[next]!
         if (line && ctx.measureText(candidate).width > rect.width + 1) break
         line = candidate
         next++
@@ -520,6 +548,7 @@ function drawText(
     const baseline = rect.top - originY + (rect.height - (ascent + descent)) / 2 + ascent
     ctx.fillText(line, rect.left - originX + lead, baseline)
   })
+  return lines
 }
 
 let scratch: HTMLCanvasElement | undefined
@@ -529,7 +558,7 @@ let scratch: HTMLCanvasElement | undefined
  * Like CSS, only what is inside the box is blurred and its edge pixels repeat outwards,
  * so content next to a frosted bar does not bleed into it.
  */
-function blurBackdrop(ctx: CanvasRenderingContext2D, box: Box, radius: number, blurPx: number) {
+function blurBackdrop(ctx: CanvasRenderingContext2D, box: Box, radius: Radius, blurPx: number) {
   const matrix = ctx.getTransform()
   const scale = matrix.a
   // (A context may be scaled a hair differently each way: the engine fits a small picture to its canvas.)
@@ -560,6 +589,95 @@ function blurBackdrop(ctx: CanvasRenderingContext2D, box: Box, radius: number, b
   ctx.clearRect(left, top, w, h)
   ctx.filter = `blur(${blurPx * scale}px)`
   ctx.drawImage(scratch, left - pad, top - pad)
+  ctx.restore()
+}
+
+// ── Masks ────────────────────────────────────────────────────────────────────
+
+/**
+ * An element's mask when it is one gradient laid over its whole box (`mask-image` with the size,
+ * place and repeat it has unless told otherwise): a fade at an edge, a band of a progressive
+ * blur. Null for no mask and for every other kind, which is left unseen as before.
+ */
+function maskOf(style: CSSStyleDeclaration, box: Box): Gradient | null {
+  const value = style.maskImage || style.webkitMaskImage
+  if (!value || value === 'none' || !value.includes('gradient(')) return null
+  if (splitTop(value, ',').length !== 1) return null
+  const size = style.maskSize || 'auto'
+  const place = style.maskPosition || '0% 0%'
+  if ((size !== 'auto' && size !== 'auto auto') || !/^(0%|0px) (0%|0px)$/.test(place)) return null
+  // A stop written from the far end stays `calc(100% - 12px)` in the computed value: it is
+  // worked out here, along the width for a gradient that runs sideways and the height otherwise.
+  const sideways = /gradient\(\s*(to\s+(left|right)\s*,|(90|270|-90)deg)/.test(value)
+  const span = sideways ? box.w : box.h
+  const text = value.replace(/calc\(\s*(-?[\d.]+)%\s*([+-])\s*([\d.]+)px\s*\)/g, (_, share, sign, px) => `${(span * Number(share)) / 100 + (sign === '-' ? -1 : 1) * Number(px)}px`)
+  if (text.includes('calc(')) return null
+  const image = parseImage(text, style.color)
+  return image && image.kind !== 'url' ? image : null
+}
+
+/** Two canvases for each mask inside another: what was there before the element, and the element. */
+const maskScratch: [HTMLCanvasElement, HTMLCanvasElement][] = []
+let maskDepth = 0
+
+/**
+ * Paints an element through its mask: what `paint` draws shows as much as the mask says, and what
+ * was there before it shows through the rest. As on the page, nothing of the element shows
+ * outside its box. The two are weighed pixel by pixel (before × (1 − mask) + after × mask), so a
+ * backdrop blur under a mask blurs only where its mask lets it.
+ */
+function paintMasked(ctx: CanvasRenderingContext2D, box: Box, mask: Gradient, paint: () => void) {
+  const matrix = ctx.getTransform()
+  const left = Math.max(0, Math.floor(box.x * matrix.a + matrix.e))
+  const top = Math.max(0, Math.floor(box.y * matrix.d + matrix.f))
+  const w = Math.min(ctx.canvas.width, Math.ceil((box.x + box.w) * matrix.a + matrix.e)) - left
+  const h = Math.min(ctx.canvas.height, Math.ceil((box.y + box.h) * matrix.d + matrix.f)) - top
+  if (w < 1 || h < 1) return
+  const pair = (maskScratch[maskDepth] ??= [document.createElement('canvas'), document.createElement('canvas')])
+  const contexts = pair.map((canvas) => {
+    canvas.width = w
+    canvas.height = h
+    return canvas.getContext('2d')
+  })
+  const [before, after] = contexts
+  if (!before || !after) return void paint()
+  before.drawImage(ctx.canvas, left, top, w, h, 0, 0, w, h)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(box.x, box.y, box.w, box.h)
+  ctx.clip()
+  maskDepth++
+  try {
+    paint()
+  } finally {
+    maskDepth--
+    ctx.restore()
+  }
+  after.drawImage(ctx.canvas, left, top, w, h, 0, 0, w, h)
+  try {
+    // The mask's own alpha is what counts (`mask-mode: alpha`, as a gradient's is read).
+    for (const [side, mode] of [
+      [before, 'destination-out'],
+      [after, 'destination-in'],
+    ] as const) {
+      side.globalCompositeOperation = mode
+      side.setTransform(matrix.a, 0, 0, matrix.d, matrix.e - left + box.x * matrix.a, matrix.f - top + box.y * matrix.d)
+      fillGradient(side, mask, box.w, box.h)
+      side.setTransform(1, 0, 0, 1, 0, 0)
+      side.globalCompositeOperation = 'source-over'
+    }
+  } catch {
+    // A mask this browser's canvas cannot draw: the element stays as it was painted, unmasked.
+    return
+  }
+  ctx.save()
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.globalAlpha = 1
+  ctx.filter = 'none'
+  ctx.clearRect(left, top, w, h)
+  ctx.drawImage(pair[0], left, top)
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.drawImage(pair[1], left, top)
   ctx.restore()
 }
 
@@ -607,8 +725,9 @@ export type DomSnapshotOptions = {
    * Filled in by the walk, for a caller that wants to know whether its picture survives a scroll:
    * `pinned` gets every fixed or sticky element met, `touched` says one of them reaches the region,
    * and `loose` that something painted may move by itself (an animation, an inline transform, a fixed background).
+   * `text` says that a line of text was painted inside `within` (a viewport rectangle).
    */
-  found?: { pinned: Element[]; touched: boolean; loose: boolean }
+  found?: { pinned: Element[]; touched: boolean; loose: boolean; text?: boolean; within?: { left: number; top: number; right: number; bottom: number } }
 }
 
 /**
@@ -627,17 +746,17 @@ function clipShape(value: string, box: Box): Path2D | null {
   }
   const inset = /^inset\((.*)\)$/s.exec(value)
   if (!inset) return null
-  const [sides, round = ''] = inset[1].split(/\s+round\s+/)
+  const [sides = '', round = ''] = inset[1]!.split(/\s+round\s+/)
   const length = (token: string, of: number) => (token.endsWith('%') ? (parseFloat(token) / 100) * of : parseFloat(token) || 0)
   const t = sides.trim().split(/\s+/)
-  const top = length(t[0], box.h)
-  const right = length(t[1] ?? t[0], box.w)
-  const bottom = length(t[2] ?? t[0], box.h)
-  const left = length(t[3] ?? t[1] ?? t[0], box.w)
+  const top = length(t[0]!, box.h)
+  const right = length(t[1] ?? t[0]!, box.w)
+  const bottom = length(t[2] ?? t[0]!, box.h)
+  const left = length(t[3] ?? t[1] ?? t[0]!, box.w)
   const w = Math.max(0, box.w - left - right)
   const h = Math.max(0, box.h - top - bottom)
   const shape = new Path2D()
-  shape.roundRect(box.x + left, box.y + top, w, h, Math.min(round ? length(round.trim().split(/\s+/)[0], Math.min(w, h)) : 0, w / 2, h / 2))
+  shape.roundRect(box.x + left, box.y + top, w, h, Math.min(round ? length(round.trim().split(/\s+/)[0]!, Math.min(w, h)) : 0, w / 2, h / 2))
   return shape
 }
 
@@ -663,6 +782,21 @@ function localeOf(lang: string) {
   return is
 }
 
+/** A line of text counts as inside a rectangle from this many px of it, each way. */
+const TEXT_IN = 4
+
+/** Whether a line of the page's text lies behind `host` (its own is left out). A walk of what is under it: ask when it has come to rest. */
+export function textBehind(host: Element) {
+  const ctx = (probe ??= document.createElement('canvas')).getContext('2d')
+  if (!ctx) return false
+  probe.width = probe.height = 1
+  const r = host.getBoundingClientRect()
+  const found = { pinned: [] as Element[], touched: false, loose: false, text: false, within: r }
+  drawDom(ctx, document.body, { origin: r, region: r, skip: (el) => el === host || el.hasAttribute('data-glass-skip'), found })
+  return found.text
+}
+let probe: HTMLCanvasElement | undefined
+
 export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: DomSnapshotOptions) {
   const { origin, region, pinnedIn, skip, onStale, cacheKey = document.documentElement.className, found } = options
   const originX = origin.left
@@ -675,16 +809,19 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
 
   const walk = (element: Element, parentOpacity: number, isDeferred = false, style = getComputedStyle(element), measured?: DOMRect) => {
     if (skip?.(element)) return
-    if (style.display === 'none' || style.visibility === 'hidden') return
+    // (Each of these is read once: a computed value is worked out again on every read.)
+    const display = style.display
+    if (display === 'none' || style.visibility === 'hidden') return
     const opacity = parentOpacity * Number(style.opacity)
     if (opacity < 0.01) return
-    if (!isDeferred && element !== root && (style.position === 'fixed' || style.position === 'sticky')) {
+    const position = isDeferred || element === root ? '' : style.position
+    if (position === 'fixed' || position === 'sticky') {
       deferred.push({ element, opacity: parentOpacity })
       found?.pinned.push(element)
       return
     }
     const drawChildren = () => {
-      const inFlexOrGrid = /flex|grid/.test(style.display)
+      const inFlexOrGrid = /flex|grid/.test(display)
       const children: { node: ChildNode; childStyle: CSSStyleDeclaration | null; layer: number; z: number; rect?: DOMRect }[] = []
       // What `content-visibility: hidden` or a closed <details> keeps out of sight still has its boxes:
       // none of it is painted (of a closed <details>, only its summary shows).
@@ -703,7 +840,8 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         // pinned to the viewport (it is met again at the end, and reported in `found`) and one
         // without a box of its own (`display: contents`).
         let rect: DOMRect | undefined
-        if (childStyle.position !== 'fixed' && childStyle.position !== 'sticky' && childStyle.display !== 'contents') {
+        const position = childStyle.position
+        if (position !== 'fixed' && position !== 'sticky' && childStyle.display !== 'contents') {
           rect = node.getBoundingClientRect()
           if (isEmpty(rect) || !intersects(rect)) continue
         }
@@ -716,11 +854,13 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         if (childStyle) walk(node as Element, opacity, false, childStyle, rect)
         else if (node.nodeType === Node.TEXT_NODE) {
           ctx.globalAlpha = opacity
-          drawText(ctx, node as Text, style, originX, originY, lang, intersects, range)
+          const lines = drawText(ctx, node as Text, style, originX, originY, lang, intersects, range)
+          const area = found?.within
+          if (area && !found.text && lines && isVisibleColor(style.color)) found.text = lines.some((l) => Math.min(l.right, area.right) - Math.max(l.left, area.left) > TEXT_IN && Math.min(l.bottom, area.bottom) - Math.max(l.top, area.top) > TEXT_IN)
         }
       }
     }
-    if (style.display === 'contents') {
+    if (display === 'contents') {
       drawChildren()
       return
     }
@@ -748,24 +888,23 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       ctx.clip(shape)
     }
     try {
-      paintBox(element, style, rect, box, opacity, drawChildren)
+      // A mask that is one gradient weighs the element against what is under it.
+      const mask = maskOf(style, box)
+      if (mask) paintMasked(ctx, box, mask, () => paintBox(element, style, rect, box, opacity, drawChildren, display === 'inline'))
+      else paintBox(element, style, rect, box, opacity, drawChildren, display === 'inline')
     } finally {
       if (shape) ctx.restore()
     }
   }
-  const paintBox = (element: Element, style: CSSStyleDeclaration, rect: DOMRect, box: Box, opacity: number, drawChildren: () => void) => {
-    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, rect.width / 2, rect.height / 2)
-    // Frosted veil (backdrop-filter: blur): blur what is already painted beneath it first,
-    // otherwise text behind a translucent veil shows up sharp in the glass.
-    const backdropBlur = /blur\(([\d.]+)px\)/.exec(style.backdropFilter)
-    if (backdropBlur) blurBackdrop(ctx, box, radius, Number(backdropBlur[1]))
-    ctx.globalAlpha = opacity
+  /** A box's fill, its background images and its border. */
+  const paintFrame = (style: CSSStyleDeclaration, box: Box, rounded: () => Radius) => {
     // `background-clip: text` paints the background inside the letters only: no box.
     const hasBox = style.backgroundClip !== 'text'
-    if (hasBox && isVisibleColor(style.backgroundColor)) {
+    const fill = hasBox ? style.backgroundColor : ''
+    if (hasBox && isVisibleColor(fill)) {
       ctx.beginPath()
-      ctx.roundRect(box.x, box.y, box.w, box.h, radius)
-      ctx.fillStyle = style.backgroundColor
+      ctx.roundRect(box.x, box.y, box.w, box.h, rounded())
+      ctx.fillStyle = fill
       ctx.fill()
     }
     if (hasBox && style.backgroundImage !== 'none') {
@@ -781,7 +920,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       const area: Box = style.backgroundAttachment.includes('fixed') ? { x: -originX, y: -originY, w: innerWidth, h: innerHeight } : box
       ctx.save()
       ctx.beginPath()
-      ctx.roundRect(box.x, box.y, box.w, box.h, radius)
+      ctx.roundRect(box.x, box.y, box.w, box.h, rounded())
       ctx.clip()
       paintBackgrounds(ctx, style, area, bounds, onStale)
       ctx.restore()
@@ -790,8 +929,8 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     // (Most boxes have no border: one read of the four widths together says so.)
     if (style.borderWidth !== '0px') {
       const sides = SIDES.map((side) => ({ width: parseFloat(style[`border${side}Width`]) || 0, line: style[`border${side}Style`], color: style[`border${side}Color`] }))
-      const [top, right, bottom, left] = sides.map((side) => side.width)
-      const even = sides.every((side) => side.width === top && side.line === sides[0].line && side.color === sides[0].color)
+      const [top, right, bottom, left] = sides.map((side) => side.width) as [number, number, number, number]
+      const even = sides.every((side) => side.width === top && side.line === sides[0]!.line && side.color === sides[0]!.color)
       // The corners of the box and of what its border surrounds, clockwise from the top left.
       const outer: Point[] = [[box.x, box.y], [box.x + box.w, box.y], [box.x + box.w, box.y + box.h], [box.x, box.y + box.h]]
       const inner: Point[] = [[box.x + left, box.y + top], [box.x + box.w - right, box.y + top], [box.x + box.w - right, box.y + box.h - bottom], [box.x + left, box.y + box.h - bottom]]
@@ -800,14 +939,14 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         if (!(width > 0) || line === 'none' || !isVisibleColor(color) || (even && i > 0)) return
         ctx.save()
         ctx.beginPath()
-        if (even) ctx.roundRect(box.x + width / 2, box.y + width / 2, box.w - width, box.h - width, Math.max(0, radius - width / 2))
+        if (even) ctx.roundRect(box.x + width / 2, box.y + width / 2, box.w - width, box.h - width, insetRadius(rounded(), width / 2))
         else {
           // A side of its own is a line down the middle of its band, longer than the band, cut where
           // the band ends: on a mitre where it meets a neighbour, square where it has none. The cut is
           // the band stretched to three times its depth, so that it takes nothing off the line's long edges.
-          const [a, b, c, d] = [outer[i], outer[(i + 1) % 4], inner[(i + 1) % 4], inner[i]]
-          if (radius > 0) {
-            ctx.roundRect(box.x, box.y, box.w, box.h, radius)
+          const [a, b, c, d] = [outer[i]!, outer[(i + 1) % 4]!, inner[(i + 1) % 4]!, inner[i]!]
+          if (isRounded(rounded())) {
+            ctx.roundRect(box.x, box.y, box.w, box.h, rounded())
             ctx.clip()
             ctx.beginPath()
           }
@@ -826,6 +965,45 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         ctx.restore()
       })
     }
+  }
+  const paintBox = (element: Element, style: CSSStyleDeclaration, rect: DOMRect, box: Box, opacity: number, drawChildren: () => void, inline: boolean) => {
+    // The corners are read when something is first drawn to them: most boxes on the way down to
+    // the region have no fill, no border and nothing to cut, and their corners were read for nothing.
+    let corners: Radius | undefined
+    const rounded = () => (corners ??= radiusOf(style, rect.width, rect.height))
+    // Frosted veil (backdrop-filter: blur): blur what is already painted beneath it first,
+    // otherwise text behind a translucent veil shows up sharp in the glass.
+    const backdropBlur = /blur\(([\d.]+)px\)/.exec(style.backdropFilter)
+    if (backdropBlur) blurBackdrop(ctx, box, rounded(), Number(backdropBlur[1]))
+    ctx.globalAlpha = opacity
+    // An inline box that runs on over several lines is one long box cut where the lines break: each
+    // line shows its own stretch of the fill and the border, and only the two ends are closed (with
+    // `box-decoration-break: clone` each line is a whole box). `rect` is the box around all of them,
+    // and holds what stands before the box on its first line and after it on its last.
+    const lines = inline ? element.getClientRects() : undefined
+    if (lines && lines.length > 1) {
+      const whole = (style.boxDecorationBreak || style.getPropertyValue('-webkit-box-decoration-break')) === 'clone'
+      const rtl = style.direction === 'rtl'
+      let length = 0
+      for (const line of lines) length += line.width
+      let done = 0
+      for (const line of lines) {
+        const part: Box = { x: line.left - originX, y: line.top - originY, w: line.width, h: line.height }
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(part.x, part.y, part.w, part.h)
+        ctx.clip()
+        if (!whole) {
+          // The long box, laid so that this line's stretch of it is on the line.
+          part.x -= rtl ? length - done - line.width : done
+          part.w = length
+        }
+        done += line.width
+        let own: Radius | undefined
+        paintFrame(style, part, () => (own ??= radiusOf(style, part.w, part.h)))
+        ctx.restore()
+      }
+    } else paintFrame(style, box, rounded)
     if (element instanceof SVGSVGElement) {
       drawSvg(ctx, element, style.color, box, onStale, cacheKey)
       return
@@ -839,19 +1017,19 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
       if (!src) return
       // The element itself when the canvas stays readable, otherwise our own CORS copy.
       const image = element.complete && element.naturalWidth && isClean(element, src) ? element : imageCopy(src)
-      if (isLoaded(image, onStale) && isClean(image, src)) drawFitted(ctx, image, image.naturalWidth, image.naturalHeight, box, radius, style)
+      if (isLoaded(image, onStale) && isClean(image, src)) drawFitted(ctx, image, image.naturalWidth, image.naturalHeight, box, rounded(), style)
       return
     }
     if (element instanceof HTMLVideoElement) {
       // The current frame; `live` glass follows the playback.
-      if (element.readyState >= 2 && element.videoWidth && isClean(element, element.currentSrc)) drawFitted(ctx, element, element.videoWidth, element.videoHeight, box, radius, style)
+      if (element.readyState >= 2 && element.videoWidth && isClean(element, element.currentSrc)) drawFitted(ctx, element, element.videoWidth, element.videoHeight, box, rounded(), style)
       return
     }
     const clips = element !== root && style.overflow !== 'visible' && element !== document.body && element !== document.documentElement
     if (clips) {
       ctx.save()
       ctx.beginPath()
-      ctx.roundRect(box.x, box.y, box.w, box.h, radius)
+      ctx.roundRect(box.x, box.y, box.w, box.h, rounded())
       ctx.clip()
     }
     drawChildren()
@@ -860,10 +1038,10 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
   walk(root, 1)
   for (let i = 0; i < deferred.length; i++) {
     if (pinnedIn) {
-      const rect = deferred[i].element.getBoundingClientRect()
+      const rect = deferred[i]!.element.getBoundingClientRect()
       if (!(rect.right > pinnedIn.left && rect.left < pinnedIn.right && rect.bottom > pinnedIn.top && rect.top < pinnedIn.bottom)) continue
     }
-    walk(deferred[i].element, deferred[i].opacity, true)
+    walk(deferred[i]!.element, deferred[i]!.opacity, true)
   }
   ctx.globalAlpha = 1
 }

@@ -65,7 +65,7 @@ export function glassTabsCssr() {
       transition: 'none',
     }),
     c(':where(.lg-tabs__option:focus-visible)', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c(':where(.lg-tabs__option svg)', {

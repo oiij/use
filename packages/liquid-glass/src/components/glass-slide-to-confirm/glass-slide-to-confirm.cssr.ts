@@ -36,7 +36,7 @@ export function glassSlideCssr() {
       '--lg-slide-fill-ink': '#fff',
     }, [
       c('&:focus-visible', {
-        outline: '2px solid #3291ff',
+        outline: '2px solid var(--lg-focus, #3291ff)',
         outlineOffset: '2px',
       }),
       c('&[aria-disabled="true"]', {

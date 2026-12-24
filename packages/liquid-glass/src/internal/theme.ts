@@ -14,6 +14,8 @@ export const GLASS_THEME_CSS = `
 --lg-popup-bg:rgb(255 255 255 / .86);
 --lg-popup-border:rgb(0 0 0 / .1);
 --lg-tinted-bg:#fff;
+--lg-solid-bg:#fff;
+--lg-focus:#3291ff;
 }
 .dark,[data-theme=dark]{
 --lg-fg:#fff;
@@ -29,6 +31,8 @@ export const GLASS_THEME_CSS = `
 --lg-popup-bg:rgb(23 23 23 / .86);
 --lg-popup-border:rgb(255 255 255 / .14);
 --lg-tinted-bg:#2b2b2b;
+--lg-solid-bg:#171717;
+--lg-focus:#5aa9ff;
 }
 @supports (color:light-dark(#fff,#000)){
 :root:not(.dark):not(.light):not([data-theme]){
@@ -45,6 +49,28 @@ export const GLASS_THEME_CSS = `
 --lg-popup-bg:light-dark(rgb(255 255 255 / .86),rgb(23 23 23 / .86));
 --lg-popup-border:light-dark(rgb(0 0 0 / .1),rgb(255 255 255 / .14));
 --lg-tinted-bg:light-dark(#fff,#2b2b2b);
+--lg-solid-bg:light-dark(#fff,#171717);
+--lg-focus:light-dark(#3291ff,#5aa9ff);
+}
+}
+/* 强制色下玻璃的像素没有意义：变量一律取系统色，组件的实底与描边由 GLASS_CSS 兜底。 */
+@media (forced-colors:active){
+:root,.light,[data-theme=light],.dark,[data-theme=dark]{
+--lg-fg:CanvasText;
+--lg-fg-muted:GrayText;
+--lg-fg-subtle:GrayText;
+--lg-track:ButtonBorder;
+--lg-surface-highlight:Canvas;
+--lg-clear-border:ButtonBorder;
+--lg-clear-bg:Canvas;
+--lg-field-bg:Canvas;
+--lg-hover:Highlight;
+--lg-danger:CanvasText;
+--lg-popup-bg:Canvas;
+--lg-popup-border:ButtonBorder;
+--lg-tinted-bg:Canvas;
+--lg-solid-bg:Canvas;
+--lg-focus:Highlight;
 }
 }
 `

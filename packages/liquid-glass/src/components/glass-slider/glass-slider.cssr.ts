@@ -50,7 +50,7 @@ export function glassSliderCssr() {
       cursor: 'grabbing',
     }),
     c('.lg-slider__track:has(.lg-slider__input:focus-visible)', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '4px',
     }),
     c('.lg-slider--disabled', {

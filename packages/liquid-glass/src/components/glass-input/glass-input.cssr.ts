@@ -131,7 +131,7 @@ export function glassInputCssr() {
       right: '-1px',
     }),
     c('.lg-input__clear:focus-visible', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-input__clear--idle', {
@@ -152,11 +152,39 @@ export function glassInputCssr() {
       transitionDuration: '.3s',
       transitionDelay: '.15s',
     }),
+    // 校验提示：浮在输入框下方（绝对定位，不占流），从下面 20px、缩到 90%、带 4px 模糊浮起。
+    // 隐藏时只是视觉上移出视线，文字仍在无障碍树上（挂在输入框的 aria-describedby 上）。
+    c('.lg-input__error', {
+      position: 'absolute',
+      top: 'calc(100% + 6px)',
+      insetInline: '0',
+      zIndex: '20',
+      padding: '0 4px',
+      fontSize: '12px',
+      lineHeight: '16px',
+      fontWeight: '500',
+      color: 'var(--lg-error, #d92d20)',
+      pointerEvents: 'none',
+      opacity: '0',
+      transform: 'translateY(20px) scale(.9)',
+      filter: 'blur(4px)',
+      transition: 'opacity .2s cubic-bezier(.34, 1.4, .64, 1), transform .2s cubic-bezier(.34, 1.4, .64, 1), filter .2s cubic-bezier(.34, 1.4, .64, 1)',
+    }),
+    c('.lg-input__error--shown', {
+      opacity: '1',
+      transform: 'none',
+      filter: 'blur(0)',
+    }),
     c('@media (prefers-reduced-motion: reduce)', [
       c('.lg-input__room, .lg-input__cross', {
         transition: 'none',
       }),
       c('.lg-input__cross--in', {
+        transform: 'none',
+        filter: 'none',
+      }),
+      c('.lg-input__error', {
+        transition: 'none',
         transform: 'none',
         filter: 'none',
       }),

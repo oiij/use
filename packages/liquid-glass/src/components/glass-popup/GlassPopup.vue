@@ -68,7 +68,7 @@ defineSlots<{
   content?: (props: { close: () => void, open: boolean }) => VNodeChild
 }>()
 
-const model = defineModel<boolean>('open')
+const model = defineModel<boolean>('open', { default: undefined as unknown as boolean })
 
 useStyle(cName, glassPopupCssr())
 

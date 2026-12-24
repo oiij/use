@@ -1,0 +1,110 @@
+{
+  "upstream": {
+    "repo": "https://github.com/bilalgursen/liquid-glass",
+    "license": "MIT",
+    "root": "src/components/liquid-glass",
+    "commit": "38ed8b9b2792e80cc6878230f395318a9c1d4d61",
+    "commitDate": "2026-12-24",
+    "release": "v4.0.3",
+    "checkedAt": "2026-12-24",
+    "importRewrites": {
+      "from './engine'": "from '../engine/engine'",
+      "from './dom-snapshot'": "from '../engine/dom-snapshot'"
+    }
+  },
+  "files": [
+    {
+      "local": "src/engine/engine.ts",
+      "upstream": "engine.ts",
+      "state": "synced",
+      "syncedSha": "c470eba5a4f09ffc06535ce49dc104d194a5d1b5307c0263623e9ab9f59024d0",
+      "note": "已整文件对标上游 v4.0.3（38ed8b9）并重做本地补丁：preventDefault、AbortController signal 覆盖 window/documentElement 监听与 matchMedia、两个 MutationObserver 具名持有、引擎 dispose() 与模块级 disposeGlass()、webglcontextlost 快照 views + webglcontextrestored 换新引擎接管（orphanViews）。同时获得上游的 Face 着色能力与 MENU 四弹簧形状模型；本地唯一反向改动是 popup-morph.ts 的 lead/follow 幂曲线常量化为 LEAD/FOLLOW，不再依赖引擎形状表。另有 2 处 face 呈现的本地补丁：faceFinish 把背光侧压暗（白磨砂在浅色页上会饱和，指针边光否则看不出方向）、surfaceColorOf 支持 --lg-surface（渐变/背景图的容器没有 backgroundColor，会一路穿到页面底色）。"
+    },
+    {
+      "local": "src/internal/glass-adapt.ts",
+      "upstream": "glass-adapt.ts",
+      "state": "patched",
+      "syncedSha": "89a3d31066964aa913e3c08bada09d4e8f50a074f6c7642c9b2db79d9deb8767",
+      "note": "按需引入（不碰引擎的 face 路径）：上游 import GlassFace，本地改成自足的 GlassAdaptFace（只含会被改写的字段）；新增 pickOnGlass() 只读版本供 --lg-on-glass 使用；算法与常量照上游，另有 12 个单测保护"
+    },
+    {
+      "local": "src/engine/dom-snapshot.ts",
+      "upstream": "dom-snapshot.ts",
+      "state": "synced",
+      "syncedSha": "3b6bd86176b48d063ebb0fc270378870ca9f27fdf65993519ce15928321eb90f",
+      "note": "已同步 v4.0.3：单渐变 mask、每角 x/y 圆角、textBehind；本地补 12 处非空断言（noUncheckedIndexedAccess），同步后需补回"
+    },
+    {
+      "local": "src/sweep/glass-sweep.ts",
+      "upstream": "glass-sweep.ts",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "本地分叉，不可覆盖：curtail 收尾上一场（转场中再次按下）、guard 到点强制收场（帧被节流时 playing 会永久卡住，之后每次 sweep 都被挡掉）；上游 +113 行的增量主要是 tab profile（给 TabBar 用）与 AT_ONCE 重构，做 TabBar 时再合并"
+    },
+    {
+      "local": "src/sweep/glass-gather.ts",
+      "upstream": "glass-gather.ts",
+      "state": "synced",
+      "syncedSha": "f619401ca792cc76ad3716c51b064af36cae1b573c6c385d8774b2fd770880a7",
+      "note": "已同步 v4.0.3（+71 行）；本地补 preventDefault、UNIFORMS 具名表（noUncheckedIndexedAccess 下 at 不再可能为 undefined），以及 idle 15s 后主动 WEBGL_lose_context 交还上下文（armRelease，下次 gather 重建）；同步后需补回"
+    },
+    {
+      "local": "src/sweep/glass-wave-model.ts",
+      "upstream": "glass-wave-model.ts",
+      "state": "synced",
+      "syncedSha": "622db5a1d7e286e621a5a5211b90c34f61273555b09c76e9e2a6b52899c6781c",
+      "note": "已同步 v4.0.3（+119 行）"
+    },
+    {
+      "local": "src/sweep/glass-wave-renderer.ts",
+      "upstream": "glass-wave-renderer.ts",
+      "state": "synced",
+      "syncedSha": "d1c1b64c83abbdb017e03d181322e285197cc2be94e603f89da72f05bc2b7f5c",
+      "note": "已同步 v4.0.3；本地补 2 处非空断言（SCREEN_UNIFORMS[i]、palette.colors[i]）与 release()（把上下文交还浏览器，见 glass-sweep 的 touchWave），同步后需补回"
+    },
+    {
+      "local": "src/controls/glass/runtime.ts",
+      "upstream": "controls/glass/runtime.ts",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "本地分叉：ownCanvas/pageCanvas 双画布 + uOwn 采样 + resolveGlassTheme + refreshAll；同步必须三方合并，不可整文件覆盖。已补回上游 3 处 GLSL 未定义行为守卫（sdfSlope 的 dot>0 分支、两处 pow→pow(abs)）、v3 注释块，以及 GONE_AFTER/onGone 的上下文丢失 CSS 兜底；剩余差异都是本地的双画布改造"
+    },
+    {
+      "local": "src/components/glass-tab-bar/glass-tab-bar-motion.ts",
+      "upstream": "glass-tab-bar-motion.ts",
+      "state": "synced",
+      "syncedSha": "e0ab7776be7456409c8a226513cd2b35eb72864dd114235001fd40ae6ede25d5",
+      "note": "v4.0.3 原文移植。仅两处改动：import 路径指向 ../../engine/engine（上游为同目录相对导入），at.slots[i].off 加可选链以过 noUncheckedIndexedAccess。不依赖 React，可独立承载 tab-bar 的弹簧与透镜数据。"
+    },
+    {
+      "local": "src/components/glass-tab-bar/glass-face.ts",
+      "upstream": "glass-surface.tsx",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "已收成转发层：实现搬到 ../glass-layer/glass-surface.ts，这里只 re-export FROSTED/CLEAR/HYBRID/faceOf/GlassFaceKind，免得两套常量各走各的。"
+    },
+    {
+      "local": "src/components/glass-tab-bar/use-tab-bar-lens.ts",
+      "upstream": "glass-tab-bar.tsx",
+      "state": "forked",
+      "syncedSha": "595824e6cebbf005afec4d7e2535ad6ba48413dcae840f8c90696232269342cc",
+      "note": "只取上游 glass-tab-bar.tsx 的 useTabBar（GL 接线）并 Vue 化：useEffect→onMounted/onBeforeUnmount，selectRef→返回 select()。三处本地适配：不搬 stretchGlass（拉伸约 1–4%，亚像素级）、paintOptions→lg-tab-bar--lens-paint 类接管颜色后拍快照、键盘与 tablist 语义交给组件自实现。"
+    },
+    {
+      "local": "src/components/glass-layer/glass-surface.ts",
+      "upstream": "glass-surface.tsx",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "取上游 glass-surface.tsx 的全部非 React 部分并 Vue 化：GlassSurface/GlassLook 类型、FROSTED/CLEAR/HYBRID 常量、labelsOn、frameOf、faceOf；Provider 改成 provide/inject（provideGlassSurface/useGlassSurface，默认 liquid）。本地新增 FACE_ROOM=84——与引擎 FACE_REACH 同值，画布留够磨砂面吸色的半径，否则晕会在画布边缘被切成硬边。tab-bar 的 glass-face.ts 已改为转发至此，常量只留一份。"
+    }
+  ],
+  "notVendored": [
+    "glass-tab-bar.tsx",
+    "glass-accordion.tsx",
+    "glass-toast.tsx",
+    "glass-counter.tsx",
+    "glass-date-reel.tsx",
+    "glass-carousel.tsx",
+    "perf/"
+  ]
+}

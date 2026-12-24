@@ -50,7 +50,7 @@ defineSlots<{
   description?: () => VNodeChild
 }>()
 
-const model = defineModel<boolean>('value')
+const model = defineModel<boolean>('value', { default: undefined as unknown as boolean })
 
 const slots = useSlots()
 

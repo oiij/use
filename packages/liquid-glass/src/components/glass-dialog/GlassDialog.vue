@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CSSProperties, VNodeChild } from 'vue'
-import type { GlassMaterial, GlassOptics } from '../glass-layer/glass-layer-core'
+import type { GlassMaterial, GlassOptics, GlassSurface } from '../glass-layer/glass-layer-core'
 import type { GlassDialogCloseReason, GlassDialogSize, GlassDialogVariant } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, useId, watch } from 'vue'
@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
   dragToClose?: boolean
   /** 玻璃外观，默认 `clear` */
   material?: GlassMaterial
+  /** 用哪套玻璃：`frosted` / `hybrid` / `clear`，不写就是这颗引擎本来的清透玻璃（`liquid`）。 */
+  surface?: GlassSurface | 'clear'
   /** 玻璃底色的覆盖程度（0–1），默认 `0.6` */
   tint?: number
   /** 遮罩的不透明度（0–1），默认 `0.3` */
@@ -80,7 +82,7 @@ const slots = defineSlots<{
   footer?: (props: { close: (reason?: GlassDialogCloseReason, value?: string) => void }) => VNodeChild
 }>()
 
-const model = defineModel<boolean>('open')
+const model = defineModel<boolean>('open', { default: undefined as unknown as boolean })
 const inner = ref(props.defaultOpen ?? false)
 
 const open = computed<boolean>({
@@ -380,6 +382,7 @@ onBeforeUnmount(() => {
         >
           <GlassLayer
             :material="material"
+            :surface="surface"
             :tint="tint"
             :blur="blur"
             :swell="false"

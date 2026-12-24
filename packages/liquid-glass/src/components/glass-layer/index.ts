@@ -12,10 +12,16 @@ export type {
   GlassLayerProps,
   GlassMaterial,
   GlassOptics,
-  GlassSurface,
+  GlassSurfaceHandle,
   GlassSurfaceOptions,
 } from './glass-layer-core'
 export { GLASS_REVEAL } from './glass-reveal.cssr'
+export type { GlassLook, GlassSurface } from './glass-surface'
+export {
+  DEFAULT_SURFACE,
+  provideGlassSurface,
+  useGlassSurface,
+} from './glass-surface'
 export { default as GlassLayer } from './GlassLayer.vue'
 export { default as GlassReveal } from './GlassReveal.vue'
 export { default as GlassSwap } from './GlassSwap.vue'

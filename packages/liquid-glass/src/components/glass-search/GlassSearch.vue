@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { GlassTempo } from '../../engine/engine'
-import type { GlassMaterial, GlassOptics } from '../glass-layer'
+import type { GlassMaterial, GlassOptics, GlassSurface } from '../glass-layer'
 import type { GlassSearchItem, GlassSearchLayer } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useId, watch } from 'vue'
 import { getGlassEngine, glassTempo, onGlassTempo, stepSpring } from '../../engine/engine'
+import { prefersReducedMotion } from '../../internal/reduced-motion'
 import GlassLayer from '../glass-layer/GlassLayer.vue'
 import { cName, glassSearchCssr } from './glass-search.cssr'
 
@@ -33,6 +34,8 @@ const props = withDefaults(defineProps<{
   limit?: number
   /** 玻璃外观，默认 `clear` */
   material?: GlassMaterial
+  /** 用哪套玻璃：`frosted` / `hybrid` / `clear`，不写就是这颗引擎本来的清透玻璃（`liquid`）。 */
+  surface?: GlassSurface | 'clear'
   /** 清透玻璃的底色覆盖程度（0–1），默认 0.74 */
   tint?: number
   /** 清透玻璃的磨砂程度（px），默认 3.5 */
@@ -126,7 +129,7 @@ onGlassTempo(() => {
   pageTempo.value = glassTempo()
 })
 const timing = computed<SearchTiming>(() => ((props.tempo ?? pageTempo.value) === 'quick' ? SEARCH_QUICK : SEARCH))
-const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const reduced = prefersReducedMotion
 
 const inner = ref(props.defaultQuery)
 const query = computed(() => queryModel.value ?? inner.value)
@@ -680,6 +683,7 @@ defineExpose({
     >
       <GlassLayer
         :material="material"
+        :surface="surface"
         :tint="tint"
         :blur="blur"
         :swell="false"

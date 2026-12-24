@@ -64,6 +64,16 @@ import { clamp, getGlassEngine, GLOW, GLOW_SMALL, GOOEY, HANDED_ON, lerp, MENU, 
 import { ensureGlassTheme } from '../../internal/theme'
 import { whenSettled } from '../glass-layer/glass-layer-core'
 
+/**
+ * 形状向控制柄两侧生长的缓动指数：领先的一侧按 `1 − (1 − p)^LEAD`，跟随的一侧按 `p^FOLLOW`（都取 1 时两侧均匀）。
+ *
+ * 这两个数是这条幂曲线自己的参数，原本借用了引擎 `MENU` 的 `lead`/`follow`。引擎对标上游后，`MENU`
+ * 换成了 `reach`/`size` 四弹簧模型，没有这两个字段了，于是把数值搬到这里：形状怎么生长是弹层自己的事，
+ * 不该再被引擎的形状表牵着走。
+ */
+const LEAD = 1.6
+const FOLLOW = 1.4
+
 const DESIGN_HEIGHT = 120
 /** The control is GlassButton's glass: its tint, no frost, its light and shadow. */
 const TINT = 0.6
@@ -79,6 +89,11 @@ const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, fr
 const FILLED = 0.92
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
 const LINE = { alpha: 0.08, darkAlpha: 0.79, width: 0.3 }
+/**
+ * 表面自己的那一圈边线：与 GlassDialog 的 `inset 0 0 0 1px` 同一个量级（浅色黑 10%、暗色白 16%），
+ * 画在玻璃上而不用 CSS 边框 —— 玻璃在生长中是个 blob，矩形边框会露出方角。
+ */
+const PANEL_LINE = { alpha: 0.1, darkAlpha: 0.16, width: 1 }
 /**
  * The same glass as a GlassCard's props, for a card that belongs to a surface and lies beside it
  * (a menu's submenu): `<GlassCard {...SURFACE_CARD} />`.
@@ -179,6 +194,10 @@ ${TEMPO_CSS}
 ${[...RIDE, '--glass-list-lit'].map(name => `@property ${name}{syntax:'*';inherits:false}`).join('\n')}
 [data-glass-popup]{isolation:isolate;overflow:visible!important;background:transparent}
 [data-glass-popup][data-glass-off]{background:var(--lg-popup-bg,rgb(255 255 255 / .86));border:1px solid var(--lg-popup-border,rgb(0 0 0 / .1));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+/* The surface's drop shadow: CSS draws it, the morph keeps it on the blob as the surface swells. */
+[data-glass-card-shadow]{position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;opacity:0;box-shadow:0 20px 48px rgb(0 0 0 / .105),0 3px 10px rgb(0 0 0 / .045)}
+[data-glass-popup][data-glass-tone=dark]>[data-glass-card-shadow]{box-shadow:0 22px 55px rgb(0 0 0 / .34)}
+[data-glass-popup][data-glass-off]>[data-glass-card-shadow]{opacity:1!important}
 [data-glass-popup]:not([data-glass-off]) :is([role=listbox],[role=menu],[data-glass-list]){opacity:var(--glass-out,0)}
 [data-glass-popup]:not([data-glass-off]) :is([role=option],[role=menuitem],[data-glass-item]){--glass-in:clamp(0,calc((var(--glass-items,0) - var(--glass-i,0) * var(--glass-gap)) / var(--glass-fade)),1);opacity:calc(var(--glass-base,1) * var(--glass-in));translate:0 calc((1 - var(--glass-in)) * 6px)}
 [data-glass-popup] :is([role=option],[role=menuitem],[data-glass-item])[data-disabled]{--glass-base:.4}
@@ -340,6 +359,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   /** The surface's own tint colour: Card's, or the control's on a control painted in its own colour. */
   let cardTint: Rgb = [1, 1, 1]
   let panelRadius = 24
+  /** The page behind is dark: the surface's hairline is white, as on a dark Card. */
+  let lineDark = false
 
   const isOpen = () => !!content && content.hasAttribute('data-open') && !content.hasAttribute('data-ending-style')
   // The closing popup leaves the moment the glass is back inside the trigger.
@@ -708,7 +729,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const offY = Math.abs(c.top + c.height / 2 - body.cy) / Math.max(c.height, 1)
       const alongY = apartY === apartX ? offY >= offX : apartY
       // (Past the end the spring is followed as it is: the shape lands a little past its box and comes back.)
-      const ease = (leads: boolean) => (p >= 1 ? p : leads ? 1 - (1 - Math.max(p, 0)) ** MENU.lead : Math.max(p, 0) ** MENU.follow)
+      const ease = (leads: boolean) => (p >= 1 ? p : leads ? 1 - (1 - Math.max(p, 0)) ** LEAD : Math.max(p, 0) ** FOLLOW)
       const px = ease(!alongY)
       const py = ease(alongY)
       const hx = Math.max(lerp(body.hx, c.width / 2, px), 0.5)
@@ -906,6 +927,12 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       color: card > 0 ? mixRgb(tint, cardTint, card) : tint,
       surface,
       edgeClear: 0.2,
+      // The surface carries a line of its own round its edge (GlassDialog's hairline, drawn on the
+      // blob so it follows the surface as it swells: a CSS edge would keep the rectangle's corners
+      // mid-morph).
+      border: lineDark ? [1, 1, 1] : [0, 0, 0],
+      borderAlpha: card * (lineDark ? PANEL_LINE.darkAlpha : PANEL_LINE.alpha),
+      borderWidth: PANEL_LINE.width,
       cursorLight: card < 0.5,
       // 只有卡片：按下的光留在玻璃里，不外扩成光晕（与生长出场一致）。
       glow: s.lit && { ...s.lit, halo: undefined },
@@ -1074,6 +1101,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       }
     }
     const tone = light ? 'light' : 'dark'
+    lineDark = !light
     if (host.dataset.glassTone !== tone)
       host.dataset.glassTone = tone
     if (content) {
@@ -1563,7 +1591,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     }
   }
 
-  const setPanel = (canvas: HTMLCanvasElement | null, hold: HTMLElement | null) => {
+  const setPanel = (canvas: HTMLCanvasElement | null, hold: HTMLElement | null, cardShadow: HTMLElement | null = null) => {
     const el = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
     if (!canvas || !el || !ctx)
@@ -1606,6 +1634,20 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         const y0 = s.seam.top - T
         // (A morphing surface lies over the control and draws it too: nothing is cut out.)
         write(canvas, 'clip-path', s.parted || s.morph ? '' : `path(evenodd,"M0 0H${box.W}V${box.H}H0Z M${x0} ${y0}H${s.seam.right - L}V${s.seam.bottom - T}H${x0}Z")`)
+        // The surface's drop shadow is CSS, the card's own from the start: it follows the surface
+        // as it swells out of the control. The element is grown past the panel by a negative inset,
+        // so the blurred edge of the shadow shows all round it, and it wears the blob's radius.
+        if (cardShadow && s.blob) {
+          const bx = s.body.cx + s.blob.x
+          const by = s.body.cy + s.blob.y
+          write(
+            cardShadow,
+            'inset',
+            `${(by - s.blob.hy - c.top - s.edge.top).toFixed(1)}px ${(c.right - bx - s.blob.hx - s.edge.left).toFixed(1)}px ${(c.bottom - by - s.blob.hy - s.edge.top).toFixed(1)}px ${(bx - s.blob.hx - c.left - s.edge.left).toFixed(1)}px`,
+          )
+          write(cardShadow, 'border-radius', `${s.blob.r.toFixed(1)}px`)
+          write(cardShadow, 'opacity', s.out.toFixed(3))
+        }
         // Parted, this canvas (above the control) draws the card alone: a control thrown past its
         // own box by the jolt must not show up here, on top of its glass.
         const alone
@@ -1788,7 +1830,7 @@ export function ensureGlassPopupStyles(): void {
  * ```ts
  * const popup = createGlassPopupMorph({ matchWidth: true, opening: 'stretch' })
  * popup.setTrigger(anchorCanvas)
- * popup.setPanel(panelCanvas, holdEl)
+ * popup.setPanel(panelCanvas, holdEl, cardShadowEl)
  * ```
  *
  * **Returns**

@@ -4,6 +4,7 @@ import { useStyle } from '@oiij/css-render'
 import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { drawAround } from '../../engine/dom-snapshot'
 import { clamp, getGlassEngine, lerp, SPRINGS, stepSpring, surfaceColorOf } from '../../engine/engine'
+import { useReducedMotion } from '../../internal/reduced-motion'
 import { ensureGlassStyles } from '../glass-layer'
 import { cName, glassLensCssr } from './glass-lens.cssr'
 
@@ -22,6 +23,7 @@ const props = withDefaults(defineProps<{
 })
 
 useStyle(cName, glassLensCssr())
+const reduced = useReducedMotion()
 
 /** 选项按 80 单位设计；光学参数缩放到滑杆的 120 单位镜片 */
 const OPTION_UNITS = 80
@@ -186,7 +188,6 @@ function mount() {
   const engine = props.disabled ? null : getGlassEngine()
   if (!canvas || !root || !ctx || !engine)
     return
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
   let target: Box | null = null
   let active = false
@@ -532,7 +533,7 @@ function mount() {
       fade?.cancel()
       fade = null
     }
-    if (!slide || byKey || !next || !old || !view.visible || reduced.matches) {
+    if (!slide || byKey || !next || !old || !view.visible || reduced.value) {
       target = next
       if (active && !pressed)
         stop()
@@ -638,7 +639,7 @@ function mount() {
   }
   const onDown = (e: PointerEvent) => {
     byKey = false
-    if (e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible)
+    if (e.button !== 0 || finger !== -1 || reduced.value || !target || !view.visible)
       return
     const option = e.target instanceof Element ? e.target.closest('[role="radio"], [role="tab"]') : null
     if (!option)

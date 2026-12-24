@@ -9,7 +9,113 @@ export type GlassPopupAlign = 'start' | 'center' | 'end'
 export type GlassPopupOver = 'center' | 'edge'
 
 /** 离视口边缘的最小距离（px） */
-const MARGIN = 8
+export const MARGIN = 8
+
+/** 摆位计算的输入：锚点矩形、浮层尺寸、视口尺寸与方位偏好 */
+export type GlassPopupPlacementInput = {
+  anchor: { left: number, top: number, width: number, height: number }
+  /** 浮层宽度 */
+  w: number
+  /** 浮层高度 */
+  h: number
+  /** 视口宽度 */
+  vw: number
+  /** 视口高度 */
+  vh: number
+  side: GlassPopupSide
+  align: GlassPopupAlign
+  /** 锚点与浮层之间的间距 */
+  gap: number
+  over?: GlassPopupOver
+}
+
+/** 摆位结果：最终坐标与实际落到的方位 */
+export type GlassPopupPlacement = { x: number, y: number, side: GlassPopupSide }
+
+/**
+ * 浮层摆位的纯计算：默认贴着锚点摆放，空间不够时翻到另一侧，最后钳制在视口内。
+ *
+ * 与 `usePopupPosition` 的 `update()` 等价，但不读写 ref，便于单测。
+ *
+ * @example
+ * ```ts
+ * placePopup({
+ *   anchor: { left: 100, top: 700, width: 80, height: 32 },
+ *   w: 200,
+ *   h: 160,
+ *   vw: 1280,
+ *   vh: 800,
+ *   side: 'bottom',
+ *   align: 'start',
+ *   gap: 8,
+ * })
+ * ```
+ */
+export function placePopup(input: GlassPopupPlacementInput): GlassPopupPlacement {
+  const { anchor, w, h, vw, vh, align, gap, over } = input
+  let x = 0
+  let y = 0
+  let side = input.side
+
+  if (over) {
+    const cx = anchor.left + anchor.width / 2
+    const cy = anchor.top + anchor.height / 2
+    const bottom = anchor.top + anchor.height
+    const right = anchor.left + anchor.width
+    if (over === 'center') {
+      side = 'bottom'
+      x = cx - w / 2
+      y = cy - h / 2
+    }
+    else {
+      side = input.side
+      if (side === 'top') {
+        x = cx - w / 2
+        y = bottom - h
+      }
+      else if (side === 'left') {
+        x = right - w
+        y = cy - h / 2
+      }
+      else if (side === 'right') {
+        x = anchor.left
+        y = cy - h / 2
+      }
+      else {
+        x = cx - w / 2
+        y = anchor.top
+      }
+    }
+  }
+  else {
+    const ar = { left: anchor.left, top: anchor.top, right: anchor.left + anchor.width, bottom: anchor.top + anchor.height }
+    side = input.side
+    if (side === 'bottom' && ar.bottom + gap + h > vh - MARGIN && ar.top - gap - h >= MARGIN)
+      side = 'top'
+    else if (side === 'top' && ar.top - gap - h < MARGIN && ar.bottom + gap + h <= vh - MARGIN)
+      side = 'bottom'
+    else if (side === 'right' && ar.right + gap + w > vw - MARGIN && ar.left - gap - w >= MARGIN)
+      side = 'left'
+    else if (side === 'left' && ar.left - gap - w < MARGIN && ar.right + gap + w <= vw - MARGIN)
+      side = 'right'
+    if (side === 'bottom' || side === 'top') {
+      const alignX = align === 'start' ? ar.left : align === 'end' ? ar.right - w : ar.left + anchor.width / 2 - w / 2
+      x = alignX
+      y = side === 'bottom' ? ar.bottom + gap : ar.top - gap - h
+    }
+    else {
+      const alignY = align === 'start' ? ar.top : align === 'end' ? ar.bottom - h : ar.top + anchor.height / 2 - h / 2
+      x = side === 'right' ? ar.right + gap : ar.left - gap - w
+      y = alignY
+    }
+  }
+
+  return {
+    x: Math.min(Math.max(x, MARGIN), Math.max(MARGIN, vw - MARGIN - w)),
+    y: Math.min(Math.max(y, MARGIN), Math.max(MARGIN, vh - MARGIN - h)),
+    side,
+  }
+}
 
 /**
  * 计算浮层相对锚点的位置：默认贴着锚点摆放，空间不够时翻到另一侧，并限制在视口内。
@@ -50,68 +156,20 @@ export function usePopupPosition(options: {
     if (!a || !c)
       return
     const ar = a.getBoundingClientRect()
-    const w = c.offsetWidth
-    const h = c.offsetHeight
-    const vw = document.documentElement.clientWidth
-    const vh = document.documentElement.clientHeight
-    const gap = options.sideOffset()
-    const over = options.over()
-
-    if (over) {
-      const cx = ar.left + ar.width / 2
-      const cy = ar.top + ar.height / 2
-      const wanted = options.side()
-      if (over === 'center') {
-        side.value = 'bottom'
-        x.value = cx - w / 2
-        y.value = cy - h / 2
-      }
-      else {
-        side.value = wanted
-        if (wanted === 'top') {
-          x.value = cx - w / 2
-          y.value = ar.bottom - h
-        }
-        else if (wanted === 'left') {
-          x.value = ar.right - w
-          y.value = cy - h / 2
-        }
-        else if (wanted === 'right') {
-          x.value = ar.left
-          y.value = cy - h / 2
-        }
-        else {
-          x.value = cx - w / 2
-          y.value = ar.top
-        }
-      }
-    }
-    else {
-      let next = options.side()
-      if (next === 'bottom' && ar.bottom + gap + h > vh - MARGIN && ar.top - gap - h >= MARGIN)
-        next = 'top'
-      else if (next === 'top' && ar.top - gap - h < MARGIN && ar.bottom + gap + h <= vh - MARGIN)
-        next = 'bottom'
-      else if (next === 'right' && ar.right + gap + w > vw - MARGIN && ar.left - gap - w >= MARGIN)
-        next = 'left'
-      else if (next === 'left' && ar.left - gap - w < MARGIN && ar.right + gap + w <= vw - MARGIN)
-        next = 'right'
-      side.value = next
-      const align = options.align()
-      if (next === 'bottom' || next === 'top') {
-        const alignX = align === 'start' ? ar.left : align === 'end' ? ar.right - w : ar.left + ar.width / 2 - w / 2
-        x.value = alignX
-        y.value = next === 'bottom' ? ar.bottom + gap : ar.top - gap - h
-      }
-      else {
-        const alignY = align === 'start' ? ar.top : align === 'end' ? ar.bottom - h : ar.top + ar.height / 2 - h / 2
-        x.value = next === 'right' ? ar.right + gap : ar.left - gap - w
-        y.value = alignY
-      }
-    }
-
-    x.value = Math.min(Math.max(x.value, MARGIN), Math.max(MARGIN, vw - MARGIN - w))
-    y.value = Math.min(Math.max(y.value, MARGIN), Math.max(MARGIN, vh - MARGIN - h))
+    const placed = placePopup({
+      anchor: { left: ar.left, top: ar.top, width: ar.width, height: ar.height },
+      w: c.offsetWidth,
+      h: c.offsetHeight,
+      vw: document.documentElement.clientWidth,
+      vh: document.documentElement.clientHeight,
+      side: options.side(),
+      align: options.align(),
+      gap: options.sideOffset(),
+      over: options.over(),
+    })
+    side.value = placed.side
+    x.value = placed.x
+    y.value = placed.y
   }
 
   const schedule = () => {

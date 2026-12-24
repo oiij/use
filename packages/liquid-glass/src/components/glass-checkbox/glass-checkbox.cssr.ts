@@ -44,7 +44,7 @@ export function glassCheckboxCssr() {
       pointerEvents: 'none',
     }),
     c('.lg-checkbox__control:has(.lg-checkbox__input:focus-visible)', {
-      outline: '2px solid #3291ff',
+      outline: '2px solid var(--lg-focus, #3291ff)',
       outlineOffset: '2px',
     }),
     c('.lg-checkbox__body', {

@@ -64,7 +64,10 @@ export function useGlassCanvas(spec: () => GlassViewSpec, options?: {
     }
     void import('./glass/runtime')
       .then(({ getGlassRuntime }) => getGlassRuntime())
-      .then(runtime => runtime.createView(canvas, withBackdrop))
+      // 上下文被收回且迟迟不回时把画布藏起来，露出控件自己的 CSS 外观，而不是留一张冻住的旧画面。
+      .then(runtime => runtime.createView(canvas, withBackdrop, (gone) => {
+        canvas.style.visibility = gone ? 'hidden' : ''
+      }))
       .then((view) => {
         if (disposed) {
           view.dispose()
