@@ -5,6 +5,7 @@ import { ref } from 'vue'
 const view = ref('day')
 const density = ref('comfortable')
 const frozen = ref('a')
+const plain = ref('a')
 
 const views = [
   { value: 'day', label: 'Day' },
@@ -81,6 +82,26 @@ const frozenItems = [
           <span class="gl-lens-demo__label">{{ item.label }}</span>
         </button>
       </div>
+
+      <div class="gl-lens-demo__bar" role="radiogroup" aria-label="不折射页面背景" data-glass-host>
+        <GlassLens :value="plain" :backdrop="false" />
+        <button
+          v-for="item in frozenItems"
+          :key="item.value"
+          type="button"
+          role="radio"
+          :aria-checked="plain === item.value"
+          class="gl-lens-demo__option"
+          @click="plain = item.value"
+        >
+          <span v-if="plain === item.value" data-glass-highlight class="gl-lens-demo__highlight" />
+          <span class="gl-lens-demo__label">{{ item.label }}</span>
+        </button>
+      </div>
+
+      <p class="gl-lens-demo__hint">
+        <code>backdrop=false</code>：不把页面画进折射层，只折射容器里的内容与表面色——省一次整页快照。
+      </p>
     </div>
   </div>
 </template>
@@ -206,6 +227,27 @@ const frozenItems = [
 .gl-lens-demo__label {
   position: relative;
   z-index: 20;
+}
+
+.gl-lens-demo__hint {
+  margin: 0;
+  font-size: 12px;
+  color: #52525b;
+}
+
+.dark .gl-lens-demo__hint {
+  color: #a1a1aa;
+}
+
+.gl-lens-demo__hint code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.06);
+  font-size: 11px;
+}
+
+.dark .gl-lens-demo__hint code {
+  background: rgb(255 255 255 / 0.12);
 }
 
 /* 镜片在画时隐藏扁平高亮；清透移动期间选中标签按未选中颜色绘制 */

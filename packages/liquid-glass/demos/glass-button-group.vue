@@ -11,7 +11,7 @@ import {
   <div class="gbg-demo flex flex-col items-center gap-10 overflow-hidden rounded-3xl p-10">
     <!-- 图标项：悬停或键盘聚焦时展开词 -->
     <div class="flex flex-col items-center gap-3">
-      <span class="text-xs font-medium tracking-wide text-neutral-500">图标 + 展开词</span>
+      <span class="text-xs text-neutral-500 font-medium tracking-wide">图标 + 展开词</span>
       <GlassButtonGroup>
         <GlassButtonGroupItem reveal="归档">
           <span aria-hidden="true">📦</span>
@@ -29,7 +29,7 @@ import {
 
     <!-- 纯文字项 -->
     <div class="flex flex-col items-center gap-3">
-      <span class="text-xs font-medium tracking-wide text-neutral-500">清透外观 + 文字项</span>
+      <span class="text-xs text-neutral-500 font-medium tracking-wide">清透外观 + 文字项</span>
       <GlassButtonGroup material="clear">
         <GlassButtonGroupItem>复制</GlassButtonGroupItem>
         <GlassButtonGroupItem>粘贴</GlassButtonGroupItem>
@@ -62,7 +62,7 @@ import {
     <!-- 纵排 -->
     <div class="flex flex-wrap items-center justify-center gap-10">
       <div class="flex flex-col items-center gap-3">
-        <span class="text-xs font-medium tracking-wide text-neutral-500">纵排</span>
+        <span class="text-xs text-neutral-500 font-medium tracking-wide">纵排</span>
         <GlassButtonGroup orientation="vertical" size="sm">
           <GlassButtonGroupItem>上一页</GlassButtonGroupItem>
           <GlassButtonGroupSeparator />
@@ -71,7 +71,7 @@ import {
       </div>
 
       <div class="flex flex-col items-center gap-3">
-        <span class="text-xs font-medium tracking-wide text-neutral-500">组中组（bare 外层）</span>
+        <span class="text-xs text-neutral-500 font-medium tracking-wide">组中组（bare 外层）</span>
         <GlassButtonGroup bare>
           <GlassButtonGroup size="sm">
             <GlassButtonGroupItem reveal="加粗">
@@ -88,7 +88,7 @@ import {
       </div>
 
       <div class="flex flex-col items-center gap-3">
-        <span class="text-xs font-medium tracking-wide text-neutral-500">禁用整组</span>
+        <span class="text-xs text-neutral-500 font-medium tracking-wide">禁用整组</span>
         <GlassButtonGroup size="sm" disabled>
           <GlassButtonGroupItem>保存</GlassButtonGroupItem>
           <GlassButtonGroupItem>发布</GlassButtonGroupItem>
@@ -98,7 +98,7 @@ import {
 
     <!-- 作为链接 -->
     <div class="flex flex-col items-center gap-3">
-      <span class="text-xs font-medium tracking-wide text-neutral-500">链接项</span>
+      <span class="text-xs text-neutral-500 font-medium tracking-wide">链接项</span>
       <GlassButtonGroup size="sm" material="clear">
         <GlassButtonGroupItem tag="a" href="#glassbuttongroup">
           文档
@@ -107,6 +107,29 @@ import {
           GitHub
         </GlassButtonGroupItem>
       </GlassButtonGroup>
+    </div>
+
+    <!-- 三表面 + 底色深度 + 到头不循环 + 快节奏 -->
+    <div class="flex flex-col items-center gap-3">
+      <span class="text-xs text-neutral-500 font-medium tracking-wide">表面 / 底色 / 不循环 / 快节奏</span>
+      <div class="flex flex-wrap items-center justify-center gap-6">
+        <GlassButtonGroup surface="frosted">
+          <GlassButtonGroupItem>磨砂</GlassButtonGroupItem>
+          <GlassButtonGroupItem>表面</GlassButtonGroupItem>
+        </GlassButtonGroup>
+        <GlassButtonGroup surface="hybrid">
+          <GlassButtonGroupItem>混合</GlassButtonGroupItem>
+          <GlassButtonGroupItem>表面</GlassButtonGroupItem>
+        </GlassButtonGroup>
+        <GlassButtonGroup material="tinted" :tint="0.32">
+          <GlassButtonGroupItem>低底色</GlassButtonGroupItem>
+          <GlassButtonGroupItem>0.32</GlassButtonGroupItem>
+        </GlassButtonGroup>
+        <GlassButtonGroup :loop="false" tempo="quick">
+          <GlassButtonGroupItem>到头停</GlassButtonGroupItem>
+          <GlassButtonGroupItem>不循环</GlassButtonGroupItem>
+        </GlassButtonGroup>
+      </div>
     </div>
   </div>
 </template>

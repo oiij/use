@@ -18,7 +18,7 @@ const pulses = ref(0)
     <div class="gl-demo__stage">
       <div
         data-glass-host
-        class="relative inline-flex h-12 items-center justify-center rounded-full border border-black/10 bg-white/60 px-6 text-sm font-semibold text-neutral-900 shadow-sm backdrop-blur-md"
+        class="relative h-12 inline-flex items-center justify-center border border-black/10 rounded-full bg-white/60 px-6 text-sm text-neutral-900 font-semibold shadow-sm backdrop-blur-md"
       >
         <GlassLayer material="clear" />
         <span class="relative">直接使用 GlassLayer</span>
@@ -26,7 +26,7 @@ const pulses = ref(0)
 
       <div
         data-glass-host
-        class="relative inline-flex h-12 items-center justify-center rounded-full border border-black/10 bg-white/60 px-6 text-sm font-semibold text-neutral-900 shadow-sm backdrop-blur-md"
+        class="relative h-12 inline-flex items-center justify-center border border-black/10 rounded-full bg-white/60 px-6 text-sm text-neutral-900 font-semibold shadow-sm backdrop-blur-md"
       >
         <GlassLayer material="clear" :disabled="disabled" :swell="swell" />
         <span class="relative">{{ disabled ? 'CSS 回退外观' : '玻璃外观' }}</span>
@@ -34,7 +34,7 @@ const pulses = ref(0)
 
       <div
         data-glass-host
-        class="relative inline-flex h-12 items-center justify-center rounded-full border border-black/10 bg-white/60 px-6 text-sm font-semibold text-neutral-900 shadow-sm backdrop-blur-md"
+        class="relative h-12 inline-flex items-center justify-center border border-black/10 rounded-full bg-white/60 px-6 text-sm text-neutral-900 font-semibold shadow-sm backdrop-blur-md"
       >
         <GlassLayer material="clear" :pulse="pulses" />
         <span class="relative">脉动 {{ pulses }}</span>

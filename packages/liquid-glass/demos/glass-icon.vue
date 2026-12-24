@@ -8,6 +8,16 @@ import { GlassIcon, iconNames } from '@oiij/liquid-glass'
       <GlassIcon :name="name" :size="22" />
       <span class="gi-demo__name">{{ name }}</span>
     </div>
+
+    <!-- 同一批图标换笔画粗细：strokeWidth 越小越细，越大越实。 -->
+    <div class="gi-demo__item">
+      <GlassIcon name="check" :size="22" :stroke-width="1" />
+      <span class="gi-demo__name">stroke 1</span>
+    </div>
+    <div class="gi-demo__item">
+      <GlassIcon name="check" :size="22" :stroke-width="3" />
+      <span class="gi-demo__name">stroke 3</span>
+    </div>
   </div>
 </template>
 

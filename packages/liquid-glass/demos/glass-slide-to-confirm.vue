@@ -51,7 +51,11 @@ function onError(error: unknown) {
             pending-label="发送中"
             success-label="已发送"
             :reset-after="1800"
-          />
+          >
+            <template #icon>
+              <span aria-hidden="true">✈</span>
+            </template>
+          </GlassSlideToConfirm>
           <span class="gsc-demo__hint">{{ sent ? `已确认 ${sent} 次` : '拖到末端，或用键盘 End / 长按空格' }}</span>
         </div>
       </div>

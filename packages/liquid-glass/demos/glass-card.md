@@ -31,7 +31,9 @@ import { GlassCard } from '@oiij/liquid-glass'
 | `tint`     | `number`              | `0.85`  | 清透玻璃的底色覆盖程度（0–1）         |
 | `blur`     | `number`              | `3`     | 背景磨砂程度，单位 px；`0` 表示不磨砂 |
 | `live`     | `boolean`             | `false` | 卡片后有内容移动时逐帧重绘背景        |
+| `adaptive` | `boolean`             | `false` | 仅在 `material="clear"` 时生效：按背后画面的亮度与细节自动调实度与文字色 |
 | `optics`   | `GlassOptics`         | -       | 微调玻璃：底色、描边、弯曲、光与阴影  |
+| `surface` | `'frosted' \| 'hybrid' \| 'clear'` | - | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 
 ## Slots
 

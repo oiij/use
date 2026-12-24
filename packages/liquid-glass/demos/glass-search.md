@@ -83,6 +83,7 @@ type GlassSearchLayer = {
 | `blur`         | `number`                   | `3.5`        | 清透玻璃的磨砂程度（px）                                      |
 | `optics`       | `GlassOptics`              | —            | 微调玻璃：底色、描边、磨砂、弯曲、光与阴影                    |
 | `tempo`        | `'default' \| 'quick'`     | —            | `quick`：250ms 开 / 200ms 关，不传跟随页面（`setGlassTempo`） |
+| `surface` | `'frosted' \| 'hybrid' \| 'clear'` | - | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 
 宽度是使用方的事：没传 `w-*` 或 `max-w-full` 时默认 `20rem`。组件在页面里始终只占 48px 高，展开的结果绝对定位压在页面内容之上（`z-index: 20`），所以展开不会推动下面的内容。
 

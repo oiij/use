@@ -35,6 +35,7 @@ import {
 | `orientation` | `'horizontal' \| 'vertical'` | `horizontal` | 排列方向                      |
 | `size`        | `'sm' \| 'md' \| 'lg'`       | `md`         | 组内元素高度 28 / 32 / 40 px  |
 | `material`    | `'clear' \| 'tinted'`        | `tinted`     | 玻璃外观                      |
+| `surface`     | `'frosted' \| 'hybrid' \| 'clear'` | -      | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 | `tint`        | `number`                     | -            | 着色玻璃的底色覆盖程度（0–1） |
 | `disabled`    | `boolean`                    | `false`      | 禁用组内全部元素              |
 | `loop`        | `boolean`                    | `true`       | 方向键到头时是否循环          |

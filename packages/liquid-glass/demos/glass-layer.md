@@ -51,7 +51,12 @@ import { GlassLayer } from '@oiij/liquid-glass'
 | `pulseHold`  | `number`                                                     | `0.16`  | 脉动保持时间，单位秒                       |
 | `pull`       | `boolean`                                                    | `true`  | 按住拖动时玻璃是否跟随指针                 |
 | `restHeight` | `number`                                                     | -       | 按指定高度计算明暗，用于会生长的玻璃       |
-| `optics`     | `GlassOptics`                                                | -       | 微调玻璃                                   |
+| `optics`     | `GlassOptics`                                                | -       | 微调玻璃；其中 `frame`（没有面时把边勾成一条线）与 `overText`（背后有字时自动加实到 `tint: 0.85`、`blur: 3`）默认都关 |
+| `surface`    | `'liquid' \| 'frosted' \| 'hybrid' \| 'clear'`               | `liquid` | 用哪套玻璃，只在 `material: 'clear'` 时生效 |
+| `darkSurface`| `'liquid' \| 'frosted' \| 'hybrid' \| 'clear'`               | 同 `surface` | 深色页上换成这套                      |
+| `look`       | `GlassLook`                                                  | -       | `frosted` 与 `clear` 的磨砂程度与染色      |
+| `floating`   | `boolean`                                                    | `false` | 浮在页面之上（标签栏）：投影更深           |
+| `flash`      | `number`                                                     | -       | 0–1，玻璃闪一下：标签栏切页时用            |
 
 ## 命令式工具
 

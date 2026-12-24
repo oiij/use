@@ -5,7 +5,7 @@ import {
   GlassDropdownMenuSeparator,
   GlassPopupText,
 } from '@oiij/liquid-glass'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 type Action = { icon: string, label: string }
 
@@ -16,6 +16,15 @@ const actions: Action[] = [
 ]
 
 const picked = ref('还没有选择')
+const disabled = ref(false)
+const showDefault = ref(false)
+
+/** 先卸再挂，让 `default-open` 重新读一次初值。 */
+async function remountDefault() {
+  showDefault.value = false
+  await nextTick()
+  showDefault.value = true
+}
 
 function pick(label: string) {
   picked.value = label
@@ -84,6 +93,60 @@ function pick(label: string) {
         </GlassDropdownMenu>
       </div>
 
+      <div class="dd-demo__row">
+        <!-- 非受控初值：挂载那一刻就展开一次。默认不在一进页面就开（会抢焦点），
+             改成按一下重挂载，看 default-open 的效果。 -->
+        <button class="lg-popup__trigger" type="button" @click="remountDefault">
+          {{ showDefault ? '再挂载一次' : '挂载并默认展开' }}
+        </button>
+        <GlassDropdownMenu v-if="showDefault" default-open align="start">
+          <template #trigger="{ attrs }">
+            <button v-bind="attrs" type="button" class="lg-popup__trigger">
+              初始展开
+            </button>
+          </template>
+
+          <template #default>
+            <GlassDropdownMenuItem :index="0" @click="pick('来自初始展开')">
+              这条菜单一挂载就是开的
+            </GlassDropdownMenuItem>
+          </template>
+        </GlassDropdownMenu>
+
+        <!-- over="edge"：面板贴着触发器内侧边缘长出，placement="right" 让它往右展开；
+             边模式下不用 sideOffset，tempo="quick" 走更快的时长。 -->
+        <GlassDropdownMenu
+          over="edge"
+          placement="right"
+          tempo="quick"
+          content-class="dd-demo__menu"
+          :disabled="disabled"
+        >
+          <template #trigger="{ attrs }">
+            <button v-bind="attrs" type="button" class="lg-popup__trigger">
+              贴右侧
+            </button>
+          </template>
+
+          <template #default>
+            <GlassDropdownMenuItem
+              v-for="(action, index) in actions"
+              :key="action.label"
+              :index="index"
+              @click="pick(action.label)"
+            >
+              <span aria-hidden="true">{{ action.icon }}</span>
+              {{ action.label }}
+            </GlassDropdownMenuItem>
+          </template>
+        </GlassDropdownMenu>
+
+        <label class="dd-demo__check">
+          <input v-model="disabled" type="checkbox">
+          禁用「贴右侧」
+        </label>
+      </div>
+
       <p class="dd-demo__hint">
         已选择：{{ picked }}
       </p>
@@ -150,5 +213,22 @@ function pick(label: string) {
 
 .dark .dd-demo__hint {
   color: #a1a1aa;
+}
+
+.dd-demo__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #52525b;
+  cursor: pointer;
+}
+
+.dark .dd-demo__check {
+  color: #a1a1aa;
+}
+
+.dd-demo__menu {
+  min-width: 160px;
 }
 </style>

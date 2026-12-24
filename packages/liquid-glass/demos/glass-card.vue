@@ -3,6 +3,8 @@ import { GlassCard } from '@oiij/liquid-glass'
 import { ref } from 'vue'
 
 const light = ref(true)
+/** 打开后多给一层 optics：饱和与镜像拉高，玻璃更「艳」 */
+const rich = ref(false)
 </script>
 
 <template>
@@ -14,6 +16,9 @@ const light = ref(true)
     </div>
 
     <div class="gc-demo__toolbar">
+      <button class="gc-demo__toggle" type="button" @click="rich = !rich">
+        {{ rich ? '恢复默认光学' : '加强光学' }}
+      </button>
       <button class="gc-demo__toggle" type="button" @click="light = !light">
         {{ light ? '切换暗色背景' : '切换亮色背景' }}
       </button>
@@ -53,6 +58,62 @@ const light = ref(true)
         </h3>
         <p class="m-0 text-sm leading-6 opacity-70">
           <code>live</code> 开启后，背后有动画时逐帧重绘背景。
+        </p>
+      </GlassCard>
+
+      <!-- 自适应：玻璃自己读背后画面的亮度/细节，实度与文字色跟着走。
+           在亮背景上更透，压到彩块/深色上自动加实度并把字换成浅色。 -->
+      <GlassCard
+        :key="`d-${light}`"
+        class="gc-demo__card w-72 p-5"
+        material="clear"
+        adaptive
+      >
+        <p class="mb-1 mt-0 text-xs tracking-[0.22em] uppercase opacity-60">
+          Adaptive
+        </p>
+        <h3 class="mb-2 mt-0 text-xl font-semibold">
+          自适应玻璃
+        </h3>
+        <p class="m-0 text-sm leading-6 opacity-70">
+          <code>material="clear" + adaptive</code>，实度与字色按背后画面自动调。
+        </p>
+      </GlassCard>
+
+      <!-- 三表面：frosted 是柔和发白的磨砂，hybrid 在它之上再加一层随指针走的光。
+           look.amount 调磨砂程度，look.color 给玻璃染色（只对 frosted / clear 生效）。 -->
+      <GlassCard
+        :key="`e-${light}`"
+        class="gc-demo__card w-72 p-5"
+        surface="frosted"
+        :look="{ amount: 0.72 }"
+      >
+        <p class="mb-1 mt-0 text-xs tracking-[0.22em] uppercase opacity-60">
+          Frosted
+        </p>
+        <h3 class="mb-2 mt-0 text-xl font-semibold">
+          磨砂面
+        </h3>
+        <p class="m-0 text-sm leading-6 opacity-70">
+          <code>surface="frosted"</code> + <code>look.amount=0.72</code>，更糊更平，背后朝白偏。
+        </p>
+      </GlassCard>
+
+      <GlassCard
+        :key="`f-${light}-${rich}`"
+        class="gc-demo__card w-72 p-5"
+        surface="frosted"
+        :look="{ amount: 0.2, color: 'rgb(56 189 248 / 0.55)' }"
+        :optics="rich ? { saturation: 2.4, mirror: 0.5 } : undefined"
+      >
+        <p class="mb-1 mt-0 text-xs tracking-[0.22em] uppercase opacity-60">
+          Tinted
+        </p>
+        <h3 class="mb-2 mt-0 text-xl font-semibold">
+          染色玻璃
+        </h3>
+        <p class="m-0 text-sm leading-6 opacity-70">
+          <code>look.color</code> 染色、<code>look.amount=0.2</code> 留出清透；<code>optics</code> 可再压一层饱和与镜像。
         </p>
       </GlassCard>
     </div>

@@ -128,6 +128,7 @@ if (ok)
 | `preventScroll`       | `boolean`                               | `true`    | 打开期间锁住页面滚动                                                  |
 | `initialFocus`        | `string \| (() => HTMLElement \| null)` | -         | 初始焦点；不传时取 `[data-autofocus]`、首个可聚焦元素，最后是面板本身 |
 | `restoreFocus`        | `boolean`                               | `true`    | 关闭后把焦点还给打开前的元素                                          |
+| `surface` | `'frosted' \| 'hybrid' \| 'clear'` | - | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 
 ## Events
 

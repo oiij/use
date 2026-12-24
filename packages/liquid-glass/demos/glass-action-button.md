@@ -95,6 +95,7 @@ async function publish() {
 | `sweep`        | `boolean \| GlassActionSweep`     | `false`  | 成功时整页转场；`true` 用默认设置，或给出具体参数      |
 | `disabled`     | `boolean`                         | `false`  | 禁用                                                   |
 | `type`         | `'button' \| 'submit' \| 'reset'` | `button` | 按钮类型                                               |
+| `surface` | `'frosted' \| 'hybrid' \| 'clear'` | - | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 
 ## Slots
 

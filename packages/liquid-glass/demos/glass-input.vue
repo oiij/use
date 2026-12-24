@@ -8,6 +8,7 @@ const small = ref('')
 const medium = ref('hollis@example.com')
 const large = ref('')
 const disabled = ref('不可编辑')
+const code = ref('')
 </script>
 
 <template>
@@ -56,9 +57,23 @@ const disabled = ref('不可编辑')
         v-model:value="disabled"
         disabled
         material="tinted"
-        class="bg-sky-500/60 text-white"
+        class="bg-sky-500/25 text-sky-950"
         aria-label="禁用示例"
       />
+
+      <!-- 校验气泡：`match` 指向原生约束（这里 required 未填 → valueMissing），
+           失焦或输入时浮起，2 秒后自己飞走；改对就立刻收回。 -->
+      <GlassInput
+        v-model:value="code"
+        required
+        match="valueMissing"
+        placeholder="优惠码（必填）"
+        aria-label="优惠码"
+      >
+        <template #error>
+          优惠码不能为空
+        </template>
+      </GlassInput>
     </div>
   </div>
 </template>

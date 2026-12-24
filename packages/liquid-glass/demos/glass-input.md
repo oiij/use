@@ -59,6 +59,9 @@ const email = ref('')
 | `disabled`     | `boolean`              | `false`   | 禁用                          |
 | `readonly`     | `boolean`              | `false`   | 只读                          |
 | `inputClass`   | `string`               | -         | 传给内部 `<input>` 的类名     |
+| `match`        | `string \| boolean`    | -         | 校验提示挂到哪条原生约束上：约束名（如 `'valueMissing'`）或 `true`（任何不合法）；不传则没有气泡，写了就自动接上 `aria-describedby` |
+| `hideAfter`    | `number`               | `2000`    | 气泡浮起后停留多久自动飞走（ms）；`0` 表示一直留着 |
+| `surface` | `'frosted' \| 'hybrid' \| 'clear'` | - | 用哪套玻璃；不写是本引擎的清透玻璃（`liquid`） |
 
 未传入 `w-*` 或 `max-w-full` 时，宽度默认 `18rem`，并限制 `max-width: 100%`。
 

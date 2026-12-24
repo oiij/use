@@ -72,7 +72,7 @@ function toggleTheme() {
       </GlassCard>
 
       <GlassCard :key="`b-${light}`" class="lg-demo__card w-64 p-5" :tint="0.35" :blur="0">
-        <p class="mt-0 mb-2 text-sm font-semibold">
+        <p class="mb-2 mt-0 text-sm font-semibold">
           更清的玻璃
         </p>
         <p class="m-0 text-xs leading-5 opacity-70">

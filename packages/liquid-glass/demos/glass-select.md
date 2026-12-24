@@ -43,6 +43,8 @@ const value = ref<string | null>(null)
 | `sideOffset`   | `number`                                 | `12`       | 列表与触发器的间距（px） |
 | `tempo`        | `'default' \| 'quick'`                   | -          | 局部快慢，不传时跟随页面 |
 | `contentClass` | `string`                                 | -          | 列表容器的附加类名       |
+| `search`       | `string`                                 | -          | 传了就有搜索框，值即 placeholder 与无障碍名称 |
+| `empty`        | `string`                                 | `'无匹配项'` | 搜索零命中时的文案     |
 
 ### GlassSelectOption
 
