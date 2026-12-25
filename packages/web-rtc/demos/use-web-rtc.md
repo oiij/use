@@ -40,7 +40,7 @@ npx web-rtc-server
 # 默认监听 http://localhost:4100，WebSocket 路径 /ws
 ```
 
-支持环境变量 `RTC_PORT`、`RTC_HOST`、`RTC_PATH`，并提供 `GET /health`、`GET /peers` 两个查询接口。`GET /peers` 返回在线标识数组，可直接用来做「拨号列表」，无需让用户手输 ID：
+支持环境变量 `RTC_PORT`、`RTC_HOST`、`RTC_PATH`、`RTC_CORS`，并提供 `GET /health`、`GET /peers` 两个查询接口。`GET /peers` 返回在线标识数组，可直接用来做「拨号列表」，无需让用户手输 ID：
 
 ```ts
 // ws://localhost:4100/ws -> http://localhost:4100/peers
@@ -48,6 +48,8 @@ const response = await fetch('http://localhost:4100/peers')
 const keys: string[] = await response.json()
 const others = keys.filter(key => key !== id.value)
 ```
+
+> 示例页（5173）与信令服务（4100）不同源，这两个接口默认返回 `Access-Control-Allow-Origin: *` 并支持 `OPTIONS` 预检，所以 `fetch` 能直接拿到数据；要限定来源时传 `cors: 'https://your-site.com'` 或设置 `RTC_CORS`。
 
 ```ts
 import { createRtcServer } from '@oiij/web-rtc/server'
@@ -271,6 +273,62 @@ function connectTo(targetId) {
 </template>
 ```
 
+### 一对多（mesh）
+
+每个对端一条独立连接，因此「一对多」= 一次采集 + 多条连接。示例页的「一对多（mesh）」标签页就是这段逻辑：填目标 ID（或点「加入全部在线」）→ 呼叫全部 → 每路一个 video；挂断走 `closeAll()`。
+
+```vue
+<script setup>
+import { useWebRTC } from '@oiij/web-rtc'
+import { ref } from 'vue'
+
+const targets = ref('peer-1, peer-2')
+const { remoteStreams, connectStreamAll, connectAll, closeAll } = useWebRTC('ws://localhost:4100/ws')
+
+const videos = new Map<string, HTMLVideoElement>()
+function setVideo(key: string, el: Element | null) {
+  if (!(el instanceof HTMLVideoElement)) {
+    videos.delete(key)
+    return
+  }
+  videos.set(key, el)
+  const stream = remoteStreams.value.get(key)
+  if (stream) {
+    el.srcObject = stream
+  }
+}
+
+async function callAll() {
+  const keys = targets.value.split(/[\s,，、]+/).filter(Boolean)
+  const local = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+  const { streams, failed } = await connectStreamAll(keys, local)
+  connectAll([...streams.keys()], { label: 'chat' })
+  console.warn('未接通：', failed.map(item => item.key))
+}
+</script>
+
+<template>
+  <button @click="callAll">
+    呼叫全部
+  </button>
+  <button @click="closeAll()">
+    挂断全部
+  </button>
+  <div v-for="key in [...remoteStreams.keys()]" :key="key">
+    <video :ref="el => setVideo(key, el)" autoplay playsinline />
+    <span>{{ key }}</span>
+  </div>
+</template>
+```
+
+| 关注点 | 说明 |
+| --- | --- |
+| 单路失败 | `connectStreamAll` 不 reject，失败项进 `failed` 并触发 `onError`，其它路照常接通 |
+| 重复调用 | 同一条流挂多次只 `addTrack` 一次（按 track 去重），呼叫/接听可复用同一段逻辑 |
+| 远端流管理 | `remoteStreams` 是按 key 索引的 `Map`，`close(key)` / 对端 `bye` 后自动移除 |
+| 规模 | mesh 拓扑：N 路 = N 条上行，建议 `N ≤ 4`；更大规模要换 SFU 或 simulcast 分层 |
+| 数据广播 | `connectAll(keys)` 拿到每条通道，或使用 `broadcast(data)` 群发（通道未 open 会被跳过） |
+
 ### 自定义信令通道
 
 ```ts
@@ -333,11 +391,15 @@ connect('peer-1')
 | `status`                               | `Ref<Status>`                 | 整体状态                               |
 | `peers`                                | `ComputedRef<RtcPeerState[]>` | 全部对端状态                           |
 | `connected`                            | `ComputedRef<string[]>`       | 已连通的对端标识列表                   |
+| `remoteStreams`                        | `ComputedRef<Map<string, MediaStream>>` | 各对端远端流，对端关闭后自动移除 |
 | `connect(key, options?)`               | `Function`                    | 建立数据通道                           |
 | `connectStream(key, stream, options?)` | `Function`                    | 建立媒体流连接，超时或关闭时 reject；远端流已到达时补挂本地流并立即返回该流 |
+| `connectStreamAll(keys, stream, options?)` | `Function`                | 一对多接通，返回 `{ streams, failed }`，单路失败不影响其它路且不 reject |
+| `connectAll(keys, options?)`           | `Function`                    | 一对多建数据通道，返回按对端索引的通道 Map |
 | `send(key, data)`                      | `Function`                    | 向指定对端发送数据                     |
 | `broadcast(data)`                      | `Function`                    | 向所有对端广播数据                     |
-| `close(key)`                           | `Function`                    | 关闭指定对端，并 reject 未决的媒体流等待 |
+| `close(key)`                           | `Function`                    | 先发 `bye` 再关闭指定对端，并 reject 未决的媒体流等待 |
+| `closeAll(keys?)`                      | `Function`                    | 批量关闭对端，省略参数时关闭全部（保留信令连接） |
 | `connectSignaling()`                   | `Function`                    | 手动建立（或重建）信令连接，`autoConnect: false` 时使用 |
 | `destroy()`                            | `Function`                    | 销毁全部连接并关闭信令通道             |
 | `onReady(callback)`                    | `Function`                    | 信令注册完成                           |

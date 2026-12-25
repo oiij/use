@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import { useWebRTC } from '@oiij/web-rtc'
-import { NButton, NCard, NFlex, NInput, NInputGroup, NInputGroupLabel, NSwitch, NTag } from 'naive-ui'
-import { computed, onUnmounted, ref } from 'vue'
+import { NButton, NCard, NFlex, NInput, NInputGroup, NInputGroupLabel, NSwitch, NTab, NTabs, NTag } from 'naive-ui'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
 const DEFAULT_SIGNALING_URL = 'ws://localhost:4100/ws'
 
@@ -17,16 +18,30 @@ const micOn = ref(true)
 const cameraOn = ref(true)
 const localVideo = ref<HTMLVideoElement>()
 const remoteVideo = ref<HTMLVideoElement>()
+/** 通话模式：一对一 / 一对多（mesh） */
+const mode = ref<'single' | 'mesh'>('single')
+const meshTargets = ref('')
+const meshState = ref<'idle' | 'connecting' | 'in-call'>('idle')
+const MESH_NOTES = [
+  '同一份本地流会挂到每一条连接：N 路就是 N 条上行，属于 mesh 拓扑，没有服务端混流',
+  '一路失败不影响其它路：失败原因走 onError 事件，也在 connectStreamAll 的 failed 里',
+  '所有对端共用一个信令连接；「挂断全部」等价于 closeAll()，只关点对点连接',
+  '规模建议 N ≤ 4，再往上要换 SFU 或做 simulcast 码率分层',
+].join('\n')
 
 // 信令地址做成响应式：改地址会重建连接，本端 ID 由服务端重新下发
 const {
   id,
   status,
   peers,
+  remoteStreams,
   connect,
   connectStream,
+  connectStreamAll,
+  connectAll,
   send,
   close,
+  closeAll,
   destroy,
   onReady,
   onChannel,
@@ -38,6 +53,11 @@ const {
 let localStream: MediaStream | undefined
 /** 正在接听的对端，避免音视频两条轨先后到达时重复接听 */
 const answering = new Set<string>()
+/** 本端主动发起的对端，收到媒体轨时不再走「自动接听」 */
+const outgoing = new Set<string>()
+/** 一对多场景下每一路 video 元素，用于把远端流贴上去 */
+const meshVideos = new Map<string, HTMLVideoElement>()
+const meshKeys = computed(() => [...remoteStreams.value.keys()])
 
 function log(text: string) {
   logs.value.unshift(text)
@@ -119,6 +139,7 @@ async function call(key: string) {
   }
   remoteKey.value = key
   callState.value = 'calling'
+  outgoing.add(key)
   try {
     const local = await ensureLocalStream()
     connect(key, { label: 'chat' })
@@ -134,6 +155,9 @@ async function call(key: string) {
     close(key)
     stopLocalStream()
     resetCall()
+  }
+  finally {
+    outgoing.delete(key)
   }
 }
 
@@ -174,6 +198,105 @@ function hangUp() {
   resetCall()
 }
 
+/** 把「输入框里的 ID 列表」和「在线对端」解析成去重后的目标列表 */
+function resolveMeshTargets(extra: string[] = []): string[] {
+  const typed = meshTargets.value.split(/[\s,，、]+/)
+  return [...new Set([...typed, ...extra].map(key => key.trim()).filter(key => key && key !== id.value))]
+}
+
+function joinOnlinePeers() {
+  meshTargets.value = resolveMeshTargets(onlinePeers.value).join(', ')
+}
+
+/** 把某一路 video 元素登记下来并贴上已有远端流 */
+function setMeshVideo(key: string, el: Element | ComponentPublicInstance | null) {
+  if (!(el instanceof HTMLVideoElement)) {
+    meshVideos.delete(key)
+    return
+  }
+  meshVideos.set(key, el)
+  const stream = remoteStreams.value.get(key)
+  if (stream && el.srcObject !== stream) {
+    el.srcObject = stream
+  }
+}
+
+// 远端流变化时把新到的流贴到对应的 video 上
+watch(remoteStreams, (map) => {
+  for (const [key, el] of meshVideos) {
+    const stream = map.get(key)
+    if (stream && el.srcObject !== stream) {
+      el.srcObject = stream
+    }
+  }
+})
+
+/** 一对多：一次采集，把同一条流挂到所有目标对端 */
+async function callAll() {
+  const targets = resolveMeshTargets()
+  if (!targets.length) {
+    log('先填写要连接的对方 ID（逗号或空格分隔），或点「加入全部在线对端」')
+    return
+  }
+  if (meshState.value !== 'idle') {
+    return
+  }
+  meshState.value = 'connecting'
+  for (const key of targets) {
+    outgoing.add(key)
+  }
+  try {
+    const local = await ensureLocalStream()
+    const { streams, failed } = await connectStreamAll(targets, local)
+    connectAll([...streams.keys()], { label: 'chat' })
+    meshState.value = streams.size > 0 ? 'in-call' : 'idle'
+    log(`一对多接通 ${streams.size} 路${failed.length ? `，失败 ${failed.length} 路（${failed.map(item => item.key).join('、')}）` : ''}`)
+    if (streams.size === 0) {
+      stopLocalStream()
+    }
+  }
+  catch (error) {
+    log(`一对多失败：${error instanceof Error ? error.message : String(error)}`)
+    meshState.value = 'idle'
+  }
+  finally {
+    for (const key of targets) {
+      outgoing.delete(key)
+    }
+  }
+}
+
+/** 一对多被叫：远端流已到，补挂自己的流即可（与主叫复用同一段逻辑） */
+async function answerMesh(key: string) {
+  if (answering.has(key)) {
+    return
+  }
+  answering.add(key)
+  try {
+    const local = await ensureLocalStream()
+    await connectStream(key, local)
+    connect(key, { label: 'chat' })
+    meshState.value = 'in-call'
+    log(`一对多：已接听 ${key}`)
+  }
+  catch (error) {
+    log(`一对多接听 ${key} 失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+  finally {
+    answering.delete(key)
+  }
+}
+
+function hangUpAll() {
+  closeAll()
+  for (const el of meshVideos.values()) {
+    el.srcObject = null
+  }
+  stopLocalStream()
+  meshState.value = 'idle'
+  log('一对多：已挂断全部')
+}
+
 function toggleMic() {
   micOn.value = !micOn.value
   syncTrackState()
@@ -207,6 +330,13 @@ onChannel(({ key, channel }) => {
 })
 onTrack(({ key, stream }) => {
   log(`收到 ${key} 的媒体流`)
+  if (mode.value === 'mesh') {
+    // 自己主动发起的那几路不再自动接听，只处理别人打进来的
+    if (autoAnswer.value && !outgoing.has(key)) {
+      void answerMesh(key)
+    }
+    return
+  }
   if (remoteVideo.value) {
     remoteVideo.value.srcObject = stream
   }
@@ -216,12 +346,38 @@ onTrack(({ key, stream }) => {
 })
 onStateChange(({ key, status: peerStatus }) => {
   log(`${key} -> ${peerStatus}`)
+  if (mode.value === 'mesh') {
+    if (peerStatus === 'closed' || peerStatus === 'failed') {
+      outgoing.delete(key)
+      // close() 内会先触发状态再清理远端流，等一拍再判断是否已无对端
+      void nextTick(() => {
+        if (remoteStreams.value.size === 0 && meshState.value !== 'connecting') {
+          meshState.value = 'idle'
+          stopLocalStream()
+        }
+      })
+    }
+    return
+  }
   if (key === remoteKey.value && (peerStatus === 'closed' || peerStatus === 'failed')) {
     stopLocalStream()
     resetCall()
   }
 })
 onError(({ error, key }) => log(`${key ?? '信令'} 错误：${error instanceof Error ? error.message : String(error)}`))
+
+// 切换标签页会重建 video 元素，重新把已有的流贴回去
+watch(localVideo, (el) => {
+  if (el) {
+    el.srcObject = localStream ?? null
+  }
+})
+watch([remoteVideo, remoteKey], () => {
+  if (!remoteVideo.value) {
+    return
+  }
+  remoteVideo.value.srcObject = (remoteKey.value ? remoteStreams.value.get(remoteKey.value) : undefined) ?? null
+})
 
 onUnmounted(() => {
   hangUp()
@@ -253,51 +409,112 @@ onUnmounted(() => {
       </NFlex>
     </NCard>
 
-    <NCard title="在线对端（来自 GET /peers）">
-      <NFlex v-if="onlinePeers.length" wrap>
-        <NButton
-          v-for="key in onlinePeers"
-          :key="key"
-          type="primary"
-          :disabled="callState !== 'idle' || status === 'pending'"
-          @click="call(key)"
-        >
-          呼叫 {{ key }}
-        </NButton>
-      </NFlex>
-      <NTag v-else type="warning">
-        暂无其他在线客户端，换一个浏览器窗口（或另一台设备）打开本页即可互相呼叫
-      </NTag>
-    </NCard>
+    <NTabs v-model:value="mode" type="line" animated>
+      <NTab name="single" tab="一对一通话">
+        <NCard title="在线对端（来自 GET /peers）">
+          <NFlex v-if="onlinePeers.length" wrap>
+            <NButton
+              v-for="key in onlinePeers"
+              :key="key"
+              type="primary"
+              :disabled="callState !== 'idle' || status === 'pending'"
+              @click="call(key)"
+            >
+              呼叫 {{ key }}
+            </NButton>
+          </NFlex>
+          <NTag v-else type="warning">
+            暂无其他在线客户端，换一个浏览器窗口（或另一台设备）打开本页即可互相呼叫
+          </NTag>
+        </NCard>
 
-    <NCard :title="callState === 'in-call' ? `通话中：${remoteKey}` : '通话（上方点「呼叫」发起，或由对端呼叫后自动接听）'">
-      <NFlex align="center" wrap>
-        <NButton :disabled="callState === 'idle'" @click="hangUp">
-          挂断
-        </NButton>
-        <NButton :type="micOn ? 'default' : 'warning'" @click="toggleMic">
-          {{ micOn ? '静音' : '取消静音' }}
-        </NButton>
-        <NButton :type="cameraOn ? 'default' : 'warning'" @click="toggleCamera">
-          {{ cameraOn ? '关闭摄像头' : '开启摄像头' }}
-        </NButton>
-        <NTag>{{ callState }}</NTag>
-      </NFlex>
-      <NFlex style="margin-top:12px;">
-        <video ref="localVideo" autoplay muted playsinline style="flex:1;width:0;background:#000;" />
-        <video ref="remoteVideo" autoplay playsinline style="flex:1;width:0;background:#000;" />
-      </NFlex>
-    </NCard>
+        <NCard :title="callState === 'in-call' ? `通话中：${remoteKey}` : '通话（上方点「呼叫」发起，或由对端呼叫后自动接听）'">
+          <NFlex align="center" wrap>
+            <NButton :disabled="callState === 'idle'" @click="hangUp">
+              挂断
+            </NButton>
+            <NButton :type="micOn ? 'default' : 'warning'" @click="toggleMic">
+              {{ micOn ? '静音' : '取消静音' }}
+            </NButton>
+            <NButton :type="cameraOn ? 'default' : 'warning'" @click="toggleCamera">
+              {{ cameraOn ? '关闭摄像头' : '开启摄像头' }}
+            </NButton>
+            <NTag>{{ callState }}</NTag>
+          </NFlex>
+          <NFlex style="margin-top:12px;">
+            <video ref="localVideo" autoplay muted playsinline style="flex:1;width:0;background:#000;" />
+            <video ref="remoteVideo" autoplay playsinline style="flex:1;width:0;background:#000;" />
+          </NFlex>
+        </NCard>
 
-    <NCard title="数据通道消息">
-      <NInputGroup>
-        <NInput v-model:value="messageValue" placeholder="经数据通道发送文本" @keyup.enter="sendMessage" />
-        <NButton :disabled="!remoteKey" @click="sendMessage">
-          发送
-        </NButton>
-      </NInputGroup>
-      <pre style="max-height:120px;overflow:auto;">{{ messages }}</pre>
-    </NCard>
+        <NCard title="数据通道消息">
+          <NInputGroup>
+            <NInput v-model:value="messageValue" placeholder="经数据通道发送文本" @keyup.enter="sendMessage" />
+            <NButton :disabled="!remoteKey" @click="sendMessage">
+              发送
+            </NButton>
+          </NInputGroup>
+          <pre style="max-height:120px;overflow:auto;">{{ messages }}</pre>
+        </NCard>
+      </NTab>
+
+      <NTab name="mesh" tab="一对多（mesh）">
+        <NCard title="一对多：一次采集，同时连多路">
+          <NInputGroup style="min-width:320px;">
+            <NInputGroupLabel>目标 ID</NInputGroupLabel>
+            <NInput v-model:value="meshTargets" placeholder="用逗号或空格分隔，例如 peer-a, peer-b" />
+            <NButton @click="joinOnlinePeers">
+              加入全部在线
+            </NButton>
+          </NInputGroup>
+          <NFlex align="center" wrap style="margin-top:12px;">
+            <NButton
+              type="primary"
+              :disabled="meshState !== 'idle'"
+              @click="callAll"
+            >
+              呼叫全部
+            </NButton>
+            <NButton :disabled="meshState === 'idle'" @click="hangUpAll">
+              挂断全部
+            </NButton>
+            <NButton :type="micOn ? 'default' : 'warning'" @click="toggleMic">
+              {{ micOn ? '静音' : '取消静音' }}
+            </NButton>
+            <NButton :type="cameraOn ? 'default' : 'warning'" @click="toggleCamera">
+              {{ cameraOn ? '关闭摄像头' : '开启摄像头' }}
+            </NButton>
+            <NTag :type="meshState === 'in-call' ? 'success' : meshState === 'connecting' ? 'info' : 'default'">
+              {{ meshState }}
+            </NTag>
+            <NTag>已接通 {{ meshKeys.length }} 路</NTag>
+          </NFlex>
+          <NTag v-if="!meshKeys.length" type="warning" style="margin-top:12px;">
+            还没有远端画面：填写目标 ID 后点「呼叫全部」，或被对端呼叫（自动接听开启时）即可
+          </NTag>
+          <NFlex v-else wrap style="margin-top:12px;">
+            <div v-for="key in meshKeys" :key="key" style="width:240px;">
+              <video
+                :ref="el => setMeshVideo(key, el)"
+                autoplay
+                playsinline
+                style="width:240px;background:#000;"
+              />
+              <NTag size="small">
+                {{ key }}
+              </NTag>
+            </div>
+          </NFlex>
+          <NFlex style="margin-top:12px;">
+            <video ref="localVideo" autoplay muted playsinline style="width:240px;background:#000;" />
+            <span style="align-self:flex-end;">本端画面</span>
+          </NFlex>
+        </NCard>
+        <NCard title="一对多说明">
+          <pre style="margin:0;white-space:pre-wrap;">{{ MESH_NOTES }}</pre>
+        </NCard>
+      </NTab>
+    </NTabs>
 
     <NCard title="事件日志">
       <pre style="max-height:160px;overflow:auto;">{{ logs }}</pre>

@@ -500,6 +500,28 @@ importers:
         specifier: ^66.10.0
         version: 66.14.0
 
+  packages/use-live:
+    dependencies:
+      crossws:
+        specifier: ^0.4.17
+        version: 0.4.17(srvx@1.0.10)
+      h3:
+        specifier: ^2.0.8
+        version: 2.1.1(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
+      listhen:
+        specifier: ^1.10.1
+        version: 1.10.1(srvx@1.0.10)
+    devDependencies:
+      '@oiij/web-rtc':
+        specifier: workspace:*
+        version: link:../web-rtc
+      '@vueuse/core':
+        specifier: ^14.4.0
+        version: 14.4.0(vue@3.5.47(typescript@6.0.3))
+      vue:
+        specifier: ^3.5.42
+        version: 3.5.47(typescript@6.0.3)
+
   packages/utils: {}
 
   packages/v-charts:

@@ -34,7 +34,7 @@
     "start": "esno src/index.ts",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:packages": "vitest run packages/chat packages/web-rtc",
+    "test:packages": "vitest run packages/chat packages/web-rtc packages/use-live",
     "test:server": "esno scripts/test-server.ts",
     "check:versions": "esno scripts/check-versions.ts",
     "update:deps": "taze -w && pnpm i",

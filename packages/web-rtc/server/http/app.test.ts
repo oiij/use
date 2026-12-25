@@ -86,6 +86,22 @@ describe('rtc 信令服务端到端', () => {
     expect(error.payload.message).toBe('target peer not found')
   })
 
+  it('查询接口返回跨域头，示例页才能直接 fetch', async () => {
+    const origin = 'http://localhost:5173'
+    for (const endpoint of ['/peers', '/health', '/']) {
+      const response = await fetch(`${httpBase}${endpoint}`, { headers: { origin } })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    }
+
+    const preflight = await fetch(`${httpBase}/peers`, {
+      method: 'OPTIONS',
+      headers: { origin, 'access-control-request-method': 'GET' },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+  })
+
   it('连接断开时向其他客户端广播 bye', async () => {
     const watcher = await connect('watcher')
     const leaving = await connect('leaving')

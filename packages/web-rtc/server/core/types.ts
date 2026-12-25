@@ -7,6 +7,8 @@
 export type RtcServerOptions = {
   /** WebSocket 挂载路径，默认为 '/ws' */
   path?: string
+  /** 查询接口（`/`、`/health`、`/peers`）允许的跨域来源，默认为 '*' */
+  cors?: string
   /** 自定义标识生成函数，默认为 8 位短 uuid */
   keyGenerator?: () => string
   /** 单条信令消息的最大字节数，默认为 65536 */

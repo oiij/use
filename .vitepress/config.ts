@@ -95,6 +95,7 @@ export default defineConfig({
           ...conversionPath('packages/tiptap/demos', '/tiptap'),
           ...conversionPath('packages/tsconfig/demos', '/tsconfig'),
           ...conversionPath('packages/unocss-preset/demos', '/unocss-preset'),
+          ...conversionPath('packages/use-live/demos', '/use-live'),
           ...conversionPath('packages/v-charts/demos', '/v-charts'),
           ...conversionPath('packages/viselect/demos', '/viselect'),
           ...conversionPath('packages/vite-plugin-deploy/demos', '/vite-plugin-deploy'),
