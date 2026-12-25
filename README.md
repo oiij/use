@@ -51,6 +51,18 @@ pnpm add @oiij/ai-editor
 
 [在线文档](https://oiij-use.vercel.app/ai-editor/ai-editor)
 
+### @oiij/aora-bot
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/aora-bot)](https://www.npmjs.com/package/@oiij/aora-bot)
+
+Aora Bot 的 Vue 3 组件与组合式封装。
+
+```bash
+pnpm add @oiij/aora-bot
+```
+
+[在线文档](https://oiij-use.vercel.app/aora-bot/use-aora-bot)
+
 ### @oiij/auto-i18n
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/auto-i18n)](https://www.npmjs.com/package/@oiij/auto-i18n)
@@ -74,6 +86,18 @@ pnpm add @oiij/auto-router
 ```
 
 [在线文档](https://oiij-use.vercel.app/auto-router/auto-router)
+
+### @oiij/chat
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/chat)](https://www.npmjs.com/package/@oiij/chat)
+
+全栈消息系统：Vue 组合式前端 + Node 后端（h3 + crossws WebSocket）。
+
+```bash
+pnpm add @oiij/chat
+```
+
+[在线文档](https://oiij-use.vercel.app/chat/use-chat)
 
 ### @oiij/css-render
 
@@ -123,6 +147,18 @@ pnpm add @oiij/emoji-picker
 
 [在线文档](https://oiij-use.vercel.app/emoji-picker/emoji-picker)
 
+### @oiij/hucre
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/hucre)](https://www.npmjs.com/package/@oiij/hucre)
+
+Hucre 的工具与组件封装。
+
+```bash
+pnpm add @oiij/hucre
+```
+
+[在线文档](https://oiij-use.vercel.app/hucre/hucre)
+
 ### @oiij/js-pdf
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/js-pdf)](https://www.npmjs.com/package/@oiij/js-pdf)
@@ -134,6 +170,37 @@ pnpm add @oiij/js-pdf
 ```
 
 [在线文档](https://oiij-use.vercel.app/js-pdf/js-pdf)
+
+### @oiij/liquid-glass
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/liquid-glass)](https://www.npmjs.com/package/@oiij/liquid-glass)
+
+Vue 3 液态玻璃组件库：27 个组件全部由**同一个 WebGL2 引擎**绘制（折射、磨砂、边光、拉伸与形变），组件层只负责布局、交互与无障碍。
+
+```bash
+pnpm add @oiij/liquid-glass
+```
+
+- **三种表面**：`surface="hybrid"`（默认，亮边磨砂）/ `frosted`（奶白磨砂）/ `liquid`（清透折射）；玻璃层、浮层族以及按钮 / 卡片 / 标签栏 / Toast 等 20 个组件都接受该 prop。
+- **浮层族共用一条形变**：`GlassPopup` / `GlassSelect` / `GlassMenu` / `GlassDropdownMenu` / `GlassPopover` 的浮层从触发器里长出来（`opening: stretch | morph | grow`），`surface` 与 `tempo`（`default` / `quick`）都可局部覆盖。
+- **可组合的基础件**：`GlassLayer`（把任意元素变成玻璃）、`GlassSurface`、`GlassLens`、`GlassSweep`、`GlassReveal`、`GlassSwap` 等，透明与模糊强度走 `optics`。
+- **兜底**：无 WebGL2 时退化为 CSS 磨砂；`prefers-reduced-motion`、`forced-colors`、`prefers-contrast` 均有对应处理。
+
+渲染核心 vendored 自 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) v4.0.3（MIT），组件层为 Vue 适配；逐项差异见 `packages/liquid-glass/UPSTREAM-PARITY.md`。
+
+[在线文档](https://oiij-use.vercel.app/liquid-glass/liquid-glass)
+
+### @oiij/math-curve-loaders
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/math-curve-loaders)](https://www.npmjs.com/package/@oiij/math-curve-loaders)
+
+数学曲线加载动画的 Vue 3 组件。
+
+```bash
+pnpm add @oiij/math-curve-loaders
+```
+
+[在线文档](https://oiij-use.vercel.app/math-curve-loaders/math-curve-loaders)
 
 ### @oiij/naive-ui
 
@@ -170,6 +237,18 @@ pnpm add @oiij/spline @splinetool/runtime
 ```
 
 [在线文档](https://oiij-use.vercel.app/spline/spline)
+
+### @oiij/tabs
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/tabs)](https://www.npmjs.com/package/@oiij/tabs)
+
+由 options 驱动的 Vue 3 Tabs 组件，动画基于 motion-v。
+
+```bash
+pnpm add @oiij/tabs
+```
+
+[在线文档](https://oiij-use.vercel.app/tabs/tabs)
 
 ### @oiij/three-js
 
@@ -243,6 +322,18 @@ pnpm add @oiij/v-charts
 
 [在线文档](https://oiij-use.vercel.app/v-charts/v-charts)
 
+### @oiij/viselect
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/viselect)](https://www.npmjs.com/package/@oiij/viselect)
+
+Viselect 框选的 Vue 3 组合式封装。
+
+```bash
+pnpm add @oiij/viselect
+```
+
+[在线文档](https://oiij-use.vercel.app/viselect/viselect)
+
 ### @oiij/vite-plugin-deploy
 
 [![NPM version](https://img.shields.io/npm/v/@oiij/vite-plugin-deploy)](https://www.npmjs.com/package/@oiij/vite-plugin-deploy)
@@ -254,6 +345,18 @@ pnpm add -D @oiij/vite-plugin-deploy
 ```
 
 [在线文档](https://oiij-use.vercel.app/vite-plugin-deploy/vite-plugin-deploy)
+
+### @oiij/web-rtc
+
+[![NPM version](https://img.shields.io/npm/v/@oiij/web-rtc)](https://www.npmjs.com/package/@oiij/web-rtc)
+
+Vue 3 的 WebRTC 实时通信：`useWebRTC` 组合式 + 基于 h3 / crossws 的信令服务。
+
+```bash
+pnpm add @oiij/web-rtc
+```
+
+[在线文档](https://oiij-use.vercel.app/web-rtc/use-web-rtc)
 
 ## 在线文档
 
