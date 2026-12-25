@@ -269,6 +269,39 @@ describe('观众侧 useLiveWatcher', () => {
     expect(live.stream.value).toBe(next)
   })
 
+  it('还没等到画面就被拒绝（满员）时立刻失败，不等画面超时', async () => {
+    const live = createWatcher({ joinTimeout: 5_000 })
+    const reasons: string[] = []
+    live.onEnded(({ reason }) => reasons.push(reason))
+
+    const pending = live.watch('room-a')
+    const assertion = expect(pending).rejects.toThrow('房间已满')
+    await flush()
+    const channel = rtc.channels.get('host-1')!
+    channel.open()
+    await flush(5)
+    channel.emit(JSON.stringify({ t: 'end', reason: 'full' }))
+
+    await assertion
+    expect(live.state.value).toBe('ended')
+    expect(reasons).toEqual(['full'])
+    expect(live.error.value).toBeUndefined()
+  })
+
+  it('等待画面时主动离开会立刻结束等待', async () => {
+    const live = createWatcher({ joinTimeout: 5_000 })
+    const pending = live.watch('room-a')
+    const assertion = expect(pending).rejects.toThrow('已离开房间')
+    await flush()
+    rtc.channels.get('host-1')!.open()
+    await flush(5)
+
+    live.leave()
+    await assertion
+    expect(live.state.value).toBe('idle')
+    expect(live.error.value).toBeUndefined()
+  })
+
   it('主播掉线且房间已结束时不重连，直接 ended', async () => {
     vi.useFakeTimers()
     const live = createWatcher()

@@ -57,6 +57,27 @@ export function useLiveWatcher(options: UseLiveOptions = {}): UseLiveWatcherRetu
   let rejoinToken = 0
   /** 是否已有一次重连在途，重复的断开事件不再排新的退避 */
   let rejoining = false
+  /** 正在等画面时被结束（踢人、满员、下播），用它把等待提前打断 */
+  let abortTrackWait: ((error: Error) => void) | undefined
+
+  /** 结束原因对应的提示文案 */
+  function endReasonText(reason: LiveEndReason): string {
+    switch (reason) {
+      case 'kicked':
+        return '已被主播移出房间'
+      case 'full':
+        return '房间已满'
+      case 'host-stop':
+        return '主播已下播'
+      default:
+        return '直播已结束'
+    }
+  }
+
+  /** 是否已被结束或主动离开（此时不要再把状态改成 error） */
+  function isSettled(): boolean {
+    return state.value === 'ended' || state.value === 'idle'
+  }
 
   function fail(error_: unknown) {
     error.value = error_ instanceof Error ? error_.message : String(error_)
@@ -71,6 +92,8 @@ export function useLiveWatcher(options: UseLiveOptions = {}): UseLiveWatcherRetu
     leaving = true
     rejoinToken += 1
     channel = undefined
+    // 还没等到画面就被结束（满员/踢人/下播），把 watch() 的等待立刻打断
+    abortTrackWait?.(new Error(endReasonText(reason)))
     rtc.closeAll()
     stream.value = undefined
     state.value = 'ended'
@@ -88,21 +111,30 @@ export function useLiveWatcher(options: UseLiveOptions = {}): UseLiveWatcherRetu
       let timer: ReturnType<typeof setTimeout> | undefined
       let off: (() => void) | undefined
 
-      const onIncoming = (payload: { key: string, stream: MediaStream }) => {
-        if (payload.key !== hostKey) {
-          return
-        }
+      const cleanup = () => {
         if (timer) {
           clearTimeout(timer)
         }
         off?.()
+        abortTrackWait = undefined
+      }
+
+      const onIncoming = (payload: { key: string, stream: MediaStream }) => {
+        if (payload.key !== hostKey) {
+          return
+        }
+        cleanup()
         resolve(payload.stream)
       }
 
+      abortTrackWait = (error) => {
+        cleanup()
+        reject(error)
+      }
       off = rtc.onTrack(onIncoming).off
       if (timeout > 0) {
         timer = setTimeout(() => {
-          off?.()
+          cleanup()
           reject(new Error(`等待主播画面超时（${timeout}ms）`))
         }, timeout)
       }
@@ -268,9 +300,12 @@ export function useLiveWatcher(options: UseLiveOptions = {}): UseLiveWatcherRetu
       return stream.value
     }
     catch (error_) {
-      state.value = 'error'
-      fail(error_)
-      rtc.closeAll()
+      // 已经被主播结束（满员、踢人、下播）或主动离开时保留自身状态，不要覆盖成 error
+      if (!isSettled()) {
+        state.value = 'error'
+        fail(error_)
+        rtc.closeAll()
+      }
       throw error_
     }
   }
@@ -284,6 +319,8 @@ export function useLiveWatcher(options: UseLiveOptions = {}): UseLiveWatcherRetu
     leaving = true
     rejoinToken += 1
     channel = undefined
+    // 正在等画面时主动离开，把 watch() 的等待打断
+    abortTrackWait?.(new Error('已离开房间'))
     rtc.closeAll()
     stream.value = undefined
     room.value = undefined
