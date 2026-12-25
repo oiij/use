@@ -11,4 +11,8 @@ export type RtcServerOptions = {
   keyGenerator?: () => string
   /** 单条信令消息的最大字节数，默认为 65536 */
   maxPayloadSize?: number
+  /** 单个连接每秒最多可转发的信令条数，默认为 50，传 0 关闭限流 */
+  maxMessagesPerSecond?: number
+  /** 握手鉴权钩子，返回 false 时以 401 拒绝连接，默认为 undefined（全部放行） */
+  onConnect?: (request: Request) => boolean | void | Promise<boolean | void>
 }

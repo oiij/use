@@ -1,7 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { RtcSignaling, RtcSignalMessage } from '../types'
-import { useEventListener, useIntervalFn, useTimeoutFn } from '@vueuse/core'
-import { isRef, ref, toValue, watch } from 'vue'
+import { useWebSocket } from '@oiij/use'
+import { computed, ref, toValue, watch } from 'vue'
 
 const SIGNAL_TYPES = new Set<string>([
   'register',
@@ -16,17 +16,9 @@ const SIGNAL_TYPES = new Set<string>([
 
 const RECONNECT_BASE_DELAY = 1_000
 const RECONNECT_MAX_DELAY = 30_000
-const RECONNECT_JITTER = 300
 const DEFAULT_HEARTBEAT_INTERVAL = 25_000
 const DEFAULT_HEARTBEAT_TIMEOUT = 8_000
-/** 定时器跨越度超过该值（毫秒）判定为浏览器被挂起 */
-const WAKE_GAP = 10_000
-/** 页面隐藏时长超过该值（毫秒）时，恢复可见后主动重建连接 */
-const WAKE_HIDDEN_GAP = 60_000
-/** 唤醒重连最小间隔（毫秒），避免多个信号重复重连 */
-const WAKE_THROTTLE = 1_000
-/** 挂起检测轮询间隔（毫秒） */
-const TICK_INTERVAL = 1_000
+const HEARTBEAT_FRAME = JSON.stringify({ type: 'ping' })
 
 export type WebSocketSignalingOptions = {
   /** WebSocket 子协议列表，默认为 undefined */
@@ -43,53 +35,69 @@ export type WebSocketSignalingOptions = {
   key?: () => string | undefined
 }
 
+/** 把本端标识拼进地址的 query，地址中已存在 `key` 时不重复追加 */
+function withKey(href: string, key: string | undefined): string {
+  if (!key || /[?&]key=/.test(href)) {
+    return href
+  }
+  return `${href}${href.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
+}
+
+/**
+ * 创建基于 WebSocket 的信令通道
+ *
+ * 连接生命周期（指数退避重连、心跳存活判定、休眠/冻结/断网唤醒恢复）全部交由 `@oiij/use` 的
+ * `useWebSocket` 内核处理，本函数只负责三件事：把服务端分配的本端标识带进重连地址、
+ * 过滤非法信令、把信令分发给订阅者。
+ * @param url 信令服务地址，支持响应式引用
+ * @param options 信令配置
+ * @returns 信令通道实例
+ * @example
+ * const signaling = createWebSocketSignaling('ws://localhost:4100/ws', { key: () => id.value })
+ */
 export function createWebSocketSignaling(
   url: MaybeRefOrGetter<string | URL>,
   options: WebSocketSignalingOptions = {},
 ): RtcSignaling {
   const listeners = new Set<(message: RtcSignalMessage) => void>()
-  const reconnect = options.reconnect ?? true
+  const manual = options.manual ?? false
   const heartbeatInterval = options.heartbeatInterval ?? DEFAULT_HEARTBEAT_INTERVAL
-  const heartbeatTimeout = options.heartbeatTimeout ?? DEFAULT_HEARTBEAT_TIMEOUT
-  const browser = typeof window !== 'undefined' && typeof document !== 'undefined'
+  const heartbeatEnabled = heartbeatInterval > 0
 
-  let socket: WebSocket | undefined
-  let hiddenAt = 0
-  let lastTick = Date.now()
-  let lastWakeAt = 0
-  let attempts = 0
-  let started = false
-  let closed = false
-  const reconnectDelay = ref(0)
+  // 连接键刻意做成普通变量 + 响应式 href：register 里更新它只影响「下一次建连」，
+  // 不会像响应式 url 那样立刻触发重建（否则对端会因收到 bye 而断开刚建立的会话）
+  const key = ref<string | undefined>(options.key?.())
 
-  // 心跳、挂起检测、存活超时与重连定时器统一交由 @vueuse/core 管理，便于启停与自动清理
-  const { resume: resumeHeartbeat, pause: pauseHeartbeat } = useIntervalFn(probe, heartbeatInterval, { immediate: false })
-  const { start: startAliveTimer, stop: stopAliveTimer } = useTimeoutFn(restart, heartbeatTimeout, { immediate: false })
-  const { resume: resumeTick, pause: pauseTick } = useIntervalFn(tick, TICK_INTERVAL, { immediate: false })
-  const { start: startReconnectTimer, stop: stopReconnectTimer, isPending: reconnectPending } = useTimeoutFn(open, reconnectDelay, { immediate: false })
-
-  const stopVisibilityListener = browser
-    ? useEventListener(document, 'visibilitychange', onVisibilityChange)
-    : undefined
-  const stopOnlineListener = browser
-    ? useEventListener(window, 'online', onOnline)
-    : undefined
-  const stopPageShowListener = browser
-    ? useEventListener(window, 'pageshow', onPageShow)
-    : undefined
-
-  function resolveUrl(): string {
+  const href = computed(() => {
     const raw = toValue(url)
-    const href = raw instanceof URL ? raw.toString() : raw
-    const key = options.key?.()
-    if (!key || /[?&]key=/.test(href)) {
-      return href
-    }
-    return `${href}${href.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}`
-  }
+    return withKey(raw instanceof URL ? raw.toString() : raw, key.value)
+  })
 
-  function handleMessage(event: MessageEvent) {
-    stopAliveTimer()
+  const {
+    connect,
+    close,
+    sendRaw,
+    onMessage: onSocketMessage,
+  } = useWebSocket(href, {
+    protocols: options.protocols,
+    // 连接时机由本模块控制：manual 模式下 url 变化只同步地址，不自动重建
+    manual: true,
+    autoRetry: (options.reconnect ?? true)
+      ? { retries: Infinity, delay: RECONNECT_BASE_DELAY, maxDelay: RECONNECT_MAX_DELAY }
+      : undefined,
+    // 心跳间隔为 0 或负数视为关闭，避免退化成 0ms 忙循环
+    heartbeat: heartbeatEnabled
+      ? {
+          interval: heartbeatInterval,
+          timeout: options.heartbeatTimeout ?? DEFAULT_HEARTBEAT_TIMEOUT,
+          message: HEARTBEAT_FRAME,
+        }
+      : undefined,
+    // 唤醒恢复（共享 1s 挂起检测、可见性变化、online、pageshow）由内核统一处理
+    wake: true,
+  })
+
+  onSocketMessage((event) => {
     let message: RtcSignalMessage
     try {
       message = JSON.parse(String(event.data)) as RtcSignalMessage
@@ -101,207 +109,37 @@ export function createWebSocketSignaling(
     if (!type || !SIGNAL_TYPES.has(type)) {
       return
     }
+    // 记住服务端分配的本端标识，断线重连时通过 query 复用，避免对端引用失效
+    if (type === 'register') {
+      const assigned = (message as { payload?: { key?: string } }).payload?.key
+      if (assigned) {
+        key.value = assigned
+      }
+    }
     for (const listener of listeners) {
       listener(message)
     }
-  }
+  })
 
-  function stopHeartbeat() {
-    pauseHeartbeat()
-    stopAliveTimer()
-  }
-
-  function startHeartbeat() {
-    stopHeartbeat()
-    resumeHeartbeat()
-  }
-
-  function stopTick() {
-    pauseTick()
-  }
-
-  function tick() {
-    const now = Date.now()
-    if (now - lastTick > WAKE_GAP) {
-      handleWake()
-    }
-    lastTick = now
-  }
-
-  function startTick() {
-    if (!browser) {
-      return
-    }
-    lastTick = Date.now()
-    resumeTick()
-  }
-
-  function probe() {
-    const current = socket
-    if (!current || current.readyState !== WebSocket.OPEN) {
-      return
-    }
-    current.send(JSON.stringify({ type: 'ping' }))
-    stopAliveTimer()
-    // 页面隐藏时定时器被节流，存活判定不可信，交由恢复可见时的探测处理
-    if (browser && document.visibilityState === 'hidden') {
-      return
-    }
-    startAliveTimer()
-  }
-
-  function handleWake() {
-    if (closed || !started) {
-      return
-    }
-    const now = Date.now()
-    if (now - lastWakeAt < WAKE_THROTTLE) {
-      return
-    }
-    lastWakeAt = now
-    attempts = 0
-    restart()
-  }
-
-  function recoverIfBroken() {
-    if (closed || !started) {
-      return
-    }
-    const state = socket?.readyState
-    if (state === WebSocket.OPEN) {
-      probe()
-      return
-    }
-    if (state !== WebSocket.CONNECTING) {
-      attempts = 0
-      restart()
-    }
-  }
-
-  function scheduleReconnect() {
-    if (closed || !reconnect || reconnectPending.value) {
-      return
-    }
-    const delay = Math.min(RECONNECT_BASE_DELAY * 2 ** attempts, RECONNECT_MAX_DELAY)
-    attempts += 1
-    reconnectDelay.value = delay + Math.random() * RECONNECT_JITTER
-    startReconnectTimer()
-  }
-
-  function open() {
-    if (closed || typeof WebSocket === 'undefined') {
-      return
-    }
-    stopReconnectTimer()
-    const instance = new WebSocket(resolveUrl(), options.protocols)
-    socket = instance
-    started = true
-    instance.onopen = () => {
-      if (socket !== instance) {
-        return
-      }
-      attempts = 0
-      startHeartbeat()
-      startTick()
-    }
-    instance.onmessage = (event) => {
-      if (socket !== instance) {
-        return
-      }
-      handleMessage(event)
-    }
-    instance.onclose = () => {
-      if (socket !== instance) {
-        return
-      }
-      socket = undefined
-      stopHeartbeat()
-      stopTick()
-      scheduleReconnect()
-    }
-  }
-
-  function restart() {
-    stopReconnectTimer()
-    stopHeartbeat()
-    stopTick()
-    attempts = 0
-    const current = socket
-    socket = undefined
-    if (current) {
-      current.onopen = null
-      current.onmessage = null
-      current.onclose = null
-      current.close()
-    }
-    open()
-  }
-
-  function onVisibilityChange() {
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now()
-      stopTick()
-      stopHeartbeat()
-      return
-    }
-    const hiddenDuration = hiddenAt ? Date.now() - hiddenAt : 0
-    hiddenAt = 0
-    startTick()
-    startHeartbeat()
-    if (hiddenDuration > WAKE_HIDDEN_GAP) {
-      handleWake()
-    }
-    else {
-      recoverIfBroken()
-    }
-  }
-
-  function onOnline() {
-    attempts = 0
-    recoverIfBroken()
-  }
-
-  function onPageShow(event: PageTransitionEvent) {
-    if (event.persisted) {
-      handleWake()
-    }
-  }
-
-  function close() {
-    closed = true
-    stopVisibilityListener?.()
-    stopOnlineListener?.()
-    stopPageShowListener?.()
-    stopReconnectTimer()
-    stopHeartbeat()
-    stopTick()
-    const current = socket
-    socket = undefined
-    if (current) {
-      current.onopen = null
-      current.onmessage = null
-      current.onclose = null
-      current.close()
-    }
-  }
-
-  if (!options.manual) {
-    if (isRef(url) || typeof url === 'function') {
-      watch(() => toValue(url), restart)
-    }
-    open()
+  if (!manual) {
+    connect()
+    // 只有调用方传入的地址变化才重建连接；本端标识变化不触发重建
+    watch(() => toValue(url), () => connect())
   }
 
   return {
+    connect() {
+      connect()
+    },
     send(message) {
-      if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(message))
-      }
+      sendRaw(JSON.stringify(message))
     },
     onMessage(handler) {
       listeners.add(handler)
       return () => listeners.delete(handler)
     },
-    close,
+    close() {
+      close()
+    },
   }
 }

@@ -28,7 +28,14 @@ export type UseWebRTCOptions = RTCConfiguration & {
   heartbeatInterval?: number
   /** 信令存活超时（毫秒），默认为 8000，期间收到任意信令即视为存活，仅内置 WebSocket 信令生效 */
   heartbeatTimeout?: number
+  /** 等待对端首个媒体轨的超时（毫秒），默认为 15000，传 0 表示不超时 */
+  streamTimeout?: number
 }
+
+/** 默认 ICE 服务器：无配置时也能跨公网建立连接，内网/离线环境可传 `iceServers: []` 关闭 */
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
+/** 等待对端首个媒体轨的默认超时（毫秒），传 0 表示不超时 */
+const DEFAULT_STREAM_TIMEOUT = 15_000
 
 /**
  * WebRTC 实时通信
@@ -76,7 +83,12 @@ export type UseWebRTCOptions = RTCConfiguration & {
  * ```
  */
 export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebRTCOptions): UseWebRTCReturns {
-  const { protocols = [], transport, autoConnect = true, polite = 'auto', heartbeatInterval, heartbeatTimeout, ...rtcConfig } = options ?? {}
+  const { protocols = [], transport, autoConnect = true, polite = 'auto', heartbeatInterval, heartbeatTimeout, streamTimeout = DEFAULT_STREAM_TIMEOUT, ...restConfig } = options ?? {}
+  const rtcConfig: RTCConfiguration = {
+    ...restConfig,
+    // 未显式配置时给出公共 STUN，避免「只在本机/内网能连」的默认行为
+    iceServers: restConfig.iceServers ?? DEFAULT_ICE_SERVERS,
+  }
   const supported = typeof RTCPeerConnection !== 'undefined'
 
   const id = ref<string>()
@@ -90,7 +102,11 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
   const onErrorEvent = createEventHook<{ error: unknown, key?: string }>()
 
   const sessions = new Map<string, ReturnType<typeof createPeerSession>>()
-  const trackWaiters = new Map<string, { resolve: (stream: MediaStream) => void }>()
+  const trackWaiters = new Map<string, {
+    resolve: (stream: MediaStream) => void
+    reject: (error: Error) => void
+    timer?: ReturnType<typeof setTimeout>
+  }>()
 
   const peers = computed(() => [...peerMap.value.values()])
   const connected = computed(() => peers.value.filter(item => item.status === 'connected').map(item => item.key))
@@ -118,7 +134,11 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     if (typeof polite === 'boolean') {
       return polite
     }
-    return (id.value ?? '') < key
+    // 本端标识还没下发时无法比较大小，先按「不礼让」处理，避免两端同时回滚
+    if (!id.value) {
+      return false
+    }
+    return id.value < key
   }
 
   function updateStatus(key: string, next: RtcPeerStatus) {
@@ -144,8 +164,14 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
       onChannel: channel => onChannelEvent.trigger({ key, channel: markRaw(channel) }),
       onTrack: (stream) => {
         const raw = markRaw(stream)
-        trackWaiters.get(key)?.resolve(raw)
-        trackWaiters.delete(key)
+        const waiter = trackWaiters.get(key)
+        if (waiter) {
+          trackWaiters.delete(key)
+          if (waiter.timer) {
+            clearTimeout(waiter.timer)
+          }
+          waiter.resolve(raw)
+        }
         onTrackEvent.trigger({ key, stream: raw })
       },
       onError: error => onErrorEvent.trigger({ error, key }),
@@ -213,25 +239,42 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
   }
 
   /**
-   * 与指定对端建立媒体流连接
+   * 与指定对端建立媒体流连接（呼叫与接听共用）
+   * 挂载本地流后等待对端首个媒体轨；若对端媒体流已经到达（被叫方接听场景），
+   * 会补挂本地流并立即返回已有远端流，因此两端可复用同一段代码
    * @param key 对端标识
    * @param stream 本地媒体流
-   * @returns 收到对端首个媒体轨时 resolve 的远端流
+   * @param options 等待配置
+   * @param options.timeout 等待对端首个媒体轨的超时（毫秒），默认为 `streamTimeout`，传 0 表示不超时
+   * @returns 收到对端首个媒体轨时 resolve 的远端流；超时或连接被关闭时 reject
    * @example
    * const local = await navigator.mediaDevices.getUserMedia({ video: true })
    * const remote = await connectStream('peer-1', local)
    */
-  function connectStream(key: string, stream: MediaStream): Promise<MediaStream> {
+  function connectStream(key: string, stream: MediaStream, options?: { timeout?: number }): Promise<MediaStream> {
     if (!supported) {
       return Promise.reject(new Error('RTCPeerConnection is not supported'))
     }
     const session = ensureSession(key)
-    if (session.stream) {
-      return Promise.resolve(session.stream)
-    }
+    const known = session.stream
+    // 先用轨道去重挂本地流：接听时远端流已到，仍然要把自己的画面回给对方
     session.addStream(stream)
-    return new Promise<MediaStream>((resolve) => {
-      trackWaiters.set(key, { resolve })
+    if (known) {
+      return Promise.resolve(known)
+    }
+    const timeout = options?.timeout ?? streamTimeout
+    return new Promise<MediaStream>((resolve, reject) => {
+      const waiter: Parameters<typeof trackWaiters.set>[1] = { resolve, reject }
+      if (timeout > 0) {
+        waiter.timer = setTimeout(() => {
+          if (trackWaiters.get(key) !== waiter) {
+            return
+          }
+          trackWaiters.delete(key)
+          reject(new Error(`等待对端 ${key} 的媒体流超时（${timeout}ms）`))
+        }, timeout)
+      }
+      trackWaiters.set(key, waiter)
     })
   }
 
@@ -264,6 +307,19 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     }
   }
 
+  /** 移除并回收某个对端的等待项，避免 `connectStream` 返回的 Promise 永久悬挂 */
+  function dropWaiter(key: string, error: Error): void {
+    const waiter = trackWaiters.get(key)
+    if (!waiter) {
+      return
+    }
+    trackWaiters.delete(key)
+    if (waiter.timer) {
+      clearTimeout(waiter.timer)
+    }
+    waiter.reject(error)
+  }
+
   /**
    * 关闭与指定对端的连接
    * @param key 对端标识
@@ -277,8 +333,19 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     }
     session.close()
     sessions.delete(key)
-    trackWaiters.delete(key)
+    dropWaiter(key, new Error(`与对端 ${key} 的连接在收到媒体流前已关闭`))
     peerMap.value.delete(key)
+  }
+
+  /**
+   * 手动建立（或重建）信令连接
+   * 仅在 `autoConnect: false` 时需要调用；自定义 `transport` 未实现 `connect` 时为空操作
+   * @example
+   * const rtc = useWebRTC('ws://localhost:4100/ws', { autoConnect: false })
+   * rtc.connectSignaling()
+   */
+  function connectSignaling(): void {
+    signaling?.connect?.()
   }
 
   /**
@@ -293,6 +360,10 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     }
     for (const key of [...sessions.keys()]) {
       close(key)
+    }
+    // 没有对应会话的等待项也要回收，避免 Promise 悬挂
+    for (const key of [...trackWaiters.keys()]) {
+      dropWaiter(key, new Error('WebRTC 实例已销毁，未收到媒体流'))
     }
     signaling?.close()
     peerMap.value.clear()
@@ -311,6 +382,7 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     send,
     broadcast,
     close,
+    connectSignaling,
     destroy,
     onReady: onReadyEvent.on,
     onChannel: onChannelEvent.on,
@@ -337,14 +409,16 @@ export type UseWebRTCReturns = {
   connected: ComputedRef<string[]>
   /** 与指定对端建立数据通道，运行环境不支持 WebRTC 时返回 undefined */
   connect: (key: string, options?: { label?: string, stream?: MediaStream }) => RTCDataChannel | undefined
-  /** 与指定对端建立媒体流连接 */
-  connectStream: (key: string, stream: MediaStream) => Promise<MediaStream>
+  /** 与指定对端建立媒体流连接，已收到远端流时补挂本地流并立即返回该远端流 */
+  connectStream: (key: string, stream: MediaStream, options?: { timeout?: number }) => Promise<MediaStream>
   /** 向指定对端发送数据，通道未就绪时返回 false */
   send: (key: string, data: string | Blob | ArrayBuffer | ArrayBufferView) => boolean
   /** 向所有已建立的对端广播数据 */
   broadcast: (data: string | Blob | ArrayBuffer | ArrayBufferView) => void
   /** 关闭与指定对端的连接 */
   close: (key: string) => void
+  /** 手动建立（或重建）信令连接，`autoConnect: false` 时使用 */
+  connectSignaling: () => void
   /** 销毁全部连接并关闭信令通道 */
   destroy: () => void
   /** 信令注册完成事件 */

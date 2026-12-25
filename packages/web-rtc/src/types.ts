@@ -111,6 +111,11 @@ export type RtcSignaling = {
   onMessage: (handler: (message: RtcSignalMessage) => void) => () => void
   /** 关闭信令通道并释放资源，无默认值（必填） */
   close: () => void
+  /**
+   * 建立信令连接，默认为 undefined（表示由实现方自行管理连接时机）
+   * 传入 `autoConnect: false` 时，需要调用 `useWebRTC` 返回的 `connectSignaling` 手动建连
+   */
+  connect?: () => void
 }
 
 /**

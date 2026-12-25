@@ -1,11 +1,13 @@
 import type { Peer } from 'crossws'
 import type { RtcServerOptions } from './types'
+import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 
 const FORWARDABLE = new Set(['offer', 'answer', 'answer-ok', 'ice-candidate', 'bye'])
 const KEY_PATTERN = /^[\w-]{1,64}$/
 const DEFAULT_MAX_PAYLOAD = 64 * 1024
 const DEFAULT_KEY_LENGTH = 8
+const DEFAULT_RATE_LIMIT = 50
 
 type RawSignalMessage = {
   type?: string
@@ -30,9 +32,26 @@ export class RtcHub {
   private readonly options: RtcServerOptions
   private readonly peers = new Map<string, Peer>()
   private readonly keyByPeer = new WeakMap<Peer, string>()
+  /** 每连接的秒级限流窗口，连接关闭后随 WeakMap 自动回收 */
+  private readonly rates = new WeakMap<Peer, { windowStart: number, count: number }>()
 
   constructor(options: RtcServerOptions = {}) {
     this.options = options
+  }
+
+  /**
+   * 握手鉴权
+   * 未配置 `onConnect` 时直接放行，返回 false 时由调用方以 401 拒绝连接
+   * @param request 握手请求
+   * @returns 是否允许建立连接
+   * @example
+   * if (!(await hub.authenticate(request))) return new Response('Unauthorized', { status: 401 })
+   */
+  async authenticate(request: Request): Promise<boolean> {
+    if (!this.options.onConnect) {
+      return true
+    }
+    return (await this.options.onConnect(request)) !== false
   }
 
   /** 当前在线连接数 */
@@ -59,6 +78,11 @@ export class RtcHub {
    * const key = hub.register(peer, 'alice')
    */
   register(peer: Peer, requestedKey?: string): string {
+    // 同一连接重复注册时先释放旧标识，避免 peers 里残留指向同一连接的僵尸条目
+    const previous = this.keyByPeer.get(peer)
+    if (previous && this.peers.get(previous) === peer) {
+      this.peers.delete(previous)
+    }
     const key = this.resolveKey(requestedKey)
     this.peers.set(key, peer)
     this.keyByPeer.set(peer, key)
@@ -98,7 +122,12 @@ export class RtcHub {
     if (!from) {
       return
     }
-    if (raw.length > (this.options.maxPayloadSize ?? DEFAULT_MAX_PAYLOAD)) {
+    if (!this.allowRate(peer)) {
+      safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'rate limit exceeded' } }))
+      return
+    }
+    // 用字节长度而非字符数校验，中文与 emoji 才不会被低估
+    if (Buffer.byteLength(raw, 'utf8') > (this.options.maxPayloadSize ?? DEFAULT_MAX_PAYLOAD)) {
       safeSend(peer, JSON.stringify({ type: 'error', payload: { message: 'payload too large' } }))
       return
     }
@@ -130,6 +159,25 @@ export class RtcHub {
       return
     }
     safeSend(target, JSON.stringify({ type: message.type, payload: { ...payload, from } }))
+  }
+
+  /** 秒级令牌桶限流：窗口内超过 `maxMessagesPerSecond` 的信令直接拒绝 */
+  private allowRate(peer: Peer): boolean {
+    const limit = this.options.maxMessagesPerSecond ?? DEFAULT_RATE_LIMIT
+    if (limit <= 0) {
+      return true
+    }
+    const now = Date.now()
+    const bucket = this.rates.get(peer)
+    if (!bucket || now - bucket.windowStart >= 1_000) {
+      this.rates.set(peer, { windowStart: now, count: 1 })
+      return true
+    }
+    if (bucket.count >= limit) {
+      return false
+    }
+    bucket.count += 1
+    return true
   }
 
   private resolveKey(requestedKey?: string): string {

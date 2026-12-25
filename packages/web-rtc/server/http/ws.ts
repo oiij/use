@@ -12,7 +12,10 @@ import type { RtcHub } from '../core/rtc-hub'
  */
 export function createWsHooks(hub: RtcHub): Partial<Hooks> {
   return {
-    upgrade(request) {
+    async upgrade(request: Request) {
+      if (!(await hub.authenticate(request))) {
+        return new Response('Unauthorized', { status: 401 })
+      }
       const key = new URL(request.url).searchParams.get('key') ?? undefined
       return { context: { requestedKey: key } }
     },
