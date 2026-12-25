@@ -7,6 +7,8 @@
 .nitro
 coverage
 dist
+# chat 服务端本地数据与上传目录（dev:server 默认落盘位置）
+.chat-data
 lib-cov
 logs
 node_modules
