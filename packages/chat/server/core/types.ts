@@ -88,6 +88,38 @@ export type ChatAttachmentHook = (context: ChatAttachmentContext) => boolean | v
 export type ChatUserProfileHook = (userId: string) => ChatUser | null | undefined | Promise<ChatUser | null | undefined>
 
 /**
+ * 频道授权动作
+ * 服务端在执行该动作前调用授权钩子或回退到频道参与者规则
+ */
+export type ChatAuthorizeAction = 'subscribe' | 'read' | 'edit' | 'delete' | 'recall'
+
+/**
+ * 频道授权上下文
+ * 描述「谁」想在「哪个通道」执行「什么动作」
+ * @example
+ * const context: ChatAuthorizeContext = { userId: 'user-1', channelId: 'channel-1', action: 'subscribe' }
+ */
+export type ChatAuthorizeContext = {
+  /** 发起动作的用户标识，无默认值（必填） */
+  userId: string
+  /** 目标通道标识，无默认值（必填） */
+  channelId: string
+  /** 待授权的动作，无默认值（必填） */
+  action: ChatAuthorizeAction
+}
+
+/**
+ * 频道授权钩子
+ * - `subscribe` / `read`：返回 `false` 拒绝，其它值放行；未提供钩子时按 `participantIds` 规则判断
+ * - `edit` / `delete` / `recall`：仅当消息不是本人发送时调用，必须显式返回 `true` 才放行，用于管理员
+ * @example
+ * const hook: ChatAuthorizeHook = ({ userId, channelId, action }) => {
+ *   return action === 'subscribe' ? isMember(userId, channelId) : isAdmin(userId)
+ * }
+ */
+export type ChatAuthorizeHook = (context: ChatAuthorizeContext) => boolean | void | Promise<boolean | void>
+
+/**
  * 聊天服务配置
  * @example
  * const options: ChatServerOptions = {
@@ -102,6 +134,10 @@ export type ChatServerOptions = {
   onMessage?: (ctx: ChatMessageContext, message: ChatMessage) => ChatMessage | void | Promise<ChatMessage | void>
   /** 连接鉴权钩子，同时作用于 WebSocket 握手与 REST 接口，返回 false 时拒绝访问，默认为 undefined（全部放行） */
   onConnect?: ChatAuthHook
+  /**
+   * 频道级授权钩子，作用于订阅、已读、编辑、删除与撤回，默认为 undefined（订阅按 participantIds 规则，编辑/删除仅本人）
+   */
+  onAuthorize?: ChatAuthorizeHook
   /** 失活扫描周期（毫秒），连续 3 个周期未收到任何消息的连接会被断开，默认为 30000 */
   heartbeat?: number
   /** 跨实例广播适配器，多实例部署时接入后可让消息在所有实例间同步，默认为 undefined（仅本地广播） */
@@ -110,4 +146,18 @@ export type ChatServerOptions = {
   onAttachment?: ChatAttachmentHook
   /** 用户资料解析钩子，用于在线用户列表与消息发送者快照，默认为 undefined（仅下发用户标识） */
   getUserProfile?: ChatUserProfileHook
+  /**
+   * 本地直传目录，配置后启用 `PUT /upload?name=` 与 `GET /uploads/:name`，配合客户端 `presign` 即可跑通媒体消息
+   * 仅建议自托管或演示环境使用，生产环境应直传对象存储
+   */
+  uploads?: {
+    /** 落盘目录，无默认值（必填） */
+    dir: string
+    /** 对外访问前缀，默认为 '/uploads' */
+    publicPath?: string
+    /** 单文件最大字节数，默认为 20MB */
+    maxSize?: number
+    /** 允许跨域来源，默认为 '*'，演示站点与后端不同源时需要 */
+    cors?: string
+  }
 }

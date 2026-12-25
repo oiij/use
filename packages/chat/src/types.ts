@@ -1,12 +1,13 @@
 /**
  * 消息状态
- * - sending: 客户端已发出，等待服务端确认
- * - sent: 服务端已接收
- * - delivered: 已投递到其他在线客户端
- * - read: 已被读
- * - failed: 发送失败
+ * 状态只会单向推进：sending → failed → sent → delivered → read
+ * - sending: 客户端已发出，等待服务端确认（离线时停留在该状态，重连后自动补发）
+ * - failed: 服务端拒绝该消息（如附件/引用非法）或发送超时，可调用 `resend` 重发
+ * - sent: 服务端已接收并持久化
+ * - delivered: 服务端已把消息分发给通道内至少一个其他在线客户端
+ * - read: 已被其他用户读
  */
-export type ChatMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed'
+export type ChatMessageStatus = 'sending' | 'failed' | 'sent' | 'delivered' | 'read'
 
 /**
  * 消息类型
@@ -23,6 +24,16 @@ export type ChatMessageType = 'text' | 'system' | (string & {})
  * const availability: ChatAvailability = 'busy'
  */
 export type ChatAvailability = 'online' | 'busy' | 'away'
+
+/**
+ * 连接与协议错误
+ * 网络层错误为原生 `Event`，服务端下发的业务错误为 `Error`（`message` 为服务端描述）
+ * @example
+ * onError((error) => {
+ *   console.warn(error instanceof Error ? error.message : error.type)
+ * })
+ */
+export type ChatError = Event | Error
 
 /**
  * 聊天用户资料
@@ -155,6 +166,8 @@ export type ChatMessage = {
   type: ChatMessageType
   /** 消息状态，默认为 'sent' */
   status: ChatMessageStatus
+  /** 发送失败原因，仅在 `status` 为 'failed' 时由客户端写入，默认为 undefined */
+  failureReason?: string
   /** 创建时间戳（毫秒），无默认值（必填） */
   createdAt: number
   /** 扩展元数据，默认为 undefined */
@@ -288,5 +301,13 @@ export type ServerWireMessage
     | { type: 'message-deleted', channelId: string, id: string }
     | { type: 'read', channelId: string, userId: string, messageIds: string[] }
     | { type: 'presence', channelId: string, users: ChatUser[] }
-    | { type: 'error', message: string, refId?: string }
+    | {
+      type: 'error'
+      /** 错误描述，无默认值（必填） */
+      message: string
+      /** 关联的客户端消息标识，客户端据此把该消息置为 failed，默认为 undefined */
+      refId?: string
+      /** 关联的通道标识，客户端据此定位消息，默认为 undefined */
+      channelId?: string
+    }
     | { type: 'pong' }

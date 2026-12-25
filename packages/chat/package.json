@@ -47,7 +47,7 @@
   "scripts": {
     "dev": "tsdown --watch",
     "build": "tsc --noEmit && tsdown",
-    "dev:server": "node --watch dist/server/cli.mjs",
+    "dev:server": "esno watch server/cli.ts",
     "dev:nitro": "nitro dev",
     "build:nitro": "nitro build",
     "bumpp": "bumpp --no-push",

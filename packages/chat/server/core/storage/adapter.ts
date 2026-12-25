@@ -31,8 +31,18 @@ export type StorageAdapter = {
    * 未实现时上层会回退为拉取全量消息后在内存中过滤，默认为 undefined（回退过滤）
    */
   searchMessages?: (channelId: string, query: string, limit: number) => ChatMessage[] | Promise<ChatMessage[]>
+  /**
+   * 按标识获取单条消息，
+   * 未实现时上层会拉取最近 1000 条后在内存中查找，默认为 undefined（回退查找）
+   */
+  getMessage?: (channelId: string, messageId: string) => ChatMessage | null | Promise<ChatMessage | null>
   /** 保存（新增或覆盖）消息，无默认值（必填） */
   saveMessage: (message: ChatMessage) => void | Promise<void>
+  /**
+   * 批量保存（新增或覆盖）消息，用于一次更新多条消息（如批量已读回执），
+   * 未实现时上层退化为逐条调用 `saveMessage`，默认为 undefined（逐条写入）
+   */
+  saveMessages?: (messages: ChatMessage[]) => void | Promise<void>
   /** 删除单条消息，无默认值（必填） */
   deleteMessage: (channelId: string, messageId: string) => void | Promise<void>
 }

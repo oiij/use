@@ -1,8 +1,24 @@
-import type { ChatServerOptions } from '../core/types'
+import type { H3Event } from 'h3'
+import type { ChatAuthorizeAction, ChatServerOptions } from '../core/types'
 import { defineEventHandler, defineWebSocketHandler, getQuery, getRouterParam, H3, HTTPError, readBody } from 'h3'
 import { ChatBus } from '../core/chat-bus'
-import { createChatAuthMiddleware } from './auth'
+import { createChatAuthMiddleware, getChatUserId } from './auth'
+import { registerUploadRoutes } from './uploads'
 import { createWsHooks } from './ws'
+
+/**
+ * 校验当前请求对目标通道的访问权限
+ * 仅在请求携带已鉴权身份（启用了 `onConnect`）时校验，未启用鉴权时保持原有放行行为
+ */
+async function assertChannelAccess(event: H3Event, bus: ChatBus, action: ChatAuthorizeAction, channelId: string): Promise<void> {
+  const userId = getChatUserId(event)
+  if (!userId) {
+    return
+  }
+  if (!(await bus.authorize(action, userId, channelId))) {
+    throw new HTTPError({ statusCode: 403, message: 'channel access denied' })
+  }
+}
 
 /**
  * 创建聊天服务 h3 应用
@@ -47,6 +63,7 @@ export function createChatServer(options: ChatServerOptions = {}): { app: H3, bu
       throw new HTTPError({ statusCode: 400, message: 'channel id is required' })
     }
     const query = getQuery<{ q?: string, limit?: string }>(event)
+    await assertChannelAccess(event, bus, 'read', channelId)
     return bus.searchMessages(channelId, query.q ?? '', query.limit ? Number(query.limit) : undefined)
   }))
 
@@ -56,6 +73,7 @@ export function createChatServer(options: ChatServerOptions = {}): { app: H3, bu
       throw new HTTPError({ statusCode: 400, message: 'channel id is required' })
     }
     const query = getQuery<{ before?: string, limit?: string }>(event)
+    await assertChannelAccess(event, bus, 'read', channelId)
     return bus.listMessages(channelId, {
       before: query.before ? Number(query.before) : undefined,
       limit: query.limit ? Number(query.limit) : undefined,
@@ -68,11 +86,19 @@ export function createChatServer(options: ChatServerOptions = {}): { app: H3, bu
     if (!channelId || !messageId) {
       throw new HTTPError({ statusCode: 400, message: 'channel id and message id are required' })
     }
-    await bus.deleteMessage(channelId, messageId)
+    await assertChannelAccess(event, bus, 'read', channelId)
+    const removed = await bus.deleteMessage(channelId, messageId, getChatUserId(event))
+    if (!removed) {
+      throw new HTTPError({ statusCode: 403, message: 'only the sender can delete a message' })
+    }
     return { ok: true }
   }))
 
   app.all('/ws', defineWebSocketHandler(createWsHooks(bus)))
+
+  if (options.uploads) {
+    registerUploadRoutes(app, options.uploads)
+  }
 
   return { app, bus }
 }

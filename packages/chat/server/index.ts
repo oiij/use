@@ -21,8 +21,9 @@ export type { StorageAdapter } from './core/storage/adapter'
 export { JsonFileStorage } from './core/storage/json-file'
 export { MemoryStorage } from './core/storage/memory'
 
-export type { ChatAttachmentContext, ChatAttachmentHook, ChatAuthHook, ChatConnectContext, ChatMessageContext, ChatServerOptions, ChatUserProfileHook } from './core/types'
+export type { ChatAttachmentContext, ChatAttachmentHook, ChatAuthHook, ChatAuthorizeAction, ChatAuthorizeContext, ChatAuthorizeHook, ChatConnectContext, ChatMessageContext, ChatServerOptions, ChatUserProfileHook } from './core/types'
 export { createChatServer } from './http/app'
 export { createChatAuthMiddleware, getChatUserId } from './http/auth'
+export { registerUploadRoutes } from './http/uploads'
 
 export { createWsHooks } from './http/ws'

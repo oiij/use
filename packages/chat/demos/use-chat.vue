@@ -1,10 +1,29 @@
 <script setup lang='ts'>
-import type { ChatAvailability, ChatMessage, ChatUser } from '@oiij/chat'
+import type { ChatAvailability, ChatMessage, ChatUploadTarget, ChatUser } from '@oiij/chat'
 import { useChat } from '@oiij/chat'
 import { NAlert, NAvatar, NBadge, NButton, NCard, NFlex, NInput, NTag } from 'naive-ui'
 import { computed, ref } from 'vue'
 
 const mine = `chat-demo-user-${Math.random().toString(36).slice(2, 6)}`
+const serverUrl = 'http://localhost:3000'
+
+/**
+ * 演示用 presign：直传到 CLI 自带的本地直传端点（PUT /upload）
+ * 生产环境替换为对象存储（S3/OSS/R2）的预签名地址即可
+ */
+function presign(file: File): ChatUploadTarget {
+  const ext = file.name.includes('.')
+    ? `.${file.name.split('.').pop()!.toLowerCase().replace(/\W/g, '')}`
+    : ''
+  const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}${ext}`
+  return {
+    url: `${serverUrl}/upload?name=${encodeURIComponent(name)}`,
+    publicUrl: `${serverUrl}/uploads/${name}`,
+    method: 'PUT',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    attachment: { name: file.name, mimeType: file.type },
+  }
+}
 
 const {
   rooms,
@@ -16,15 +35,18 @@ const {
   error,
   availability,
   send,
+  sendMedia,
   switchTo,
   markRead,
   sendTyping,
   setAvailability,
   recallMessage,
+  resend,
+  connect,
   disconnect,
   onMention,
 } = useChat({
-  baseUrl: 'http://localhost:3000',
+  baseUrl: serverUrl,
   userId: mine,
   channels: [
     { id: 'lobby', name: '大厅' },
@@ -32,6 +54,7 @@ const {
     { id: 'random', name: '随便聊聊' },
   ],
   offlineQueueKey: `__CHAT_DEMO_QUEUE__:${mine}`,
+  presign,
   profile: {
     id: mine,
     avatar: 'https://picsum.photos/200/200',
@@ -43,6 +66,10 @@ const mentionOpen = ref(false)
 const pendingMentions = ref<string[]>([])
 const quoted = ref<ChatMessage | null>(null)
 const mentionNotice = ref('')
+const fileInput = ref<HTMLInputElement>()
+const uploading = ref(false)
+const uploadProgress = ref(0)
+const uploadError = ref('')
 const availabilityOptions: { label: string, value: ChatAvailability }[] = [
   { label: '在线', value: 'online' },
   { label: '忙碌', value: 'busy' },
@@ -51,6 +78,25 @@ const availabilityOptions: { label: string, value: ChatAvailability }[] = [
 
 function availabilityLabel(value?: ChatAvailability) {
   return availabilityOptions.find(option => option.value === value)?.label ?? '在线'
+}
+
+/**
+ * 切换可用状态；未连接时先重新上线
+ * 断开后仅改 availability 不会发出任何信令，对端也就看不到你回来
+ */
+function pickAvailability(value: ChatAvailability) {
+  setAvailability(value)
+  if (!connected.value) {
+    connect()
+  }
+}
+
+function toggleConnection() {
+  if (connected.value) {
+    disconnect()
+    return
+  }
+  connect()
 }
 
 function availabilityTagType(value?: ChatAvailability) {
@@ -100,6 +146,39 @@ function handleSend() {
   quoted.value = null
   markRead()
 }
+
+/** 选择文件后先直传，再把附件描述随消息发出 */
+async function handleFilePick(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  target.value = ''
+  if (!file || uploading.value) {
+    return
+  }
+  uploading.value = true
+  uploadProgress.value = 0
+  uploadError.value = ''
+  try {
+    await sendMedia(file, {
+      content: input.value.trim(),
+      mentions: pendingMentions.value,
+      quoteId: quoted.value?.id,
+      onProgress: (percent) => {
+        uploadProgress.value = percent
+      },
+    })
+    input.value = ''
+    pendingMentions.value = []
+    quoted.value = null
+    markRead()
+  }
+  catch (uploadFailure) {
+    uploadError.value = uploadFailure instanceof Error ? uploadFailure.message : String(uploadFailure)
+  }
+  finally {
+    uploading.value = false
+  }
+}
 </script>
 
 <template>
@@ -107,7 +186,8 @@ function handleSend() {
     <NAlert type="info" :bordered="false">
       单条 WebSocket 连接同时订阅多个通道，切换通道自动清零未读。需先启动后端：
       <code>pnpm --filter @oiij/chat dev:server</code>，打开多个浏览器标签页即可实时联调。
-      断网时发送的消息会暂存到 localStorage，重连后自动补发。
+      断网时发送的消息会暂存到 localStorage，重连后自动补发；
+      「图片/文件」走直传：本演示由 CLI 自带的 <code>PUT /upload</code> 落盘，只适合本地联调。
     </NAlert>
     <NFlex align="center" style="flex-wrap: wrap;">
       <NTag :type="connected ? 'success' : 'warning'">
@@ -119,14 +199,17 @@ function handleSend() {
         v-for="option in availabilityOptions"
         :key="option.value"
         size="small"
-        :type="availability === option.value ? 'primary' : 'default'"
-        @click="setAvailability(option.value)"
+        :type="availability === option.value && connected ? 'primary' : 'default'"
+        @click="pickAvailability(option.value)"
       >
         {{ option.label }}
       </NButton>
-      <NButton size="small" @click="disconnect">
-        断开
+      <NButton size="small" :type="connected ? 'default' : 'success'" @click="toggleConnection">
+        {{ connected ? '断开' : '上线' }}
       </NButton>
+      <NTag v-if="!connected" type="warning">
+        已断开：点「上线」恢复连接并重新上报在线状态
+      </NTag>
     </NFlex>
     <NFlex align="center" style="flex-wrap: wrap;">
       <NBadge
@@ -148,8 +231,11 @@ function handleSend() {
       <NTag type="info">
         {{ `当前：${activeRoom?.name ?? '-'}` }}
       </NTag>
-      <NTag v-if="activeRoom?.members.length" type="info">
+      <NTag v-if="connected && activeRoom?.members.length" type="info">
         {{ `在线 ${activeRoom.members.length} 人` }}
+      </NTag>
+      <NTag v-else-if="!connected" type="warning">
+        已断开，无在线数据
       </NTag>
       <NTag
         v-for="user in activeRoom?.members ?? []"
@@ -219,6 +305,15 @@ function handleSend() {
           >
             撤回
           </NButton>
+          <NButton
+            v-if="message.status === 'failed'"
+            size="tiny"
+            quaternary
+            type="error"
+            @click="resend(message.id)"
+          >
+            重发
+          </NButton>
         </NFlex>
       </template>
       <div
@@ -285,6 +380,16 @@ function handleSend() {
       <NButton type="primary" :disabled="!connected" @click="handleSend">
         发送
       </NButton>
+      <NButton :disabled="!connected || uploading" @click="fileInput?.click()">
+        图片/文件
+      </NButton>
+      <input ref="fileInput" type="file" hidden @change="handleFilePick">
+      <NTag v-if="uploading" type="info">
+        {{ `上传中 ${uploadProgress}%` }}
+      </NTag>
+      <NTag v-if="uploadError" type="error" closable @close="uploadError = ''">
+        {{ uploadError }}
+      </NTag>
     </NFlex>
     <p v-if="error" style="margin: 0; color: #d03050;">
       连接错误

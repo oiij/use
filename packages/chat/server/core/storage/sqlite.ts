@@ -210,6 +210,29 @@ export class SqliteStorage implements StorageAdapter {
     this.db.prepare('DELETE FROM messages WHERE channel_id = ? AND id = ?').run(channelId, messageId)
   }
 
+  getMessage(channelId: string, messageId: string): ChatMessage | null {
+    const row = this.db.prepare('SELECT * FROM messages WHERE channel_id = ? AND id = ?').get(channelId, messageId) as unknown as MessageRow | undefined
+    return row ? this.toMessage(row) : null
+  }
+
+  saveMessages(messages: ChatMessage[]): void {
+    if (messages.length === 0) {
+      return
+    }
+    // 同一事务内批量写入，把 N 次自动提交合并成 1 次
+    this.db.exec('BEGIN')
+    try {
+      for (const message of messages) {
+        this.saveMessage(message)
+      }
+      this.db.exec('COMMIT')
+    }
+    catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   private toChannel(row: ChannelRow): ChatChannel {
     return {
       id: row.id,

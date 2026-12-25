@@ -1,7 +1,8 @@
 import type { Peer } from 'crossws'
 import type { ChatAttachment, ChatAvailability, ChatChannel, ChatMention, ChatMessage, ChatQuotedMessage, ChatUser, ClientWireMessage, ServerWireMessage } from '../../src/types'
 import type { ChatBroadcaster } from './broadcast/types'
-import type { ChatMessageContext, ChatServerOptions } from './types'
+import type { ChatAuthorizeAction, ChatMessageContext, ChatServerOptions } from './types'
+import { Buffer } from 'node:buffer'
 import { createId } from './id'
 import { resolveChatIdentity } from './identity'
 import { MemoryStorage } from './storage/memory'
@@ -10,6 +11,16 @@ const DEFAULT_HEARTBEAT = 30_000
 const DEFAULT_HISTORY_LIMIT = 50
 const DEFAULT_SEARCH_LIMIT = 20
 const MAX_MENTIONS = 50
+/** 单次「标记已读」最多处理的消息条数 */
+const MAX_READ_BATCH = 5000
+/** 单条消息正文的最大字符数 */
+const MAX_CONTENT_LENGTH = 8000
+/** 单条消息最多携带的附件数量 */
+const MAX_ATTACHMENTS = 10
+/** 单条消息 metadata 序列化后的最大字节数 */
+const MAX_METADATA_BYTES = 4096
+/** 单个连接每秒最多可发送的消息条数（send/edit/delete/recall/read 合并计数） */
+const MAX_WRITES_PER_SECOND = 20
 /** 连续多少个心跳周期没有消息视为失活 */
 const IDLE_HEARTBEAT_FACTOR = 3
 
@@ -90,6 +101,8 @@ export class ChatBus {
   private readonly subscribers = new Map<string, Set<Peer>>()
   private readonly presenceStates = new Map<string, { availability: ChatAvailability, statusText?: string }>()
   private readonly lastSeen = new Map<Peer, number>()
+  /** 每连接的写操作秒级窗口，连接断开后随 WeakMap 自动回收 */
+  private readonly writeRates = new WeakMap<Peer, { windowStart: number, count: number }>()
   private sweepTimer: ReturnType<typeof setInterval> | undefined
 
   constructor(options: ChatServerOptions = {}) {
@@ -175,9 +188,25 @@ export class ChatBus {
     return { messages: matched.slice(0, limit), hasMore: matched.length > limit }
   }
 
-  /** 删除单条消息 */
-  async deleteMessage(channelId: string, messageId: string): Promise<void> {
+  /**
+   * 删除单条消息
+   * @param channelId 目标通道标识
+   * @param messageId 待删除的消息标识
+   * @param actor 发起删除的用户标识，传入时会校验「仅本人或授权管理员可删」，省略时不校验
+   * @returns 是否删除成功，越权或无此消息时返回 false
+   */
+  async deleteMessage(channelId: string, messageId: string, actor?: string): Promise<boolean> {
+    if (actor) {
+      const message = await this.getMessage(channelId, messageId)
+      if (!message) {
+        return false
+      }
+      if (!(await this.canManage('delete', actor, channelId, message.senderId))) {
+        return false
+      }
+    }
     await this.storage.deleteMessage(channelId, messageId)
+    return true
   }
 
   /**
@@ -194,16 +223,31 @@ export class ChatBus {
         this.handleUnsubscribe(peer, wire.channelId)
         return
       case 'send':
+        if (!this.allowWrite(peer, wire.id, wire.channelId)) {
+          return
+        }
         return this.handleSend(peer, wire)
       case 'typing':
         return this.handleTyping(peer, wire.channelId)
       case 'read':
+        if (!this.allowWrite(peer, undefined, wire.channelId)) {
+          return
+        }
         return this.handleRead(peer, wire)
       case 'edit':
+        if (!this.allowWrite(peer, wire.id, wire.channelId)) {
+          return
+        }
         return this.handleEdit(peer, wire)
       case 'delete':
+        if (!this.allowWrite(peer, wire.id, wire.channelId)) {
+          return
+        }
         return this.handleDelete(peer, wire)
       case 'recall':
+        if (!this.allowWrite(peer, wire.id, wire.channelId)) {
+          return
+        }
         return this.handleRecall(peer, wire)
       case 'set-presence':
         this.handleSetPresence(peer, wire)
@@ -269,6 +313,45 @@ export class ChatBus {
     }
   }
 
+  /**
+   * 频道级授权
+   * 优先调用 `onAuthorize` 钩子（返回 false 拒绝），未提供时按频道参与者列表判断：
+   * 频道不存在或 `participantIds` 为空视为公开通道直接放行，以兼容按需创建的临时通道
+   * @param action 待授权动作
+   * @param userId 发起动作的用户标识
+   * @param channelId 目标通道标识
+   * @returns 是否放行
+   * @example
+   * const allowed = await bus.authorize('subscribe', 'user-1', 'lobby')
+   */
+  async authorize(action: ChatAuthorizeAction, userId: string, channelId: string): Promise<boolean> {
+    if (this.options.onAuthorize) {
+      return (await this.options.onAuthorize({ action, userId, channelId })) !== false
+    }
+    if (action !== 'subscribe' && action !== 'read') {
+      return false
+    }
+    const channel = await this.storage.getChannel(channelId)
+    if (!channel || channel.participantIds.length === 0) {
+      return true
+    }
+    return channel.participantIds.includes(userId)
+  }
+
+  /**
+   * 非本人消息的操作授权
+   * 本人操作直接放行；他人消息只有 `onAuthorize` 显式返回 `true` 才允许（用于管理员/审核）
+   */
+  private async canManage(action: ChatAuthorizeAction, userId: string, channelId: string, senderId: string): Promise<boolean> {
+    if (senderId === userId) {
+      return true
+    }
+    if (!this.options.onAuthorize) {
+      return false
+    }
+    return (await this.options.onAuthorize({ action, userId, channelId })) === true
+  }
+
   private async listUsers(channelId: string): Promise<ChatUser[]> {
     const peers = this.subscribers.get(channelId)
     if (!peers) {
@@ -295,6 +378,11 @@ export class ChatBus {
   }
 
   private async handleSubscribe(peer: Peer, channelId: string): Promise<void> {
+    const userId = this.getUserId(peer)
+    if (!(await this.authorize('subscribe', userId, channelId))) {
+      send(peer, { type: 'error', message: 'subscribe forbidden', channelId })
+      return
+    }
     peer.subscribe(channelId)
     const peers = this.subscribers.get(channelId)
     if (peers) {
@@ -379,36 +467,66 @@ export class ChatBus {
     void this.broadcaster?.publish(channelId, message)
   }
 
+  /** 写操作秒级限流，超出上限时回一条 error 并丢弃本次操作 */
+  private allowWrite(peer: Peer, refId: string | undefined, channelId: string): boolean {
+    const now = Date.now()
+    const bucket = this.writeRates.get(peer)
+    if (!bucket || now - bucket.windowStart >= 1_000) {
+      this.writeRates.set(peer, { windowStart: now, count: 1 })
+      return true
+    }
+    if (bucket.count >= MAX_WRITES_PER_SECOND) {
+      send(peer, { type: 'error', message: 'rate limit exceeded', ...(refId ? { refId } : {}), channelId })
+      return false
+    }
+    bucket.count += 1
+    return true
+  }
+
   private async handleSend(peer: Peer, wire: Extract<ClientWireMessage, { type: 'send' }>): Promise<void> {
     const userId = this.getUserId(peer)
+    if (typeof wire.content !== 'string' || wire.content.length > MAX_CONTENT_LENGTH) {
+      send(peer, { type: 'error', message: `content must be a string within ${MAX_CONTENT_LENGTH} characters`, refId: wire.id, channelId: wire.channelId })
+      return
+    }
     const attachments = normalizeAttachments(wire.attachments)
     if (attachments === null) {
-      send(peer, { type: 'error', message: 'invalid attachment', refId: wire.id })
+      send(peer, { type: 'error', message: 'invalid attachment', refId: wire.id, channelId: wire.channelId })
       return
     }
     if (attachments) {
+      if (attachments.length > MAX_ATTACHMENTS) {
+        send(peer, { type: 'error', message: `too many attachments, at most ${MAX_ATTACHMENTS}`, refId: wire.id, channelId: wire.channelId })
+        return
+      }
       for (const attachment of attachments) {
         const allowed = await this.options.onAttachment?.({ attachment, userId, channelId: wire.channelId })
         if (allowed === false) {
-          send(peer, { type: 'error', message: 'attachment is not allowed', refId: wire.id })
+          send(peer, { type: 'error', message: 'attachment is not allowed', refId: wire.id, channelId: wire.channelId })
           return
         }
       }
     }
     const mentionIds = normalizeMentionIds(wire.mentions)
     if (mentionIds === null) {
-      send(peer, { type: 'error', message: 'invalid mentions', refId: wire.id })
+      send(peer, { type: 'error', message: 'invalid mentions', refId: wire.id, channelId: wire.channelId })
       return
+    }
+    if (wire.metadata != null) {
+      if (typeof wire.metadata !== 'object' || Buffer.byteLength(JSON.stringify(wire.metadata), 'utf8') > MAX_METADATA_BYTES) {
+        send(peer, { type: 'error', message: `metadata must be a JSON object within ${MAX_METADATA_BYTES} bytes`, refId: wire.id, channelId: wire.channelId })
+        return
+      }
     }
     let quote: ChatQuotedMessage | undefined
     if (wire.quoteId != null) {
       if (typeof wire.quoteId !== 'string' || wire.quoteId.length === 0) {
-        send(peer, { type: 'error', message: 'invalid quoteId', refId: wire.id })
+        send(peer, { type: 'error', message: 'invalid quoteId', refId: wire.id, channelId: wire.channelId })
         return
       }
       const quoted = await this.getMessage(wire.channelId, wire.quoteId)
       if (!quoted) {
-        send(peer, { type: 'error', message: 'quoted message not found', refId: wire.id })
+        send(peer, { type: 'error', message: 'quoted message not found', refId: wire.id, channelId: wire.channelId })
         return
       }
       quote = {
@@ -450,8 +568,28 @@ export class ChatBus {
     const result = await this.options.onMessage?.(ctx, message)
     const finalMessage = result ?? message
     await this.storage.saveMessage(finalMessage)
+    const delivered = this.countOtherSubscribers(wire.channelId, peer) > 0
     this.broadcast(wire.channelId, { type: 'message', message: finalMessage }, peer)
     send(peer, { type: 'status', id: finalMessage.id, channelId: finalMessage.channelId, status: 'sent' })
+    if (delivered) {
+      // 至少投递到一个其他在线客户端，状态推进到 delivered
+      send(peer, { type: 'status', id: finalMessage.id, channelId: finalMessage.channelId, status: 'delivered' })
+    }
+  }
+
+  /** 统计通道内除指定连接外的在线订阅者数量 */
+  private countOtherSubscribers(channelId: string, exclude: Peer): number {
+    const peers = this.subscribers.get(channelId)
+    if (!peers) {
+      return 0
+    }
+    let count = 0
+    for (const peer of peers) {
+      if (peer !== exclude) {
+        count += 1
+      }
+    }
+    return count
   }
 
   private handleTyping(peer: Peer, channelId: string): void {
@@ -486,7 +624,11 @@ export class ChatBus {
 
   private async handleRead(peer: Peer, wire: Extract<ClientWireMessage, { type: 'read' }>): Promise<void> {
     const userId = this.getUserId(peer)
-    const messages = await this.storage.listMessages(wire.channelId, { limit: 5000 })
+    if (!(await this.authorize('read', userId, wire.channelId))) {
+      send(peer, { type: 'error', message: 'read forbidden', channelId: wire.channelId })
+      return
+    }
+    const messages = await this.storage.listMessages(wire.channelId, { limit: MAX_READ_BATCH })
     let boundary = Number.POSITIVE_INFINITY
     if (wire.messageId) {
       const target = messages.find(message => message.id === wire.messageId)
@@ -495,6 +637,7 @@ export class ChatBus {
       }
     }
     const readIds: string[] = []
+    const updated: ChatMessage[] = []
     for (const message of messages) {
       if (message.createdAt > boundary || message.senderId === userId) {
         continue
@@ -504,10 +647,19 @@ export class ChatBus {
         continue
       }
       message.readBy = [...readBy, userId]
-      await this.storage.saveMessage(message)
+      updated.push(message)
       readIds.push(message.id)
     }
-    if (readIds.length > 0) {
+    if (updated.length > 0) {
+      // 批量落盘：一次写入替代逐条写，避免「标记已读」产生成千上万次写操作
+      if (this.storage.saveMessages) {
+        await this.storage.saveMessages(updated)
+      }
+      else {
+        for (const message of updated) {
+          await this.storage.saveMessage(message)
+        }
+      }
       this.broadcast(wire.channelId, { type: 'read', channelId: wire.channelId, userId, messageIds: readIds }, peer)
     }
   }
@@ -518,8 +670,8 @@ export class ChatBus {
     if (!message) {
       return
     }
-    if (message.senderId !== userId) {
-      send(peer, { type: 'error', message: 'only the sender can recall a message', refId: wire.id })
+    if (!(await this.canManage('recall', userId, wire.channelId, message.senderId))) {
+      send(peer, { type: 'error', message: 'only the sender can recall a message', refId: wire.id, channelId: wire.channelId })
       return
     }
     message.recalled = true
@@ -529,13 +681,21 @@ export class ChatBus {
   }
 
   private async getMessage(channelId: string, id: string): Promise<ChatMessage | null> {
+    if (this.storage.getMessage) {
+      return await this.storage.getMessage(channelId, id)
+    }
     const list = await this.storage.listMessages(channelId, { limit: 1000 })
     return list.find(message => message.id === id) ?? null
   }
 
   private async handleEdit(peer: Peer, wire: Extract<ClientWireMessage, { type: 'edit' }>): Promise<void> {
+    const userId = this.getUserId(peer)
     const message = await this.getMessage(wire.channelId, wire.id)
     if (!message) {
+      return
+    }
+    if (!(await this.canManage('edit', userId, wire.channelId, message.senderId))) {
+      send(peer, { type: 'error', message: 'only the sender can edit a message', refId: wire.id, channelId: wire.channelId })
       return
     }
     message.content = wire.content
@@ -544,6 +704,15 @@ export class ChatBus {
   }
 
   private async handleDelete(peer: Peer, wire: Extract<ClientWireMessage, { type: 'delete' }>): Promise<void> {
+    const userId = this.getUserId(peer)
+    const message = await this.getMessage(wire.channelId, wire.id)
+    if (!message) {
+      return
+    }
+    if (!(await this.canManage('delete', userId, wire.channelId, message.senderId))) {
+      send(peer, { type: 'error', message: 'only the sender can delete a message', refId: wire.id, channelId: wire.channelId })
+      return
+    }
     await this.storage.deleteMessage(wire.channelId, wire.id)
     this.broadcast(wire.channelId, { type: 'message-deleted', channelId: wire.channelId, id: wire.id }, peer)
   }

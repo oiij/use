@@ -134,6 +134,8 @@ export function createWsClient(options: WsClientOptions): WsClient {
   const persistence = options.queuePersistence
   const queue: ClientWireMessage[] = persistence?.load()?.filter(wire => wire?.type === 'send') ?? []
 
+  const heartbeatInterval = options.heartbeatInterval ?? DEFAULT_HEARTBEAT
+
   const {
     socket,
     connect,
@@ -148,10 +150,10 @@ export function createWsClient(options: WsClientOptions): WsClient {
     autoRetry: (options.reconnect ?? true)
       ? { retries: Infinity, delay: RECONNECT_BASE, maxDelay: RECONNECT_MAX }
       : undefined,
-    heartbeat: {
-      interval: options.heartbeatInterval ?? DEFAULT_HEARTBEAT,
-      message: HEARTBEAT_FRAME,
-    },
+    // 传入 0 或负数表示关闭心跳，避免被当成「0 毫秒间隔」而变成忙循环
+    heartbeat: heartbeatInterval > 0
+      ? { interval: heartbeatInterval, message: HEARTBEAT_FRAME }
+      : undefined,
   })
 
   function persistQueue() {

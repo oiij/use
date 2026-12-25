@@ -117,6 +117,29 @@ export class JsonFileStorage implements StorageAdapter {
 
   async saveMessage(message: ChatMessage): Promise<void> {
     await this.ensureLoaded()
+    this.applyMessage(message)
+    await this.scheduleWrite()
+  }
+
+  async saveMessages(messages: ChatMessage[]): Promise<void> {
+    if (messages.length === 0) {
+      return
+    }
+    await this.ensureLoaded()
+    for (const message of messages) {
+      this.applyMessage(message)
+    }
+    // 合并为一次落盘，避免批量更新产生同等数量的文件写入
+    await this.scheduleWrite()
+  }
+
+  async getMessage(channelId: string, messageId: string): Promise<ChatMessage | null> {
+    await this.ensureLoaded()
+    return this.cache.messages[channelId]?.find(message => message.id === messageId) ?? null
+  }
+
+  /** 把消息写入内存缓存，不做落盘 */
+  private applyMessage(message: ChatMessage): void {
     const list = this.cache.messages[message.channelId] ?? []
     const index = list.findIndex(item => item.id === message.id)
     if (index === -1) {
@@ -126,7 +149,6 @@ export class JsonFileStorage implements StorageAdapter {
       list[index] = message
     }
     this.cache.messages[message.channelId] = list
-    await this.scheduleWrite()
   }
 
   async deleteMessage(channelId: string, messageId: string): Promise<void> {

@@ -45,6 +45,10 @@ export class MemoryStorage implements StorageAdapter {
       .slice(0, limit)
   }
 
+  getMessage(channelId: string, messageId: string): ChatMessage | null {
+    return this.messages.get(channelId)?.find(message => message.id === messageId) ?? null
+  }
+
   saveMessage(message: ChatMessage): void {
     const list = this.messages.get(message.channelId) ?? []
     const index = list.findIndex(item => item.id === message.id)
@@ -55,6 +59,12 @@ export class MemoryStorage implements StorageAdapter {
       list[index] = message
     }
     this.messages.set(message.channelId, list)
+  }
+
+  saveMessages(messages: ChatMessage[]): void {
+    for (const message of messages) {
+      this.saveMessage(message)
+    }
   }
 
   deleteMessage(channelId: string, messageId: string): void {

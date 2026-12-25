@@ -1,66 +1,27 @@
 import type { EventHookOn } from '@vueuse/core'
 import type { ComputedRef, Ref } from 'vue'
-import type { ChatAttachment, ChatAvailability, ChatMention, ChatMessage, ChatMessageStatus, ChatMessageType, ChatQuotedMessage, ChatSendInput, ChatUser, ServerWireMessage } from './types'
+import type { ChatAttachment, ChatAvailability, ChatError, ChatMention, ChatMessage, ChatMessageStatus, ChatMessageType, ChatSendInput, ChatUser, ServerWireMessage } from './types'
 import type { ChatUploadPresign } from './upload'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, readonly, ref } from 'vue'
+import { buildQuoteSnapshot, createMessageId, normalizeInput, resolveMediaType } from './_internal/message-utils'
+import { createTypingTracker } from './_internal/typing-tracker'
 import { createLocalQueuePersistence, createWsClient } from './_internal/ws-client'
 import { uploadChatFile } from './upload'
 
 const TYPING_THROTTLE = 2_000
 const DEFAULT_TYPING_TIMEOUT = 4_000
 
-function createMessageId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID()
-  }
-  return `msg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function resolveMediaType(mimeType: string): ChatMessageType {
-  if (mimeType.startsWith('image/')) {
-    return 'image'
-  }
-  if (mimeType.startsWith('video/')) {
-    return 'video'
-  }
-  if (mimeType.startsWith('audio/')) {
-    return 'audio'
-  }
-  return 'file'
-}
-
-function normalizeInput(input: ChatSendInput): {
-  content: string
-  type?: ChatMessage['type']
-  metadata?: Record<string, unknown>
-  attachments?: ChatAttachment[]
-  mentions?: string[]
-  quoteId?: string
-} {
-  if (typeof input === 'string') {
-    return { content: input }
-  }
-  return {
-    content: input.content,
-    type: input.type,
-    metadata: input.metadata,
-    attachments: input.attachments,
-    mentions: input.mentions,
-    quoteId: input.quoteId,
-  }
-}
-
-function buildQuoteSnapshot(message: ChatMessage): ChatQuotedMessage {
-  return {
-    id: message.id,
-    senderId: message.senderId,
-    ...(message.sender?.name ? { senderName: message.sender.name } : {}),
-    content: message.recalled ? '' : message.content,
-    type: message.type,
-    createdAt: message.createdAt,
-    ...(message.recalled ? { recalled: true } : {}),
-  }
+/**
+ * 消息状态推进顺序
+ * 状态只允许单向推进，避免「已读」被后到的「已送达」回退，也避免「发送中」覆盖「失败」
+ */
+const STATUS_RANK: Record<ChatMessageStatus, number> = {
+  sending: 0,
+  failed: 1,
+  sent: 2,
+  delivered: 3,
+  read: 4,
 }
 
 /**
@@ -182,22 +143,36 @@ export function useChat(options: UseChatOptions): UseChatReturns {
   const rooms = ref<ChatRoomState[]>((options.channels ?? []).map(normalizeRoom))
   const activeId = ref(rooms.value[0]?.id ?? '')
   const connected = ref(false)
-  const error = ref<Event | null>(null)
+  const error = ref<ChatError | null>(null)
   const availability = ref<ChatAvailability>(profile?.availability ?? 'online')
   const statusText = ref<string | undefined>(profile?.statusText)
 
   const onMessageEvent = createEventHook<{ channelId: string, message: ChatMessage }>()
   const onStatusChangeEvent = createEventHook<{ channelId: string, id: string, status: ChatMessageStatus }>()
   const onConnectedEvent = createEventHook<void>()
-  const onErrorEvent = createEventHook<Event>()
+  const onErrorEvent = createEventHook<ChatError>()
   const onTypingEvent = createEventHook<{ channelId: string, userId: string }>()
   const onReadEvent = createEventHook<{ channelId: string, userId: string, messageIds: string[] }>()
   const onMessageDeletedEvent = createEventHook<{ channelId: string, id: string }>()
   const onMessageRecalledEvent = createEventHook<ChatMessage>()
   const onMentionEvent = createEventHook<{ channelId: string, message: ChatMessage }>()
 
-  const typingTimers = new Map<string, ReturnType<typeof setTimeout>>()
   const lastTypingAt = new Map<string, number>()
+  const typingTracker = createTypingTracker({
+    userId,
+    timeout: typingTimeout,
+    onChange: (channelId, typingUserId, active) => {
+      const room = ensureRoom(channelId)
+      if (active) {
+        if (!room.typingUsers.includes(typingUserId)) {
+          room.typingUsers = [...room.typingUsers, typingUserId]
+        }
+        onTypingEvent.trigger({ channelId, userId: typingUserId })
+        return
+      }
+      room.typingUsers = room.typingUsers.filter(item => item !== typingUserId)
+    },
+  })
 
   const activeRoom = computed(() => rooms.value.find(room => room.id === activeId.value))
   const activeMessages = computed(() => activeRoom.value?.messages ?? [])
@@ -263,43 +238,29 @@ export function useChat(options: UseChatOptions): UseChatReturns {
     }
   }
 
-  function clearTyping(channelId: string, typingUserId: string): void {
-    const key = `${channelId}:${typingUserId}`
-    const timer = typingTimers.get(key)
-    if (timer) {
-      clearTimeout(timer)
-      typingTimers.delete(key)
-    }
-    const room = findRoom(channelId)
-    if (room) {
-      room.typingUsers = room.typingUsers.filter(item => item !== typingUserId)
-    }
-  }
-
-  function addTyping(channelId: string, typingUserId: string): void {
-    if (typingUserId === userId) {
+  /**
+   * 按状态机推进单条消息的状态
+   * 只有更高优先级的终态才会覆盖当前值，重复或乱序的状态通知直接忽略
+   */
+  function advanceStatus(room: ChatRoomState, messageId: string, next: ChatMessageStatus): void {
+    const target = room.messages.find(item => item.id === messageId)
+    if (!target || STATUS_RANK[next] <= STATUS_RANK[target.status]) {
       return
     }
-    const key = `${channelId}:${typingUserId}`
-    const existing = typingTimers.get(key)
-    if (existing) {
-      clearTimeout(existing)
-    }
-    const room = ensureRoom(channelId)
-    if (!room.typingUsers.includes(typingUserId)) {
-      room.typingUsers = [...room.typingUsers, typingUserId]
-    }
-    typingTimers.set(key, setTimeout(clearTyping, typingTimeout, channelId, typingUserId))
+    target.status = next
+    onStatusChangeEvent.trigger({ channelId: room.id, id: messageId, status: next })
   }
 
-  function clearRoomTyping(channelId: string): void {
-    const prefix = `${channelId}:`
-    for (const [key, timer] of typingTimers) {
-      if (!key.startsWith(prefix)) {
-        continue
-      }
-      clearTimeout(timer)
-      typingTimers.delete(key)
+  /** 服务端拒绝某条消息时把它标记为发送失败，并回传错误原因 */
+  function failMessage(refId: string, channelId: string | undefined, reason: string): void {
+    const room = channelId ? findRoom(channelId) : rooms.value.find(item => item.messages.some(message => message.id === refId))
+    if (!room) {
+      return
+    }
+    advanceStatus(room, refId, 'failed')
+    const target = room.messages.find(item => item.id === refId)
+    if (target) {
+      target.failureReason = reason
     }
   }
 
@@ -317,9 +278,8 @@ export function useChat(options: UseChatOptions): UseChatReturns {
       if (!readBy.includes(wire.userId)) {
         message.readBy = [...readBy, wire.userId]
       }
-      if (message.senderId === userId && wire.userId !== userId && message.status !== 'read') {
-        message.status = 'read'
-        onStatusChangeEvent.trigger({ channelId: wire.channelId, id: message.id, status: 'read' })
+      if (message.senderId === userId && wire.userId !== userId) {
+        advanceStatus(room, message.id, 'read')
       }
     }
   }
@@ -339,11 +299,10 @@ export function useChat(options: UseChatOptions): UseChatReturns {
         break
       }
       case 'status': {
-        const target = findRoom(wire.channelId)?.messages.find(item => item.id === wire.id)
-        if (target) {
-          target.status = wire.status
+        const room = findRoom(wire.channelId)
+        if (room) {
+          advanceStatus(room, wire.id, wire.status)
         }
-        onStatusChangeEvent.trigger({ channelId: wire.channelId, id: wire.id, status: wire.status })
         break
       }
       case 'message-updated': {
@@ -380,8 +339,8 @@ export function useChat(options: UseChatOptions): UseChatReturns {
         onReadEvent.trigger({ channelId: wire.channelId, userId: wire.userId, messageIds: wire.messageIds })
         break
       case 'typing':
-        addTyping(wire.channelId, wire.userId)
-        onTypingEvent.trigger({ channelId: wire.channelId, userId: wire.userId })
+        // 状态变更与事件触发统一由 typingTracker 的回调处理
+        typingTracker.mark(wire.channelId, wire.userId)
         break
       case 'presence': {
         ensureRoom(wire.channelId).members = wire.users
@@ -392,10 +351,14 @@ export function useChat(options: UseChatOptions): UseChatReturns {
         }
         break
       }
-      case 'error':
-        error.value = new Event(wire.message)
+      case 'error': {
+        if (wire.refId) {
+          failMessage(wire.refId, wire.channelId, wire.message)
+        }
+        error.value = new Error(wire.message)
         onErrorEvent.trigger(error.value)
         break
+      }
       case 'pong':
         break
     }
@@ -421,6 +384,8 @@ export function useChat(options: UseChatOptions): UseChatReturns {
     },
     onDisconnected: () => {
       connected.value = false
+      // 异常断线（含服务端踢下线）同样要清掉在线缓存，重连后由 presence 重新填充
+      clearPresence()
     },
     onError: (event) => {
       error.value = event
@@ -564,6 +529,8 @@ export function useChat(options: UseChatOptions): UseChatReturns {
       return
     }
     target.status = 'sending'
+    delete target.failureReason
+    onStatusChangeEvent.trigger({ channelId: target.channelId, id, status: 'sending' })
     client.send({
       type: 'send',
       id,
@@ -763,7 +730,7 @@ export function useChat(options: UseChatOptions): UseChatReturns {
    */
   function leave(channelId: string): void {
     client.send({ type: 'unsubscribe', channelId })
-    clearRoomTyping(channelId)
+    typingTracker.clearChannel(channelId)
     rooms.value = rooms.value.filter(room => room.id !== channelId)
     if (activeId.value === channelId) {
       activeId.value = rooms.value[0]?.id ?? ''
@@ -771,7 +738,38 @@ export function useChat(options: UseChatOptions): UseChatReturns {
   }
 
   /**
+   * 清空本地在线状态缓存
+   * 断开后服务端已无法推送 presence，保留旧列表会出现「已断开但仍显示某人（含自己）在线」
+   */
+  function clearPresence(): void {
+    for (const room of rooms.value) {
+      room.members = []
+      room.typingUsers = []
+    }
+  }
+
+  /**
+   * 建立（或重新建立）连接
+   * 连接成功后会自动重新订阅全部通道并上报当前可用状态，对端因此能重新看到你上线
+   * 已连接时重复调用不会产生第二条连接
+   * @example
+   * ```ts
+   * disconnect()
+   * // 之后重新上线
+   * connect()
+   * ```
+   */
+  function connect(): void {
+    if (connected.value) {
+      return
+    }
+    error.value = null
+    client.connect()
+  }
+
+  /**
    * 主动断开连接，停止心跳与自动重连
+   * 断开后本地在线列表会被清空，需要手动调用 {@link connect} 才能重新上线
    * @example
    * ```ts
    * disconnect()
@@ -779,6 +777,9 @@ export function useChat(options: UseChatOptions): UseChatReturns {
    */
   function disconnect(): void {
     client.disconnect()
+    // 主动断开时不等 close 事件，界面状态立即切到未连接并清掉在线缓存
+    connected.value = false
+    clearPresence()
   }
 
   if (autoConnect) {
@@ -792,25 +793,24 @@ export function useChat(options: UseChatOptions): UseChatReturns {
    * destroy()
    */
   function destroy() {
-    for (const timer of typingTimers.values()) {
-      clearTimeout(timer)
-    }
-    typingTimers.clear()
+    typingTracker.dispose()
     client.disconnect()
   }
 
   tryOnScopeDispose(destroy)
 
   return {
-    rooms,
-    activeId,
+    // 状态只读：所有变更都必须经过 send / switchTo / join / leave 等 action，
+    // 避免外部直接改 state 绕过未读数、订阅与状态机逻辑
+    rooms: readonly(rooms) as Readonly<Ref<ChatRoomState[]>>,
+    activeId: readonly(activeId) as Readonly<Ref<string>>,
     activeRoom,
     activeMessages,
     unreadTotal,
-    connected,
-    error,
-    availability,
-    statusText,
+    connected: readonly(connected) as Readonly<Ref<boolean>>,
+    error: readonly(error) as Readonly<Ref<ChatError | null>>,
+    availability: readonly(availability) as Readonly<Ref<ChatAvailability>>,
+    statusText: readonly(statusText) as Readonly<Ref<string | undefined>>,
     send,
     sendMedia,
     uploadFile,
@@ -825,6 +825,7 @@ export function useChat(options: UseChatOptions): UseChatReturns {
     deleteMessage,
     join,
     leave,
+    connect,
     disconnect,
     onMessage: onMessageEvent.on,
     onStatusChange: onStatusChangeEvent.on,
@@ -848,10 +849,10 @@ export function useChat(options: UseChatOptions): UseChatReturns {
  * })
  */
 export type UseChatReturns = {
-  /** 全部通道状态列表 */
-  rooms: Ref<ChatRoomState[]>
-  /** 当前激活通道标识 */
-  activeId: Ref<string>
+  /** 全部通道状态列表（只读，通过 send / join / leave 等 action 变更） */
+  rooms: Readonly<Ref<ChatRoomState[]>>
+  /** 当前激活通道标识（只读，通过 switchTo / join / leave 变更） */
+  activeId: Readonly<Ref<string>>
   /** 当前激活通道状态，没有激活通道时为 undefined */
   activeRoom: ComputedRef<ChatRoomState | undefined>
   /** 当前激活通道的消息列表 */
@@ -859,13 +860,13 @@ export type UseChatReturns = {
   /** 全部通道的未读消息总数 */
   unreadTotal: ComputedRef<number>
   /** 是否已与信令服务建立连接 */
-  connected: Ref<boolean>
-  /** 最近一次连接错误 */
-  error: Ref<Event | null>
-  /** 当前用户可用状态 */
-  availability: Ref<ChatAvailability>
-  /** 当前用户状态补充说明 */
-  statusText: Ref<string | undefined>
+  connected: Readonly<Ref<boolean>>
+  /** 最近一次连接或协议错误 */
+  error: Readonly<Ref<ChatError | null>>
+  /** 当前用户可用状态（只读，通过 setAvailability 变更） */
+  availability: Readonly<Ref<ChatAvailability>>
+  /** 当前用户状态补充说明（只读，通过 setAvailability 变更） */
+  statusText: Readonly<Ref<string | undefined>>
   /** 发送一条消息到指定通道，返回客户端生成的消息标识 */
   send: (input: ChatSendInput, channelId?: string) => string
   /** 上传文件并发送为指定通道的媒体消息，返回消息标识 */
@@ -901,6 +902,8 @@ export type UseChatReturns = {
   join: (input: ChatRoomInput) => void
   /** 取消订阅并移除一个通道 */
   leave: (channelId: string) => void
+  /** 建立（或重新建立）连接，已连接时为空操作 */
+  connect: () => void
   /** 主动断开连接 */
   disconnect: () => void
   /** 收到通道消息事件 */
@@ -909,8 +912,8 @@ export type UseChatReturns = {
   onStatusChange: EventHookOn<{ channelId: string, id: string, status: ChatMessageStatus }>
   /** 连接建立事件 */
   onConnected: EventHookOn<void>
-  /** 连接错误事件 */
-  onError: EventHookOn<Event>
+  /** 连接或协议错误事件 */
+  onError: EventHookOn<ChatError>
   /** 他人正在输入事件 */
   onTyping: EventHookOn<{ channelId: string, userId: string }>
   /** 已读回执事件 */
