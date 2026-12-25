@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import { useWebRTC } from '@oiij/web-rtc'
-import { NButton, NCard, NFlex, NInput, NInputGroup, NInputGroupLabel, NSwitch, NTab, NTabs, NTag } from 'naive-ui'
+import { NButton, NCard, NFlex, NInput, NInputGroup, NInputGroupLabel, NSwitch, NTabPane, NTabs, NTag } from 'naive-ui'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
 const DEFAULT_SIGNALING_URL = 'ws://localhost:4100/ws'
@@ -392,7 +392,7 @@ onUnmounted(() => {
         <NTag :type="status === 'connected' ? 'success' : status === 'ready' ? 'info' : 'warning'">
           {{ status }}
         </NTag>
-        <NInputGroup style="min-width:320px;">
+        <NInputGroup class="demo-field">
           <NInputGroupLabel>信令地址</NInputGroupLabel>
           <NInput v-model:value="signalingUrl" placeholder="ws://localhost:4100/ws" />
         </NInputGroup>
@@ -410,7 +410,7 @@ onUnmounted(() => {
     </NCard>
 
     <NTabs v-model:value="mode" type="line" animated>
-      <NTab name="single" tab="一对一通话">
+      <NTabPane name="single" tab="一对一通话">
         <NCard title="在线对端（来自 GET /peers）">
           <NFlex v-if="onlinePeers.length" wrap>
             <NButton
@@ -423,7 +423,7 @@ onUnmounted(() => {
               呼叫 {{ key }}
             </NButton>
           </NFlex>
-          <NTag v-else type="warning">
+          <NTag v-else type="warning" class="demo-hint">
             暂无其他在线客户端，换一个浏览器窗口（或另一台设备）打开本页即可互相呼叫
           </NTag>
         </NCard>
@@ -454,13 +454,13 @@ onUnmounted(() => {
               发送
             </NButton>
           </NInputGroup>
-          <pre style="max-height:120px;overflow:auto;">{{ messages }}</pre>
+          <pre class="demo-pre">{{ messages }}</pre>
         </NCard>
-      </NTab>
+      </NTabPane>
 
-      <NTab name="mesh" tab="一对多（mesh）">
+      <NTabPane name="mesh" tab="一对多（mesh）">
         <NCard title="一对多：一次采集，同时连多路">
-          <NInputGroup style="min-width:320px;">
+          <NInputGroup class="demo-field">
             <NInputGroupLabel>目标 ID</NInputGroupLabel>
             <NInput v-model:value="meshTargets" placeholder="用逗号或空格分隔，例如 peer-a, peer-b" />
             <NButton @click="joinOnlinePeers">
@@ -489,7 +489,7 @@ onUnmounted(() => {
             </NTag>
             <NTag>已接通 {{ meshKeys.length }} 路</NTag>
           </NFlex>
-          <NTag v-if="!meshKeys.length" type="warning" style="margin-top:12px;">
+          <NTag v-if="!meshKeys.length" type="warning" class="demo-hint" style="margin-top:12px;">
             还没有远端画面：填写目标 ID 后点「呼叫全部」，或被对端呼叫（自动接听开启时）即可
           </NTag>
           <NFlex v-else wrap style="margin-top:12px;">
@@ -511,17 +511,69 @@ onUnmounted(() => {
           </NFlex>
         </NCard>
         <NCard title="一对多说明">
-          <pre style="margin:0;white-space:pre-wrap;">{{ MESH_NOTES }}</pre>
+          <pre class="demo-pre">{{ MESH_NOTES }}</pre>
         </NCard>
-      </NTab>
+      </NTabPane>
     </NTabs>
 
     <NCard title="事件日志">
-      <pre style="max-height:160px;overflow:auto;">{{ logs }}</pre>
+      <pre class="demo-pre demo-log">{{ logs }}</pre>
     </NCard>
 
     <NCard title="对端状态">
-      <pre>{{ peers }}</pre>
+      <pre class="demo-pre">{{ peers }}</pre>
     </NCard>
   </NFlex>
 </template>
+
+<style scoped>
+/* 让卡片内容可收缩，避免长提示、长日志把文档撑出横向滚动条 */
+:deep(.n-card__content),
+:deep(.n-card-content) {
+  min-width: 0;
+  white-space: normal;
+  overflow-x: hidden;
+}
+
+:deep(.n-card-header__main) {
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 长提示标签：允许换行，宽度跟随内容但不超出卡片 */
+.demo-hint {
+  display: inline-flex;
+  max-width: 100%;
+  height: auto;
+  padding: 4px 0;
+  line-height: 1.6;
+  white-space: normal;
+}
+
+.demo-hint :deep(.n-tag__content) {
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* 输入组：窄屏下收缩而不是撑出横向滚动 */
+.demo-field {
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 代码块：换行 + 纵向滚动，不再横向滚动 */
+.demo-pre {
+  margin: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
+.demo-log {
+  max-height: 160px;
+  overflow-y: auto;
+}
+</style>
