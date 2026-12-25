@@ -5,6 +5,10 @@ export const GLASS_THEME_CSS = `
 --lg-fg-muted:#737373;
 --lg-fg-subtle:#6e6e75;
 --lg-track:rgb(0 0 0 / .05);
+--lg-track-frosted:rgb(255 255 255 / .7);
+--lg-track-highlight:rgb(0 0 0 / .075);
+--lg-track-over-text:rgb(245 245 245 / .9);
+--lg-fg-over-text:#525252;
 --lg-surface-highlight:#fff;
 --lg-clear-border:rgb(0 0 0 / .1);
 --lg-clear-bg:rgb(255 255 255 / .6);
@@ -22,6 +26,10 @@ export const GLASS_THEME_CSS = `
 --lg-fg-muted:#a3a3a3;
 --lg-fg-subtle:#8d8d95;
 --lg-track:rgb(255 255 255 / .08);
+--lg-track-frosted:rgb(38 38 38 / .7);
+--lg-track-highlight:rgb(0 0 0 / .34);
+--lg-track-over-text:rgb(23 23 23 / .9);
+--lg-fg-over-text:#d4d4d4;
 --lg-surface-highlight:#404040;
 --lg-clear-border:rgb(255 255 255 / .15);
 --lg-clear-bg:rgb(255 255 255 / .1);
@@ -40,6 +48,10 @@ export const GLASS_THEME_CSS = `
 --lg-fg-muted:light-dark(#737373,#a3a3a3);
 --lg-fg-subtle:light-dark(#6e6e75,#8d8d95);
 --lg-track:light-dark(rgb(0 0 0 / .05),rgb(255 255 255 / .08));
+--lg-track-frosted:light-dark(rgb(255 255 255 / .7),rgb(38 38 38 / .7));
+--lg-track-highlight:light-dark(rgb(0 0 0 / .075),rgb(0 0 0 / .34));
+--lg-track-over-text:light-dark(rgb(245 245 245 / .9),rgb(23 23 23 / .9));
+--lg-fg-over-text:light-dark(#525252,#d4d4d4);
 --lg-surface-highlight:light-dark(#fff,#404040);
 --lg-clear-border:light-dark(rgb(0 0 0 / .1),rgb(255 255 255 / .15));
 --lg-clear-bg:light-dark(rgb(255 255 255 / .6),rgb(255 255 255 / .1));
@@ -60,6 +72,10 @@ export const GLASS_THEME_CSS = `
 --lg-fg-muted:GrayText;
 --lg-fg-subtle:GrayText;
 --lg-track:ButtonBorder;
+--lg-track-frosted:Canvas;
+--lg-track-highlight:Highlight;
+--lg-track-over-text:Canvas;
+--lg-fg-over-text:CanvasText;
 --lg-surface-highlight:Canvas;
 --lg-clear-border:ButtonBorder;
 --lg-clear-bg:Canvas;

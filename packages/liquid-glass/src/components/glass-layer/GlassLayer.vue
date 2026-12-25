@@ -93,12 +93,14 @@ function mount() {
   host?.style.removeProperty('--lg-on-glass')
   host?.removeAttribute('data-glass-on-glass')
   // 只有真的画了清透玻璃，背后的读数才等于玻璃的外观；tinted 与 disabled 时宿主是它自己的 CSS 外观。
+  // 长了「面」（frosted / clear / hybrid）时也不写：面会把背后提亮或压暗，读数不再等于外观，
+  // 那时字色由引擎写在宿主上的 `data-glass-tone` 决定（与上游一致）。
   // `look.adaptive` 要的就是这份读数：同一次取样既写 `--lg-on-glass`，也交给玻璃去调它的面。
   if (host) {
     stopOnGlass = watchOnGlass(host, {
       backdrop: props.backdrop,
       except: props.except,
-      clear: props.material === 'clear' && !props.disabled,
+      clear: props.material === 'clear' && !props.disabled && !surfaced.value,
       tint: props.tint,
       onLevels: levels => surface?.levels(levels),
     })

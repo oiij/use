@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { ClassValue, StyleValue, VNodeChild } from 'vue'
 import type { GlassTempo } from '../../engine/engine'
+import type { GlassSurface } from '../glass-layer'
 import type { GlassPopupFrom, GlassPopup as GlassPopupMorph, GlassPopupOpening } from './popup-morph'
 import type { GlassPopupAlign, GlassPopupOver, GlassPopupSide } from './popup-position'
 import { useStyle } from '@oiij/css-render'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useAttrs, useId, watch } from 'vue'
+import { DEFAULT_SURFACE, injectGlassSurface } from '../glass-layer'
 import { cName, glassPopupCssr } from './glass-popup.cssr'
 import GlassPopupAnchor from './GlassPopupAnchor.vue'
 import GlassPopupSurface from './GlassPopupSurface.vue'
@@ -44,6 +46,11 @@ const props = withDefaults(defineProps<{
   defaultOpen?: boolean
   /** 浮层内容容器的附加类名 */
   contentClass?: string
+  /**
+   * 触发器自己是什么玻璃（同 `GlassSurface`）：`liquid` 清透不长面，`frosted` / `hybrid` 触发器
+   * 长出自己的面。不传时取最近一层 `provideGlassSurface()` 的，再没有就是 `hybrid`（与上游一致）。
+   */
+  surface?: GlassSurface
 }>(), {
   placement: 'bottom',
   align: 'start',
@@ -73,6 +80,9 @@ const model = defineModel<boolean>('open', { default: undefined as unknown as bo
 useStyle(cName, glassPopupCssr())
 
 const attrs = useAttrs()
+const provided = injectGlassSurface()
+/** 触发器那块玻璃：自己的 `surface`，其次最近一层 provider，再其次 `hybrid`（同上游）。 */
+const glassSurface = computed<GlassSurface>(() => props.surface ?? provided ?? DEFAULT_SURFACE)
 const contentId = useId()
 const anchorEl = ref<HTMLElement | null>(null)
 const contentEl = ref<HTMLElement | null>(null)
@@ -102,6 +112,8 @@ const contentStyle = computed<StyleValue>(() => ({
 }))
 
 let closeTimer = 0
+/** 焦点交接的代次号：关掉浮层、或又开一次，旧的重试就作废。 */
+let focusToken = 0
 
 function clearCloseTimer() {
   if (!closeTimer)
@@ -122,6 +134,7 @@ function createMorph(): GlassPopupMorph {
     opening: props.opening,
     from: props.from,
     tempo: props.tempo,
+    surface: glassSurface.value,
     onClosed: handleClosed,
   })
 }
@@ -134,6 +147,7 @@ watch([() => props.matchWidth, () => props.opening, () => props.from], () => {
 })
 
 watch(() => props.tempo, tempo => popup.value.setTempo(tempo))
+watch(glassSurface, surface => popup.value.setSurface(surface))
 
 watch(() => props.disabled, (disabled) => {
   if (disabled)
@@ -153,6 +167,7 @@ async function show(focus: boolean) {
 
 function hide(returnFocus: boolean) {
   clearCloseTimer()
+  focusToken++
   if (!mounted.value)
     return
   active.value = false
@@ -178,12 +193,31 @@ function focusTrigger() {
   el?.focus()
 }
 
+// 交焦点的这一刻浮层可能还在入场（元素已挂上却还没占到版面），`focus()` 会静默失败；
+// 关掉后的卸载兜底也会让重开时元素被复用。逐帧重试到它真的接住焦点，用户自己挪走就收手。
 function focusContent() {
-  const el = contentEl.value
-  if (!el)
-    return
-  const first = el.querySelector<HTMLElement>('[role="menuitem"], [role="option"], [data-glass-item], button, a[href], input, select, textarea')
-  ;(first ?? el).focus()
+  const token = ++focusToken
+  let tries = 0
+  const attempt = () => {
+    if (token !== focusToken || !open.value || tries++ > 40)
+      return
+    const el = contentEl.value
+    const first = el
+      ? el.querySelector<HTMLElement>('[role="menuitem"], [role="option"], [data-glass-item], button, a[href], input, select, textarea') ?? el
+      : null
+    if (!first || first.getClientRects().length === 0) {
+      requestAnimationFrame(attempt)
+      return
+    }
+    first.focus({ preventScroll: true })
+    if (document.activeElement === first)
+      return
+    // 焦点落在别处（用户点了别处）：不抢回来。
+    if (document.activeElement && document.activeElement !== document.body)
+      return
+    requestAnimationFrame(attempt)
+  }
+  attempt()
 }
 
 function close() {

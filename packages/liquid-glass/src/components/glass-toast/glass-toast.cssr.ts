@@ -83,15 +83,23 @@ export function glassToastCssr() {
       pointerEvents: 'none',
       boxShadow: '0 10px 30px rgba(0, 0, 0, 0.1)',
     }),
-    // 内容：高了就裁，一摞里后面那几条本来也不露内容。
+    // 内容：高了就裁（一摞里被压住的几条只露最新那条那么高，多出来的内容裁掉）。
     c('.lg-toast__inner', {
       display: 'flex',
       alignItems: 'center',
       gap: '12px',
       width: '100%',
+      height: '100%',
       minWidth: '0',
       overflow: 'hidden',
       borderRadius: 'inherit',
+      opacity: '1',
+      transition: 'opacity .2s ease-out',
+    }),
+    // 一摞里被压住的那几条不说话：展开（`data-behind` 摘掉）才露。藏的时候晚 300ms，等新的一条盖上来。
+    c('.lg-toast[data-behind] .lg-toast__inner', {
+      opacity: '0',
+      transitionDelay: '.3s',
     }),
     c('.lg-toast__body', {
       display: 'flex',
@@ -103,15 +111,13 @@ export function glassToastCssr() {
     }),
     c('.lg-toast__title', {
       fontWeight: '600',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
+      lineHeight: '1.375',
+      overflowWrap: 'break-word',
     }),
+    // 上游的次文字允许多行：提示条自己会长高，堆叠跟着重量。
     c('.lg-toast__desc', {
       opacity: '0.7',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
+      overflowWrap: 'break-word',
     }),
     c('.lg-toast__icon', {
       display: 'grid',
@@ -170,6 +176,13 @@ export function glassToastCssr() {
     }),
     c('.lg-toast:hover .lg-toast__corner', { opacity: '1' }),
     c('.lg-toast:focus-within .lg-toast__corner', { opacity: '1' }),
+    // 暗色调上角落钮跟着翻：上游是 neutral-800 底、neutral-300 字。
+    c('.lg-toast[data-glass-tone="dark"] .lg-toast__corner', {
+      color: '#d4d4d4',
+      background: '#262626',
+      boxShadow: '0 0 0 0.5px rgba(255, 255, 255, 0.2), 0 2px 6px rgba(0, 0, 0, 0.3)',
+    }),
+    c('.lg-toast[data-glass-tone="dark"] .lg-toast__corner:hover', { color: '#ffffff' }),
     c('.lg-toast__corner:focus-visible', { outline: '2px solid var(--lg-focus, #3291ff)', outlineOffset: '2px' }),
     c('.lg-toast__corner:active', { scale: '0.92' }),
     // 没有指针可悬停（触屏）时一直露着。
@@ -204,7 +217,8 @@ export function glassToastCssr() {
       height: '44px',
       transition: 'translate .3s ease-out, opacity .3s ease-out',
     }),
-    c('.lg-toaster__head[data-shown="false"]', { opacity: '0', visibility: 'hidden', pointerEvents: 'none' }),
+    // 收起时只是淡下去、往列表一侧退 8px，不从布局里拔掉（条数与位置这时才变）。
+    c('.lg-toaster__head[data-shown="false"]', { opacity: '0', translate: '0 8px', pointerEvents: 'none' }),
     // 磨砂层：叠几层 backdrop blur，每层比前一层更糊、起边更靠内（遮罩由脚本按屏幕边缘写）。
     c('.lg-toaster__haze', {
       position: 'absolute',
@@ -229,6 +243,21 @@ export function glassToastCssr() {
       fontSize: '15px',
       fontWeight: '600',
       textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+    }),
+    // 名字跟着提示条玻璃的色调走：深色玻璃上白字，浅色玻璃上深字。
+    c('.lg-toaster:has(.lg-toast[data-glass-tone="dark"]) .lg-toaster__name', { color: '#ffffff' }),
+    c('.lg-toaster:has(.lg-toast[data-glass-tone="light"]) .lg-toaster__name', { color: '#171717' }),
+    // 读屏播报的那一格：看不见，但它在。
+    c('.lg-toaster__live', {
+      position: 'absolute',
+      width: '1px',
+      height: '1px',
+      margin: '-1px',
+      padding: '0',
+      border: '0',
+      overflow: 'hidden',
+      clipPath: 'inset(50%)',
       whiteSpace: 'nowrap',
     }),
 

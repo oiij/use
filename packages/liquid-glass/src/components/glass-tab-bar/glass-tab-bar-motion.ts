@@ -5,7 +5,7 @@
 // and the way it gives way to its own speed. Only `clamp`, `stepSpring` and `Spring`
 // come from the engine; nothing here touches React or the DOM, so the numbers can be
 // ported without the original component.
-/// / The motion of GlassTabBar: the selection that lifts into a lens under a press, follows a drag,
+//// The motion of GlassTabBar: the selection that lifts into a lens under a press, follows a drag,
 // thins and lengthens with its speed and lands on a tab, and the bar that swells under the press
 // and stretches after a pointer that leaves it. No drawing here: numbers in, numbers out.
 //
@@ -40,7 +40,7 @@ import type { Spring } from '../../engine/engine'
 import { clamp, stepSpring } from '../../engine/engine'
 
 /** A spring as its period (seconds) and its damping (1 = no bounce), as the numbers below are given. */
-type Period = { response: number, damping: number }
+type Period = { response: number; damping: number }
 
 export const TAB_BAR = {
   /** The selection landing on a tab, following a drag, and taking the width of its tab. */
@@ -77,10 +77,9 @@ function weigh(w: number, h: number) {
 
 const spring = (x = 0): Spring => ({ x, v: 0 })
 /** `unit`: how many px one of the spring's own units is on screen. Within a hundredth of a px, and nearly still, it rests. */
-function step(s: Spring, target: number, { response, damping }: Period, dt: number, unit = 1) {
+const step = (s: Spring, target: number, { response, damping }: Period, dt: number, unit = 1) => {
   const moving = stepSpring(s, target, { omega: (2 * Math.PI) / response, zeta: damping }, dt)
-  if (!moving || Math.abs(s.x - target) * unit >= 0.01 || Math.abs(s.v) * unit >= 0.2)
-    return moving
+  if (!moving || Math.abs(s.x - target) * unit >= 0.01 || Math.abs(s.v) * unit >= 0.2) return moving
   s.x = target
   s.v = 0
   return false
@@ -126,8 +125,7 @@ function createFlex() {
         sampled = false
         at = drawn
         speed = change = since = 0
-      }
-      else if (since >= 0.4 / 120) {
+      } else if (since >= 0.4 / 120) {
         const next = at + 0.3 * (drawn - at)
         const weight = sampled ? 0.3 : 1
         const now = speed + weight * ((next - at) / since - speed)
@@ -156,19 +154,17 @@ function createFlex() {
 }
 
 /** A tab's resting pill along the bar (px from the bar's left): its centre and width. */
-export type TabSlot = { x: number, w: number, off?: boolean }
-export type TabBarSize = { w: number, h: number, slots: readonly TabSlot[] }
+export type TabSlot = { x: number; w: number; off?: boolean }
+export type TabBarSize = { w: number; h: number; slots: readonly TabSlot[] }
 
 export type TabBarFrame = {
   /** The bar: how far it has been pulled (px) and its scale each way. */
-  bar: { x: number, y: number, sx: number, sy: number }
+  bar: { x: number; y: number; sx: number; sy: number }
   /** The selection, in the bar's own px: its centre along the bar, its width, and how much taller than the resting pill (px) and × that it is. */
-  lens: { x: number, w: number, grow: number, sy: number }
+  lens: { x: number; w: number; grow: number; sy: number }
   /** How far the glass is up (0–1), and its size with it. */
   up: number
   size: number
-  /** 这次按压有没有真的拖动过（没拖过就只是按了一下）。 */
-  dragged: boolean
   moving: boolean
 }
 
@@ -201,7 +197,7 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
   const strain = spring()
   let to = { grow: 1, x: 0, y: 0, strain: 0 }
 
-  let hold: { index: number, from: { x: number, y: number }, over: number, dragged: boolean } | null = null
+  let hold: { index: number; from: { x: number; y: number }; over: number; dragged: boolean } | null = null
 
   /** The tab at a point along the bar; the chosen one keeps what it shares with its neighbours. */
   const tabAt = (px: number) => {
@@ -215,9 +211,8 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
     wide = at.slots[i]?.w ?? wide
     how = by
   }
-  const pullTo = (p: { x: number, y: number }) => {
-    if (!hold)
-      return
+  const pullTo = (p: { x: number; y: number }) => {
+    if (!hold) return
     const { from } = hold
     // Within the bar only a quarter of the way counts; past its edge, all of it.
     const along = (now: number, start: number, length: number) => {
@@ -245,8 +240,7 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
     layout(next: TabBarSize) {
       at = next
       weight = weigh(at.w, at.h)
-      if (!hold)
-        travel(index, centre(index), TAB_BAR.settle)
+      if (!hold) travel(index, centre(index), TAB_BAR.settle)
     },
     /** The bar is still: put everything where it rests. */
     rest(i: number) {
@@ -256,10 +250,9 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
       w.x = wide
       x.v = w.v = 0
     },
-    press(p: { x: number, y: number }) {
+    press(p: { x: number; y: number }) {
       const i = tabAt(p.x)
-      if (i < 0 || at.slots[i]?.off)
-        return false
+      if (i < 0 || at.slots[i]?.off) return false
       arriving = lowering = false
       hold = { index: i, from: p, over: i, dragged: false }
       pullTo(p)
@@ -268,28 +261,24 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
       raisedFor = 0
       return true
     },
-    move(p: { x: number, y: number }) {
-      if (!hold)
-        return
+    move(p: { x: number; y: number }) {
+      if (!hold) return
       const way = p.x - hold.from.x
       const next = tabAt(p.x)
       hold.over = next >= 0 ? next : nearest(p.x)
       pullTo(p)
-      if (way === 0 && !hold.dragged)
-        return
+      if (way === 0 && !hold.dragged) return
       hold.dragged = true
       const half = (at.slots[hold.over]?.w ?? wide) / 2
       travel(hold.over, clamp(centre(hold.index) + way, half, Math.max(half, at.w - half)), TAB_BAR.follow)
     },
     /** Let go: the selection lands on the tab under the pointer, or (`choose` false) goes back. The tab it lands on. */
     release(choose: boolean) {
-      if (!hold)
-        return index
+      if (!hold) return index
       const { over } = hold
       hold = null
       to = { grow: 1, x: 0, y: 0, strain: 0 }
-      if (choose && at.slots[over] && !at.slots[over].off)
-        index = over
+      if (choose && at.slots[over] && !at.slots[over].off) index = over
       travel(index, centre(index), TAB_BAR.settle)
       arriving = Math.abs(x.x - goal) >= TAB_BAR.near
       lowering = !arriving
@@ -297,8 +286,7 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
     },
     /** Chosen from outside (a key, a controlled value): the pill slides there, and stays a pill. */
     select(i: number) {
-      if (hold || i === index)
-        return
+      if (hold || i === index) return
       index = i
       travel(i, centre(i), TAB_BAR.settle)
     },
@@ -310,8 +298,7 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
         lowering = true
       }
       raisedFor += dt
-      if (lowering && raisedFor >= TAB_BAR.hang)
-        raised = lowering = false
+      if (lowering && raisedFor >= TAB_BAR.hang) raised = lowering = false
       const c = step(lift, raised ? 1 : 0, TAB_BAR.rise, dt, TAB_BAR.lift)
       const d = step(clear, raised ? 1 : 0, raised ? TAB_BAR.rise : TAB_BAR.fade, dt, 2)
       const by = hold ? weight.hold : weight.release
@@ -322,16 +309,13 @@ export function createTabBarMotion(size: TabBarSize, selected: number) {
       const sx = Math.max(0.01, grow.x + strain.x)
       const sy = Math.max(0.01, grow.x - strain.x)
       // (On until the lens has its own shape back: let go of sooner, it would snap to it.)
-      if (raised || c || d || bending)
-        bending = flex.step(dt, at.w / 2 + pullX.x * sx + (x.x - at.w / 2) * sx, wide + (raised ? TAB_BAR.lift : 0), at.h - 8 + (raised ? TAB_BAR.lift : 0))
+      if (raised || c || d || bending) bending = flex.step(dt, at.w / 2 + pullX.x * sx + (x.x - at.w / 2) * sx, wide + (raised ? TAB_BAR.lift : 0), at.h - 8 + (raised ? TAB_BAR.lift : 0))
       else flex.reset()
       return {
         bar: { x: pullX.x * sx, y: pullY.x * sy, sx, sy },
         lens: { x: x.x + flex.drift.x * flex.width.x, w: (w.x + TAB_BAR.lift * lift.x) * flex.width.x, grow: TAB_BAR.lift * lift.x, sy: flex.height.x },
         up: clamp(clear.x),
         size: lift.x,
-        // 只有真的拖动过才让透镜显形：单纯按一下不该把背后的画面翻上来。
-        dragged: !!hold?.dragged,
         moving: a || b || c || d || e || f || g || h || bending || arriving || lowering || !!hold,
       }
     },

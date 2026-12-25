@@ -1,3 +1,4 @@
+export { useGlassTempo } from '../../internal/use-glass-tempo'
 export {
   createGlassSurface,
   ensureGlassStyles,
@@ -5,6 +6,7 @@ export {
   GLASS_CSS,
   lightGlass,
   LIQUID_GLASS_CSS,
+  stretchGlass,
   whenSettled,
 } from './glass-layer-core'
 export type {
@@ -19,6 +21,7 @@ export { GLASS_REVEAL } from './glass-reveal.cssr'
 export type { GlassLook, GlassSurface } from './glass-surface'
 export {
   DEFAULT_SURFACE,
+  injectGlassSurface,
   provideGlassSurface,
   useGlassSurface,
 } from './glass-surface'

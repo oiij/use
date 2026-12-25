@@ -27,13 +27,13 @@ export type GlassTabBarProps = {
   material?: 'clear' | 'tinted'
   /** 单独指定抬起的那块透镜：`frosted`（乳白，顶光，细边）或 `liquid`（清透，亮边） */
   lens?: 'frosted' | 'liquid'
-  /** 条本身用哪套玻璃：`frosted` / `hybrid` / `clear`，不写就是清透玻璃（`liquid`） */
+  /** 条本身用哪套玻璃：`frosted`（默认，磨砂，同上游的条）/ `hybrid` / `clear`（即 `liquid`） */
   surface?: GlassSurface | 'clear'
   /** 条浮在页面之上（默认 `true`）：投影更深 */
   floating?: boolean
-  /** 玻璃自身的颜色盖住背后多少，0–1，默认 0.6 */
+  /** 玻璃自身的颜色盖住背后多少，0–1，默认 0.7（对应上游那条 `bg-white/70`） */
   tint?: number
-  /** 把背后的画面糊开多少 px，像 CSS `blur()`，默认 0（清晰） */
+  /** 把背后的画面糊开多少 px，像 CSS `blur()`，默认 12（对应上游那条 `backdrop-blur-md`） */
   blur?: number
   /** 微调玻璃的外观（见 `GlassOptics`） */
   optics?: GlassOptics

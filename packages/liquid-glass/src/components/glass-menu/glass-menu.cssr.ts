@@ -56,8 +56,9 @@ export function glassMenuCssr() {
       height: '1px',
       margin: '4px 14px',
       border: '0',
-      backgroundColor: 'currentColor',
-      opacity: '0.15',
+      // 颜色自带 alpha，不靠 opacity：`[data-glass-item]` 的入场淡入把 opacity 写到 1（popup-morph.ts），
+      // 分隔线也带这个属性，用 opacity 会渲染成实心近黑的一条。currentColor 仍随主题翻。
+      backgroundColor: 'color-mix(in srgb, currentColor 15%, transparent)',
     }),
     c('.lg-menu__subtrigger[aria-expanded="true"]', {
       backgroundColor: 'var(--lg-hover, rgb(0 0 0 / .08))',

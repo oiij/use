@@ -47,6 +47,7 @@ const message = ref('')
 | `align`        | `'start' \| 'center' \| 'end'`           | `'start'`  | 沿方位轴的对齐方式       |
 | `sideOffset`   | `number`                                 | `8`        | 与触发器的间距（px）     |
 | `tempo`        | `'default' \| 'quick'`                   | -          | 局部快慢，不传时跟随页面 |
+| `surface`      | `'hybrid' \| 'liquid' \| 'frosted'`      | `'hybrid'` | 触发器（控制柄）的玻璃面 |
 | `disabled`     | `boolean`                                | `false`    | 禁用触发器               |
 | `contentClass` | `string`                                 | -          | 内容容器的附加类名       |
 

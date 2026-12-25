@@ -5,6 +5,12 @@ import { ref } from 'vue'
 const saved = ref(false)
 const light = ref(true)
 
+const surfaces = [
+  { name: 'liquid', title: 'liquid（默认）', said: '清透、折射背后的页面，一圈边光。' },
+  { name: 'frosted', title: 'frosted', said: '磨砂、提亮，需要读字的浮层用它。' },
+  { name: 'hybrid', title: 'hybrid', said: '磨砂，边光跟着指针走。' },
+] as const
+
 function toggleTheme() {
   light.value = !light.value
 }
@@ -77,6 +83,22 @@ function toggleTheme() {
         </p>
         <p class="m-0 text-xs leading-5 opacity-70">
           <code>tint=0.35</code>、<code>blur=0</code>，弯曲背景但几乎不磨砂。
+        </p>
+      </GlassCard>
+    </div>
+
+    <div class="lg-demo__stage lg-demo__stage--surfaces">
+      <GlassCard
+        v-for="surface in surfaces"
+        :key="`${surface.name}-${light}`"
+        class="lg-demo__surface w-56 p-4"
+        :surface="surface.name"
+      >
+        <p class="mb-1 mt-0 text-sm font-semibold">
+          {{ surface.title }}
+        </p>
+        <p class="m-0 text-xs leading-5 opacity-70">
+          {{ surface.said }}
         </p>
       </GlassCard>
     </div>
@@ -167,6 +189,18 @@ function toggleTheme() {
 }
 
 .lg-demo--dark .lg-demo__card {
+  color: #fff;
+}
+
+.lg-demo__stage--surfaces {
+  padding-top: 0;
+}
+
+.lg-demo__surface {
+  color: #171717;
+}
+
+.lg-demo--dark .lg-demo__surface {
   color: #fff;
 }
 </style>

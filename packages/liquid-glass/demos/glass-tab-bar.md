@@ -1,6 +1,6 @@
 # GlassTabBar
 
-浮动标签栏。一排标签按 icon 在上、文字在下的样式排在一块胶囊玻璃里；选中会从项里升起一块透镜，按住左右拖动时透镜跟着走、越快越长越薄，拖过两端整条会跟着指针拉伸再弹回。
+浮动标签栏。一排标签按 icon 在上、文字在下的样式排在一块胶囊玻璃里；按住就有一块透镜从选中的项里升起，左右拖动时透镜跟着走、越快越长越薄，拖过两端整条会跟着指针拉伸再弹回。
 
 <demo vue="./glass-tab-bar.vue" title="GlassTabBar" />
 
@@ -37,10 +37,12 @@ const items = [
 | `items`        | `GlassTabBarItem[]`           | —          | 标签页，顺序即排列顺序                                               |
 | `v-model`      | `string`                      | —          | 选中的项                                                             |
 | `defaultValue` | `string`                      | 第一项     | 非受控时的初值                                                       |
-| `material`     | `'clear' \| 'tinted'`         | `'tinted'` | 条本身是什么玻璃：着色（按宿主 CSS 底色）或清透（折射身后页面）      |
-| `lens`         | `'frosted' \| 'liquid'`       | 随材质     | 升起的那块透镜：乳白顶光细边，或清透亮边。`tinted` → `frosted`，`clear` → `liquid` |
-| `tint`         | `number`                      | `0.6`      | 玻璃自身颜色盖住背后多少（0–1）                                      |
-| `blur`         | `number`                      | `0`        | 把背后画面糊开多少 px，像 CSS `blur()`                               |
+| `material`     | `'clear' \| 'tinted'`         | `'clear'` | 条本身是什么玻璃：清透（折射身后页面）或着色（按宿主 CSS 底色）      |
+| `lens`         | `'frosted' \| 'liquid'`       | 随 `surface` | 升起的那块透镜：乳白顶光细边（默认），或清透亮边。条是 `liquid` 时随之变 `liquid` |
+| `surface`      | `'frosted' \| 'hybrid' \| 'liquid'` | `'frosted'` | 条本身用哪套面（上游默认 `hybrid`）；`clear` 即 `liquid`            |
+| `floating`     | `boolean`                     | `true`     | 条浮在页面之上：投影更深                                             |
+| `tint`         | `number`                      | `0.7`      | 玻璃自身颜色盖住背后多少（0–1），对应上游条的 `bg-white/70`          |
+| `blur`         | `number`                      | `12`       | 把背后画面糊开多少 px，对应上游条的 `backdrop-blur-md`               |
 | `optics`       | `GlassOptics`                 | —          | 微调玻璃外观                                                         |
 | `live`         | `boolean`                     | `false`    | 条后面有东西会动时设上，玻璃每帧重读页面                             |
 | `label`        | `string`                      | —          | 整排的可访问名称，渲染成 `aria-label`，必填                          |
@@ -86,8 +88,16 @@ const items = [
 
 ## 与上游的差异
 
-本组件移植自 `bilalgursen/liquid-glass` 的 `glass-tab-bar`（v4.0.3）。形状与弹簧来自 `glass-tab-bar-motion.ts`（原文照搬），透镜的面来自 `glass-face.ts`（`glass-surface` 的非 React 部分）。三处本地适配：
+本组件移植自 `bilalgursen/liquid-glass` 的 `glass-tab-bar`（v4.0.3）。形状与弹簧来自 `glass-tab-bar-motion.ts`（原文照搬），透镜的面来自 `glass-face.ts`（`glass-surface` 的非 React 部分）。行为与上游一致：
 
-- 上游的 `stretchGlass()` 不搬：本地玻璃画布挂在宿主里，跟着拉伸约 1.2%（344px 的条上 `scale = 1.0116`），差异在亚像素量级
+- 按住即抬透镜（`up` 一离开 0 就显形），不需要拖动；`up` 到 0.25 时透镜完全接管标签，标签随之隐去
+- 拖出两端，宿主被 `scale` 拉长时玻璃自己不跟着变形（`stretchGlass()`），所以两端仍是圆角、透镜弯折的也是真正被拉长后的画面
+- 整排关掉按下的指针光（`optics.pointerLight: false`）：条太长，整条点亮会在暗底上泛白，光的回应交给透镜与 `flash`
+- 条本身是磨砂面（`surface: 'frosted'`），用 `tint: 0.7` 与 `blur: 12` 复刻上游的 `bg-white/70` + `backdrop-blur-md`：不这么做、改用 `material: 'tinted'` 照抄宿主 CSS 底色时，宿主底色被玻璃层清掉，条会画成一块比背景暗 40 的灰底，看起来像条上压了一层暗
+
+两处本地适配：
+
 - 上游用 `paintOptions()` 把标签按强调色重画，这里用一次性类 `lg-tab-bar--lens-paint` 接管颜色后直接拍 DOM 快照
 - 上游的键盘与选中语义来自 `@ui-sdk/react/tabs`，这里按 tablist 规范自己实现（见上）
+
+透镜里那块底和条一样白，靠的是上游同一条规矩：**任何 `getComputedStyle` 里背景色可见的元素都画进 `back`，不进 `front`**。`takeLabels()` 拍快照时先把条内所有可见底色的后代按各自圆角矩形收进一张 tint 图，再把它们的 `background-color` 临时抹成透明后拍标签层，tint 图随后垫在透镜的背景之上。于是选中项的胶囊底（`rgba(0,0,0,.075)`）跟字一起被放大的情况在结构上不会发生：按住当前选中项，透镜里只有条的颜色，拖开也看不到胶囊的边界。条自己的底色不算后代，仍由 `takePage()` 按条的面打底（白 / 暗色页上近黑），而不是去读外面那层壳的 `background-color`——demo 的卡片常是半透明色，摊平成实色会比条暗 20 多。

@@ -30,8 +30,10 @@ export function watchOnGlass(
     /** 取景时跳过的元素选择器 */
     except?: string
     /**
-     * 玻璃本身是否清透。清透玻璃显示的就是背后的页面，读数才有意义；
-     * 带底色的磨砂玻璃（`tinted`）呈现的是自己的颜色，读数与观感无关，此时不写变量。
+     * 玻璃本身是否清透。清透玻璃显示的就是背后的页面，读数才有意义，此时写 `--lg-on-glass`；
+     * 带底色的磨砂玻璃（`tinted`、或长了 `frosted` / `clear` / `hybrid` 的面）呈现的是自己的颜色，
+     * 读数与观感无关，此时**不写**这个变量（字色由玻璃写在宿主上的 `data-glass-tone` 决定）。
+     * 无论写不写，取样照常进行，`onLevels` 仍会拿到读数。
      */
     clear?: boolean
     /**
@@ -47,7 +49,7 @@ export function watchOnGlass(
     onLevels?: (levels: GlassLevels) => void
   },
 ): () => void {
-  if (typeof document === 'undefined' || typeof window === 'undefined' || options?.clear === false)
+  if (typeof document === 'undefined' || typeof window === 'undefined')
     return () => {}
 
   const scratch = document.createElement('canvas')
@@ -113,9 +115,11 @@ export function watchOnGlass(
     const shown = wash > 0
       ? { luma: levels.luma + (target - levels.luma) * wash, contrast: levels.contrast * (1 - wash), bright: levels.bright + (target - levels.bright) * wash, detail: levels.detail * (1 - wash) }
       : levels
-    host.style.setProperty('--lg-on-glass', pickOnGlass(shown) === 'dark' ? '#171717' : '#fff')
-    // 同时打标记：CSS 只对「真的写了变量」的宿主改字色，自绘玻璃（没有这一步）保留自己的颜色。
-    host.setAttribute('data-glass-on-glass', '')
+    if (options?.clear !== false) {
+      host.style.setProperty('--lg-on-glass', pickOnGlass(shown) === 'dark' ? '#171717' : '#fff')
+      // 同时打标记：CSS 只对「真的写了变量」的宿主改字色，自绘玻璃（没有这一步）保留自己的颜色。
+      host.setAttribute('data-glass-on-glass', '')
+    }
     options?.onLevels?.(levels)
   }
 

@@ -42,6 +42,10 @@ export function glassSlideCssr() {
       c('&[aria-disabled="true"]', {
         cursor: 'default',
       }),
+      // 动作在跑或已确认：保留焦点，但不再接受指针与键盘
+      c('&[aria-readonly="true"]', {
+        cursor: 'default',
+      }),
       c('&[data-disabled]', {
         cursor: 'not-allowed',
         opacity: '0.4',
@@ -211,6 +215,10 @@ export function glassSlideCssr() {
       }),
       c('&[data-glass-traveling] .lg-slide__mark--mirror', {
         filter: 'drop-shadow(0 0 5px rgb(255 255 255 / 0.35))',
+      }),
+      // 暗页上静止的清透玻璃里，图标要转白才看得见（与上游的 `data-glass-tone` 同口径）
+      c('&[data-glass-moving][data-state="idle"][data-glass-tone="dark"]:not([data-glass-traveling]) .lg-slide__thumb', {
+        color: '#fff',
       }),
       c('@media (prefers-reduced-motion: reduce)', [
         // 减弱动效时标签保持原色，光带也不出现

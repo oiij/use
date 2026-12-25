@@ -44,6 +44,23 @@ export function provideGlassSurface(surface: GlassSurface): void {
 }
 
 /**
+ * 最近一层 provider 定的表面；没有 provider 就是 `null`。
+ *
+ * 既要 provider 的值、又要在「没人说话」时自己挑一个（如 `GlassCard` 的 `frosted`／`liquid`）时用它。
+ *
+ * 必须在 `setup` 里调用（它依赖 `inject`）。
+ *
+ * @example
+ * ```ts
+ * const provided = injectGlassSurface()
+ * const surface = props.surface ?? provided ?? 'frosted'
+ * ```
+ */
+export function injectGlassSurface(): GlassSurface | null {
+  return inject<GlassSurface | null>(SURFACE_KEY, null)
+}
+
+/**
  * 一个组件该用的表面：它自己的，最近一层 provider 的，或者 `otherwise`。
  *
  * 必须在 `setup` 里调用（它依赖 `inject`）。
@@ -54,7 +71,7 @@ export function provideGlassSurface(surface: GlassSurface): void {
  * ```
  */
 export function useGlassSurface(own?: GlassSurface, otherwise: GlassSurface = 'liquid'): GlassSurface {
-  return own ?? inject<GlassSurface | null>(SURFACE_KEY, null) ?? otherwise
+  return own ?? injectGlassSurface() ?? otherwise
 }
 
 /** 磨砂面从四周吸色的最大半径（CSS px），与引擎里的 `FACE_REACH` 同值：画布要留够这么多，晕才不会在边缘被切成硬边。 */
@@ -140,7 +157,9 @@ export function faceOf(surface: GlassFaceKind, width: number, height: number, da
     shine: tone.shine * (hybrid ? HYBRID.shine : 1),
     ...(bare ? (dark ? CLEAR.dark : CLEAR.light) : undefined),
     dark,
-    follow: hybrid ? HYBRID.follow : undefined,
+    follow: hybrid && !dark ? HYBRID.follow : undefined,
+    // 暗色页上，光交给 kit 自己画（同 `liquid` 的那套代码），face 也不在自己周围画线。
+    ...(hybrid && dark ? { kitLight: 0.6, hairline: 0 } : undefined),
     bezel: Math.min(20, shorter * (bare ? CLEAR.bezel : 0.25)),
     pull: Math.min(bare ? CLEAR.pull : 1, 120 / shorter),
     shadow: floating

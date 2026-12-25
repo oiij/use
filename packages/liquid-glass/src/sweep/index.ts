@@ -129,7 +129,8 @@ export { warmSweep } from './glass-sweep'
 
 /**
  * 让页面随滑杆被拉动而倾身：拉到轨道末端时倾身 `SWEEP.drag`，提前松手则随拇指退回。
- * 滑杆通过自身的 `aria-valuenow`（0–100）被读取，组件不需要改动；随后的 `sweepPage`
+ * 滑杆通过自身的 `data-glass-value`（每一帧的位置，0–100）被读取，没有时退回 `aria-valuenow`；
+ * 组件不需要改动。随后的 `sweepPage`
  * 会从滑杆停下的位置接着播，不会从平的页面重新开始。
  *
  * @example

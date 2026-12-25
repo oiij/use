@@ -53,6 +53,7 @@ import {
 | `align`        | `'start' \| 'center' \| 'end'`           | `'center'` | 沿方位轴的对齐方式                         |
 | `sideOffset`   | `number`                                 | `12` / `0` | 与触发器的间距；`morph` 时默认 0           |
 | `tempo`        | `'default' \| 'quick'`                   | -          | 局部快慢，不传时跟随页面                   |
+| `surface`      | `'hybrid' \| 'liquid' \| 'frosted'`      | `'hybrid'` | 触发器（控制柄）的玻璃面                   |
 | `disabled`     | `boolean`                                | `false`    | 禁用触发器                                 |
 | `contentClass` | `string`                                 | -          | 内容容器的附加类名                         |
 

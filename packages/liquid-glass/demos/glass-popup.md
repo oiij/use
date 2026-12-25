@@ -70,6 +70,7 @@ const open = ref(false)
 | `over`                | `'center' \| 'edge'`                        | -           | `morph` 时表面压在触发器上的方式     |
 | `matchWidth`          | `boolean`                                   | `false`     | 表面与触发器等宽                     |
 | `tempo`               | `'default' \| 'quick'`                      | -           | 局部快慢，不传时跟随页面             |
+| `surface`             | `'hybrid' \| 'liquid' \| 'frosted'`         | `'hybrid'`  | 触发器（控制柄）的玻璃面             |
 | `disabled`            | `boolean`                                   | `false`     | 禁用触发器                           |
 | `haspopup`            | `'menu' \| 'listbox' \| 'dialog' \| 'true'` | `'dialog'`  | 触发器上的 `aria-haspopup`           |
 | `autofocus`           | `boolean`                                   | `true`      | 键盘打开时把焦点移入浮层             |
@@ -119,6 +120,7 @@ const open = ref(false)
 
 - 鼠标按下不会立刻打开：按住时触发器被指针拖动、膨胀，松手才打开，与上游一致。
 - 键盘（Enter / Space / 上下方向键）打开时不做形变动画，直接到位；关闭时把焦点还给触发器。
+- 焦点是在表面真的站住之后才交下去的：入场期间元素虽然已在 DOM 里，`focus()` 会落空，所以逐帧重试到元素接住焦点为止（最多 40 帧）；期间你自己把焦点挪到别处，它就不再抢。
 - 点击外部或按 Esc 关闭；关闭动画结束后才卸载内容，玻璃完全收回触发器。
 - 没有 WebGL2 时内容退化为普通磨砂面板，触发器保留 CSS 外观。
 - `prefers-reduced-motion: reduce` 下弹簧动画停止，标签逐字动画降级为淡入。

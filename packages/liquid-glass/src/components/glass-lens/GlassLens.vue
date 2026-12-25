@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { GlassView, Rgb, Spring } from '../../engine/engine'
+import type { GlassSurface } from '../glass-layer'
 import { useStyle } from '@oiij/css-render'
-import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
-import { drawAround } from '../../engine/dom-snapshot'
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { drawAround, textBehind } from '../../engine/dom-snapshot'
 import { clamp, getGlassEngine, lerp, SPRINGS, stepSpring, surfaceColorOf } from '../../engine/engine'
 import { useReducedMotion } from '../../internal/reduced-motion'
-import { ensureGlassStyles } from '../glass-layer'
+import { ensureGlassStyles, injectGlassSurface } from '../glass-layer'
+import { faceOf } from '../glass-layer/glass-surface'
 import { cName, glassLensCssr } from './glass-lens.cssr'
 
 const props = withDefaults(defineProps<{
@@ -17,6 +19,12 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** 把镜片视口内的页面画进折射层，默认开启；关闭后只折射容器内容与表面色 */
   backdrop?: boolean
+  /**
+   * 这套组件用哪种玻璃（同 `GlassLayer` 的 `surface`）：`liquid` 是清透镜片，
+   * `frosted` 镜片自己也磨砂，`hybrid` 仍是清透镜片、但轨道是 `hybrid` 玻璃。
+   * 不传时取最近一层 `provideGlassSurface()` 的，再没有就是 `liquid`。
+   */
+  surface?: GlassSurface
 }>(), {
   disabled: false,
   backdrop: true,
@@ -24,6 +32,14 @@ const props = withDefaults(defineProps<{
 
 useStyle(cName, glassLensCssr())
 const reduced = useReducedMotion()
+
+const provided = injectGlassSurface()
+/** 引擎的这套玻璃。轨道是玻璃时（`frosted` / `hybrid`），镜片要把它连同背后的页面一起弯折。 */
+const glass = computed<GlassSurface>(() => props.surface ?? provided ?? 'liquid')
+/** 轨道自己也是一块玻璃（`GlassLayer`）：镜片弯折的是它，不是一块平的色。 */
+const overGlass = computed(() => glass.value !== 'liquid')
+/** 镜片自己也磨砂：按 TabBar 那块透镜的方式折，不再是这套自己的清透镜片。 */
+const frosted = computed(() => glass.value === 'frosted')
 
 /** 选项按 80 单位设计；光学参数缩放到滑杆的 120 单位镜片 */
 const OPTION_UNITS = 80
@@ -288,6 +304,15 @@ function mount() {
     return best
   }
   let view: GlassView
+  /** 折射层要重拍一帧：图或 SVG 刚加载好、页面刚变过，都走这里 */
+  const again = () => {
+    view.dirty = true
+    engine.wake()
+  }
+  // 磨砂镜片只放大标签、不弯折轨道：标签自己的底色画进这块丢掉，免得盖在轨道玻璃上
+  const unseen = document.createElement('canvas').getContext('2d')
+  /** 镜片背后的页面：拍成一张图缓存起来，位置与尺寸没变就不重拍（上游 `page`）。 */
+  const page = { canvas: document.createElement('canvas'), key: '', stale: true }
   const stop = () => {
     active = false
     press.x = press.v = 0
@@ -313,6 +338,8 @@ function mount() {
       return
     place(target)
     active = true
+    // 一块新的玻璃：背后的页面重新拍一次
+    page.stale = true
   }
 
   view = {
@@ -424,32 +451,81 @@ function mount() {
         color,
         surface,
         edgeClear: 0,
+        // 磨砂镜片长出自己的面（同 GlassTabBar 的透镜），清透镜片不长
+        face: frosted.value ? faceOf('frosted', 2 * hx, 2 * hy, root.dataset.glassTone === 'dark') : undefined,
         refraction: {
+          // 磨砂镜片按 TabBar 那块透镜的方式折：弯深按镜片高折算（78px 是它的原尺）
+          tab: frosted.value
+            ? { lift: Math.max(pc, 1e-4), size: Math.max(0, p), zoom: 1 + 0.16 * Math.max(0, p), dark: root.dataset.glassTone === 'dark', px: (2 * hy) / 78 }
+            : undefined,
           paint: (back, front) => {
             // 先把视口内的页面画进折射层，镜片才能看到渐变、色块与其他元素；
-            // 容器子树跳过，稍后由 paintOptions 单独绘制，避免重复。
+            // 容器子树跳过，稍后由轨道玻璃与 paintOptions 单独绘制，避免重复。
+            // （上游这里给页面图先铺一层 `surfaceColorOf(父元素)` 的实色，因为它拍的是整页位图；
+            //  本地只搬 DOM，铺实色会把页面自己的渐变挡掉，所以留空、让真实页面从透明处透上来。）
             if (props.backdrop) {
-              drawAround(back, document.body, area, 0, {
-                skip: el => el === canvas || root.contains(el) || el.hasAttribute('data-glass-skip'),
-                onStale: () => {
-                  view.dirty = true
-                  engine.wake()
-                },
-              })
+              // 位置与尺寸没变就不重拍：拖动时每帧走一遍整个 body 太贵（上游同一张 `page` 图）。
+              const dpr = back.getTransform().a || 1
+              const key = `${Math.round(area.left)}:${Math.round(area.top)}:${area.width}:${area.height}:${dpr}`
+              if (page.stale || page.key !== key) {
+                page.stale = false
+                page.key = key
+                page.canvas.width = Math.round(area.width * dpr)
+                page.canvas.height = Math.round(area.height * dpr)
+                const pc = page.canvas.getContext('2d')
+                if (pc) {
+                  pc.setTransform(dpr, 0, 0, dpr, 0, 0)
+                  pc.clearRect(0, 0, area.width, area.height)
+                  drawAround(pc, document.body, area, 0, {
+                    skip: el => el === canvas || root.contains(el) || el.hasAttribute('data-glass-skip'),
+                    onStale: () => {
+                      page.stale = true
+                      again()
+                    },
+                  })
+                }
+              }
+              back.drawImage(page.canvas, 0, 0, area.width, area.height)
             }
             back.translate(padX, padTop)
             front.translate(padX, padTop)
-            paintOptions(back, front, root, selectedColor, through, () => {
-              view.dirty = true
-              engine.wake()
-            })
+            if (overGlass.value) {
+              // 轨道自己也是一块玻璃：页面 → 轨道那块玻璃 → 还没被镜片清空的胶囊底。
+              const pane = [...root.querySelectorAll<HTMLCanvasElement>(':scope > canvas')].find(c => c !== canvas && c.width > 1)
+              if (pane) {
+                const dpr = window.devicePixelRatio || 1
+                back.drawImage(
+                  pane,
+                  Number.parseFloat(pane.style.left) || 0,
+                  Number.parseFloat(pane.style.top) || 0,
+                  Number.parseFloat(pane.style.width) || pane.width / dpr,
+                  Number.parseFloat(pane.style.height) || pane.height / dpr,
+                )
+              }
+              // 清透的镜片把标签连轨道一起弯；磨砂的只弯标签自己。
+              // 轨道是玻璃时胶囊底由这张图来清，所以镜片本身没有一块平的色要清（`frost` / `blur` 都为 0）。
+              // 这块色按**镜片自己的形状**铺（上游 `pillShape`），不是高亮框：镜片在移动时会胀大，
+              // 按高亮框铺会在胀出来的那一圈留下接缝。
+              if (pc < 1) {
+                const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
+                if (hl) {
+                  back.globalAlpha = 1 - pc
+                  back.fillStyle = getComputedStyle(hl).backgroundColor
+                  back.beginPath()
+                  back.roundRect(mx.x - hx, my.x - hy, 2 * hx, 2 * hy, radius)
+                  back.fill()
+                  back.globalAlpha = 1
+                }
+              }
+            }
+            paintOptions(overGlass.value && frosted.value && unseen ? unseen : back, front, root, selectedColor, through, again)
           },
           refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
           magnify: 0.12 * pc,
           dispersion: 0.12 * pc,
-          blurCenter: lerp(0.35, 4, frost),
-          blurEdge: lerp(2.2, 4, frost),
-          frost,
+          blurCenter: overGlass.value ? 0.35 * pc : lerp(0.35, 4, frost),
+          blurEdge: overGlass.value ? 2.2 * pc : lerp(2.2, 4, frost),
+          frost: overGlass.value ? 0 : frost,
         },
         cursorLight: true,
         pointerLight: true,
@@ -681,19 +757,47 @@ function mount() {
   syncOrientation()
   const mo = new MutationObserver(() => syncOrientation())
   mo.observe(root, { attributes: true, attributeFilter: ['aria-orientation', 'data-orientation'] })
+  // 轨道后面压着页面的文字时，这条轨道要说出来（`data-glass-over-text`），由使用方的样式决定盖多少。
+  // 上游在同一条口径下只对清透轨道做这件事：轨道本身是玻璃（frosted / hybrid）时它自己就盖住了。
+  let looked = ''
+  let looking = 0
+  const look = () => {
+    if (!view.visible || overGlass.value)
+      return
+    const r = root.getBoundingClientRect()
+    // 跟着页面一起走时，背后还是同一片：位置没变就不用再判一次
+    const at = `${Math.round(r.left + scrollX)}:${Math.round(r.top + scrollY)}`
+    if (at === looked)
+      return
+    looked = at
+    root.toggleAttribute('data-glass-over-text', textBehind(root))
+  }
+  const onScroll = (e: Event) => {
+    if (e.target instanceof Element)
+      looked = ''
+    clearTimeout(looking)
+    looking = window.setTimeout(look, 120)
+  }
+  addEventListener('scroll', onScroll, { passive: true, capture: true })
   const io = new IntersectionObserver((entries) => {
     const entry = entries[0]
     if (entry)
       view.visible = entry.isIntersecting
+    look()
   })
   io.observe(root)
   const ro = new ResizeObserver(() => {
+    looked = ''
+    look()
     syncOrientation()
     if (!active)
       applySync(false)
   })
   ro.observe(root)
   engine.add(view)
+  // 磨砂镜片走的是带 FACE 的那个 program：先让它去编译，第一帧就不用当场编（上游 `if (frosted) engine.prepare()`）。
+  if (frosted.value)
+    engine.prepare()
 
   teardown = () => {
     engine.remove(view)
@@ -701,6 +805,9 @@ function mount() {
     io.disconnect()
     ro.disconnect()
     mo.disconnect()
+    clearTimeout(looking)
+    removeEventListener('scroll', onScroll, { capture: true })
+    root.removeAttribute('data-glass-over-text')
     root.removeEventListener('pointerdown', onDown)
     root.removeEventListener('keydown', onKey, { capture: true })
     root.removeEventListener('dragstart', onDragStart)

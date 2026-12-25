@@ -59,10 +59,12 @@
 
 import type { GlassEngine, GlassLens, GlassTempo, GlassView, Rgb, Spring } from '../../engine/engine'
 import type { GlassOptics } from '../glass-layer/glass-layer-core'
+import type { GlassSurface } from '../glass-layer/glass-surface'
 import { drawAround, drawDom } from '../../engine/dom-snapshot'
 import { clamp, getGlassEngine, GLOW, GLOW_SMALL, GOOEY, HANDED_ON, lerp, MENU, mixRgb, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, rgbCss, smooth, SPRINGS, stepSpring, surfaceColorOf, TEMPO_CSS, tempoOf } from '../../engine/engine'
 import { ensureGlassTheme } from '../../internal/theme'
 import { whenSettled } from '../glass-layer/glass-layer-core'
+import { faceOf, frameOf, FROSTED } from '../glass-layer/glass-surface'
 
 /**
  * 形状向控制柄两侧生长的缓动指数：领先的一侧按 `1 − (1 − p)^LEAD`，跟随的一侧按 `p^FOLLOW`（都取 1 时两侧均匀）。
@@ -87,6 +89,8 @@ const TINT = 0.6
 const CARD = { tint: 0.6, darkTint: 0.6, dark: [0, 0, 0] as Rgb, blur: 10.25, frostMix: 0.89, frostEdge: 1.15, saturation: 1.5, bendCurve: 12, bendDepth: 0.7 }
 /** Under a control painted in its own colour, the surface's tint covers this much. */
 const FILLED = 0.92
+/** How far a control's face fades out over the surface coming out of it (CSS px). */
+const FACE_SPREAD = 56
 /** The surface has no light of its own: this 0.3 px line draws its edge (black at 8% on light glass, white at 79% on dark), a soft CSS shadow lifts it. */
 const LINE = { alpha: 0.08, darkAlpha: 0.79, width: 0.3 }
 /**
@@ -120,6 +124,10 @@ const SEAM_OVERLAP = 1
 const PAD = 28
 const PAD_BOTTOM = 56
 const TUNE = GOOEY
+/** 只有前 7 项错开登场：第 8 项起与第 7 项同时到（上游 `LAST_STAGGERED_PLACE`）。 */
+const LAST_STAGGERED_PLACE = 7
+/** 这么多项全部到齐要多久（秒）：`min(place, 7) * itemsGap + itemsFade`，照上游。 */
+const itemRevealEnd = (place: number) => Math.min(place, LAST_STAGGERED_PLACE) * TUNE.itemsGap + Math.max(TUNE.itemsFade, 0.01)
 const ITEMS = ':is([role=option],[role=menuitem],[data-glass-item])'
 /** What lights the surface where it is pressed: the items, and anything marked `data-glass-pick` (a popover's Close). */
 const PICKS = ':is([role=option],[role=menuitem],[data-glass-item],[data-glass-pick])'
@@ -354,6 +362,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   let tint: Rgb = [1, 1, 1]
   /** How much of the tint covers the control: Button's, or all of it on a control painted in its own colour. */
   let cover = TINT
+  /** What the control is made of. (The surface that opens is frosted on every one of them: CARD.) */
+  let kind: GlassSurface = 'liquid'
   /** And how much covers the surface: the card's, or nearly all of it under a painted control, so the list keeps its colour. */
   let cardCover = CARD.tint
   /** The surface's own tint colour: Card's, or the control's on a control painted in its own colour. */
@@ -429,11 +439,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       for (const el of items) lastPlace = Math.max(lastPlace, Number.parseFloat(el.style.getPropertyValue('--glass-i') || getComputedStyle(el).getPropertyValue('--glass-i')) || 0)
     }
     const fade = Math.max(TUNE.itemsFade, 0.01)
-    put('--glass-items', (lastPlace < 0 ? reveal : Math.min(reveal, Math.max(lastPlace, count) * TUNE.itemsGap + fade)).toFixed(3))
+    put('--glass-items', (lastPlace < 0 ? reveal : Math.min(reveal, itemRevealEnd(Math.max(lastPlace, count)))).toFixed(3))
     put('--glass-out', out.toFixed(3))
     put('--glass-gap', String(TUNE.itemsGap))
     put('--glass-fade', String(fade))
-    const arriving = !morphs && !grows && (!!goal || fixed !== undefined) && reveal < count * TUNE.itemsGap + TUNE.itemsFade
+    const arriving = !morphs && !grows && (!!goal || fixed !== undefined) && reveal < itemRevealEnd(count)
     // Options rise into place: until they have, their offset must not count as scrollable overflow.
     if (arriving !== 'glassArriving' in content.dataset) {
       if (arriving)
@@ -905,7 +915,21 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   const lensFor = (box: Box, s: NonNullable<ReturnType<typeof shape>>, page: Page, repaint: () => void, card = 0): Omit<GlassLens, 'left' | 'top'> => {
     // A swollen control's bevel and shadow swell with it, on both canvases alike.
     const unit = (s.a.height * s.sc) / DESIGN_HEIGHT
+    // The control's face, going as the surface's own glass comes. (Painted in its own colour it has none.)
+    const face = kind !== 'liquid' && cover < 1 && card < 1 ? faceOf(kind, s.a.width, s.a.height, lineDark) : undefined
+    if (face) {
+      face.share = Math.min(1 - card, 0.9999)
+      face.frost = FROSTED.frost
+      // It fades out over what comes out of the control, far enough that no line shows between the
+      // two; by the time the surface lets go the face ends at the control again.
+      face.spread = lerp(FACE_SPREAD, 3, smooth(0.55, 0.95, s.t))
+      if (face.kitLight !== undefined)
+        face.kitLight = cover
+    }
     return {
+      face,
+      // The surface's, from the moment it leaves the control. (Shut, the control is as it always is.)
+      frame: s.blob || card > 0 ? frameOf(lineDark, card) : undefined,
       width: box.W,
       height: box.H,
       unit,
@@ -1200,7 +1224,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const soft = morphs && MORPH.closeSoft > 0.5
       if (!goal && rewind === null && rec.length > 1 && open.x > 0.004 && !soft) {
         // Skip the settled tail, where nothing visible is left to undo.
-        const shown = (content?.querySelectorAll(ITEMS).length ?? 0) * TUNE.itemsGap + TUNE.itemsFade
+        const shown = itemRevealEnd(content?.querySelectorAll(ITEMS).length ?? 0)
         let i = rec.length - 1
         // (A morph landed past the surface and came back: that swell is undone too, only its rest is skipped.)
         const rested = (f: (typeof rec)[number]) =>
@@ -1768,7 +1792,14 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       host.dataset.glassTempo = next
     else delete host.dataset.glassTempo
   }
-  return { setTrigger, setPanel, setTempo }
+  /** What the control is made of: a change is drawn at once. */
+  const setSurface = (next: GlassSurface) => {
+    if (kind === next)
+      return
+    kind = next
+    dirty()
+  }
+  return { setTrigger, setPanel, setTempo, setSurface }
 }
 
 /** 一块浮层的形变控制器：锚点与表面两块 canvas 共用同一份弹簧与形状。 */
@@ -1834,7 +1865,7 @@ export function ensureGlassPopupStyles(): void {
  * ```
  *
  * **Returns**
- * 形变控制器：`setTrigger` / `setPanel` / `setTempo`。
+ * 形变控制器：`setTrigger` / `setPanel` / `setTempo` / `setSurface`。
  */
 export function createGlassPopupMorph(options: {
   /** 表面与锚点等宽 */
@@ -1845,11 +1876,14 @@ export function createGlassPopupMorph(options: {
   from?: GlassPopupFrom
   /** 局部快慢，不传时跟随页面 */
   tempo?: GlassTempo
+  /** 触发器自己是什么玻璃（见 `GlassSurface`），默认 `liquid`：清透、不长面 */
+  surface?: GlassSurface
   /** 玻璃收回锚点、关闭动画完成时调用 */
   onClosed?: () => void
 } = {}): GlassPopup {
-  const { matchWidth = false, opening = 'stretch', from = 'top', tempo, onClosed } = options
+  const { matchWidth = false, opening = 'stretch', from = 'top', tempo, surface, onClosed } = options
   const popup = createMorph(matchWidth, opening, from, onClosed)
   popup.setTempo(tempo)
+  popup.setSurface(surface ?? 'liquid')
   return popup
 }

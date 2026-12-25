@@ -85,6 +85,11 @@ export function glassSelectCssr() {
       justifyContent: 'space-between',
       gap: '16px',
     }),
+    // 键盘高亮还在（指针没动过）的时候不认 `:hover`：否则打开时的第一条和鼠标停着的那条
+    // 会同时亮。指针一动，列表就带上 `data-pointer`，高亮交给 hover，键盘再动又收回来。
+    c('.lg-select__list:not([data-pointer]) .lg-select__option:hover', {
+      backgroundColor: 'transparent',
+    }),
     c('.lg-select__check', {
       width: '16px',
       height: '16px',

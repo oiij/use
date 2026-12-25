@@ -42,6 +42,7 @@ const value = ref<string | null>(null)
 | `placement`    | `'top' \| 'bottom' \| 'left' \| 'right'` | `'bottom'` | 列表相对触发器的方位     |
 | `sideOffset`   | `number`                                 | `12`       | 列表与触发器的间距（px） |
 | `tempo`        | `'default' \| 'quick'`                   | -          | 局部快慢，不传时跟随页面 |
+| `surface`      | `'hybrid' \| 'liquid' \| 'frosted'`      | `'hybrid'` | 触发器（控制柄）的玻璃面 |
 | `contentClass` | `string`                                 | -          | 列表容器的附加类名       |
 | `search`       | `string`                                 | -          | 传了就有搜索框，值即 placeholder 与无障碍名称 |
 | `empty`        | `string`                                 | `'无匹配项'` | 搜索零命中时的文案     |
@@ -77,4 +78,5 @@ const value = ref<string | null>(null)
 - 触发器是 `combobox`（由 GlassPopup 写入 `aria-haspopup="listbox"`、`aria-expanded`、`aria-controls`），列表是 `listbox`，选项是 `option` 并带 `aria-selected`。
 - 列表与触发器等宽（`matchWidth`），出场时从按钮的宽度长出。
 - 传入 `name` 时渲染一个隐藏 input，选中值随表单提交。
+- 高亮只有一个来源：打开时停在当前值上，指针在列表里一移动，键盘那条就让位给 `:hover`；指针移出列表、或者用方向键 / Home / End / 打字，高亮又跟着键盘走。
 - 没有 WebGL2 时退化为普通磨砂列表。

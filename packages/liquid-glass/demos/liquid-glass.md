@@ -54,6 +54,19 @@ import { GlassButton, GlassCard } from '@oiij/liquid-glass'
 </template>
 ```
 
+## 表面（surface）
+
+每块玻璃长什么样由「表面」决定，默认 `liquid`——这套组件本来的清透玻璃。另外三套是它上面再铺一层面：
+
+| 表面 | 背后 | 边光 | 适合 |
+| --- | --- | --- | --- |
+| `liquid` | 清透、折射 | 有 | 默认。卡片、按钮、透镜 |
+| `frosted` | 磨砂、提亮 | 一道细线 | 需要读字的浮层、弹窗 |
+| `hybrid` | 磨砂 | 随指针走 | 浮在页面上的控件、标签栏 |
+| `clear` | 不磨砂 | 有 | 只想留弯边与边光 |
+
+表面只在 `material: 'clear'`（默认）时生效：`tinted` 画的是宿主自己的 CSS 底色，再盖一层面会和它打架。单个组件传 `surface`，一片区域用 `provideGlassSurface('frosted')` 一起改。细节与全部字段见 [GlassSurface](./glass-surface.md)。
+
 ## 工作方式
 
 - **一个引擎**：整页共用一套 WebGL2 上下文绘制所有玻璃表面，每个表面再拷贝到自身的 2D canvas，避免触达浏览器的 WebGL 上下文上限。
@@ -100,6 +113,8 @@ sweepPage({
   color: #fff;
 }
 ```
+
+打开 `look.adaptive` 后，字色先听玻璃真正读到的画面（清透玻璃）：它按采样到的明暗给自己定调，读到偏亮就写 `light`、偏暗就写 `dark`，不再只看页面底色。`optics.dye` 给了强色时，字色由那个颜色的明度决定，不再问画面。
 
 ## 浏览器支持
 

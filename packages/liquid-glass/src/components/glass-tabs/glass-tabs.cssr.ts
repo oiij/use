@@ -111,6 +111,47 @@ export function glassTabsCssr() {
     c(':where(.lg-tabs[data-glass-moving] .lg-tabs__highlight)', {
       opacity: '0',
     }),
+    // 磨砂 / hybrid：轨道自己也是一块玻璃（模板里的 `GlassLayer`），CSS 只管那层白
+    // （暗色页上是深灰）与兜底背后的迷糊。上游 `bg-white/70 backdrop-blur-md dark:bg-neutral-800/70`。
+    c('.lg-tabs--frosted', {
+      backgroundColor: 'var(--lg-track-frosted, rgb(255 255 255 / .7))',
+      backdropFilter: 'blur(12px)',
+      WebkitBackdropFilter: 'blur(12px)',
+    }),
+    c(':is(.dark, [data-theme=dark]) .lg-tabs--frosted', {
+      backgroundColor: 'var(--lg-track-frosted, rgb(38 38 38 / .7))',
+    }),
+    // 轨道是玻璃时没有「清透镜片下要不要改色」那套换算：标签一色到底，镜片移动时也不变。
+    c('.lg-tabs--frosted .lg-tabs__option', {
+      color: 'var(--lg-fg, #171717)',
+    }),
+    c(':is(.dark, [data-theme=dark]) .lg-tabs--frosted .lg-tabs__option', {
+      color: '#fff',
+    }),
+    // 磨砂轨道上的高亮是那层暗（`bg-black/[0.075]`，暗色页上更深），不是清透镜片的白。
+    c('.lg-tabs--frosted .lg-tabs__highlight', {
+      background: 'var(--lg-track-highlight, rgb(0 0 0 / .075))',
+    }),
+    c(':is(.dark, [data-theme=dark]) .lg-tabs--frosted .lg-tabs__highlight', {
+      background: 'var(--lg-track-highlight, rgb(0 0 0 / .34))',
+    }),
+    // 轨道后面压着页面的文字时镜片会给轨道挂上 `data-glass-over-text`：轨道多盖一点，
+    // 未选中的标签也压深一档，否则两行字叠在一起读不出来（上游 `COVERED` / `LABEL_OVER_TEXT`）。
+    // 轨道自己就是玻璃（frosted / hybrid）时不再盖：那块玻璃本身已经挡住了。
+    c(':where(.lg-tabs[data-glass-over-text]:not(.lg-tabs--frosted))', {
+      backgroundColor: 'var(--lg-track-over-text, rgb(245 245 245 / .9))',
+      backdropFilter: 'blur(3px)',
+      WebkitBackdropFilter: 'blur(3px)',
+    }),
+    c(':is(.dark, [data-theme=dark]) :where(.lg-tabs[data-glass-over-text]:not(.lg-tabs--frosted))', {
+      backgroundColor: 'var(--lg-track-over-text, rgb(23 23 23 / .9))',
+    }),
+    c(':where(.lg-tabs[data-glass-over-text] .lg-tabs__option:not(:hover))', {
+      color: 'var(--lg-fg-over-text, #525252)',
+    }),
+    c(':is(.dark, [data-theme=dark]) :where(.lg-tabs[data-glass-over-text] .lg-tabs__option:not(:hover))', {
+      color: 'var(--lg-fg-over-text, #d4d4d4)',
+    }),
     c(':where(.lg-tabs__icon)', {
       position: 'relative',
       zIndex: '20',

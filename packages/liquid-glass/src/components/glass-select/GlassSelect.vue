@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import type { GlassTempo } from '../../engine/engine'
+import type { GlassSurface } from '../glass-layer'
 import type { GlassPopupSide } from '../glass-popup/popup-position'
 import type { GlassSelectOption } from './types'
 import { useStyle } from '@oiij/css-render'
@@ -38,6 +39,8 @@ const props = withDefaults(defineProps<{
   search?: string
   /** 搜索没有命中时显示的文案，默认「无匹配项」。 */
   empty?: string
+  /** 触发器自己是什么玻璃（同 `GlassPopup` 的 `surface`） */
+  surface?: GlassSurface
 }>(), {
   placeholder: '',
   defaultValue: null,
@@ -63,6 +66,15 @@ const listId = useId()
 const listEl = ref<HTMLElement | null>(null)
 const searchEl = ref<HTMLInputElement | null>(null)
 const activeIndex = ref(0)
+/**
+ * 指针在列表里动过：键盘那条高亮让位给 `:hover`（列表带 `data-pointer` 时才认 hover），
+ * 否则打开时的第一条高亮会和鼠标停着的那一条同时亮，看着像选中了两项。
+ * 指针移出列表、或者键盘一动（方向键、Home/End、打字），就把高亮交回给 activeIndex，
+ * 免得指针走掉之后列表一个亮的都没有。
+ */
+const pointerOnList = ref(false)
+/** 焦点重试的代次：后一次 focusActive 一喊，前面还在排队的重试就作废。 */
+let focusToken = 0
 let typed = ''
 let typedAt = 0
 
@@ -90,11 +102,32 @@ function setActive(index: number) {
   const count = shown.value.length
   if (!count)
     return
+  // 键盘在动（方向键、Home/End、打字跳转、打开时归位）：高亮交回给 activeIndex。
+  pointerOnList.value = false
   activeIndex.value = ((index % count) + count) % count
 }
 
 function focusActive() {
-  optionEls()[activeIndex.value]?.focus()
+  const el = optionEls()[activeIndex.value]
+  if (!el)
+    return
+  // 打开那一刻 `setList` 这个函数 ref 跑得比 Teleport 插入还早，选项挂在一棵还没进文档的
+  // 子树里，`focus()` 会静默失败（鼠标点开后方向键失灵就是这么来的）。逐帧重试到焦点真的
+  // 落进去；中途用户点去别的控件就收手，别把焦点抢回来。
+  const token = ++focusToken
+  let left = 40
+  const attempt = () => {
+    if (token !== focusToken)
+      return
+    const active = document.activeElement as HTMLElement | null
+    if (active && active !== document.body && !active.closest('.lg-select') && !active.closest('[data-glass-popup]'))
+      return
+    el.focus({ preventScroll: true })
+    if (document.activeElement === el || --left <= 0)
+      return
+    requestAnimationFrame(attempt)
+  }
+  attempt()
 }
 
 function setList(el: Element | ComponentPublicInstance | null) {
@@ -198,17 +231,25 @@ function pickActive(close: () => void) {
     pick(option, close)
 }
 
-// 每次打开都从干净的搜索开始，并把焦点交给搜索框（有的话）。
+// 每次打开都从干净的搜索开始，高亮归位到当前值，并把焦点交进去：有搜索框归搜索框，
+// 没有就落在高亮那条上。这里要显式做一次：浮层没卸载就重开时列表元素是复用的，
+// `setList` 那边会因为「元素没换」早退，只管首帧那一次。
 watch(open, (isOpen) => {
   if (!isOpen)
     return
   query.value = ''
+  const index = shown.value.findIndex(option => option.value === current.value && !option.disabled)
+  setActive(index < 0 ? firstEnabled() : index)
   if (props.search)
     nextTick(() => searchEl.value?.focus())
+  else
+    focusActive()
 })
 
 // 搜索词一变，候选集合就换了，高亮退回第一条（否则可能停在一个不存在的下标上）。
+// 打字也算键盘在动，同 setActive：hover 让位，高亮交回第一条。
 watch(query, () => {
+  pointerOnList.value = false
   activeIndex.value = 0
 })
 </script>
@@ -227,6 +268,7 @@ watch(query, () => {
       :side-offset="sideOffset"
       :tempo="tempo"
       :disabled="disabled"
+      :surface="surface"
       :content-class="contentClass"
     >
       <template #trigger="{ attrs }">
@@ -286,9 +328,12 @@ watch(query, () => {
           role="listbox"
           tabindex="-1"
           class="lg-select__list"
+          :data-pointer="pointerOnList ? '' : undefined"
           :aria-labelledby="label ? labelId : undefined"
           @keydown="onListKeydown"
           @focusin="onListFocusIn"
+          @pointermove="pointerOnList = true"
+          @pointerleave="pointerOnList = false"
         >
           <button
             v-for="(option, index) in shown"
@@ -298,7 +343,7 @@ watch(query, () => {
             tabindex="-1"
             class="lg-popup__item lg-select__option"
             :aria-selected="option.value === current"
-            :data-highlighted="activeIndex === index ? '' : undefined"
+            :data-highlighted="!pointerOnList && activeIndex === index ? '' : undefined"
             :disabled="option.disabled"
             :data-disabled="option.disabled ? '' : undefined"
             :style="{ '--glass-i': index }"

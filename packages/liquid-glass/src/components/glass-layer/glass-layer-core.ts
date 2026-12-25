@@ -105,6 +105,11 @@ export type GlassOptics = {
   mirror?: number
   /** The rim light leans towards the cursor (default true). */
   cursorLight?: boolean
+  /**
+   * 按下时玻璃自身被指针点亮（默认 true）。一条很长的玻璃（如 TabBar）关掉它，
+   * 否则整排会在按下的地方泛白；光的回应交给内容与 `light`。
+   */
+  pointerLight?: boolean
   /** The drop shadow: × its strength, softness and offset (each default 1). */
   shadow?: number
   shadowSoftness?: number
@@ -220,6 +225,29 @@ const lightOf = new WeakMap<Element, () => void>()
  */
 export const lightGlass = (host: Element) => lightOf.get(host)?.()
 
+/**
+ * How far the owner of this host has stretched it with a CSS `scale` (GlassTabBar's bar, pulled
+ * past an end). The glass undoes that on its canvas and draws the stretch itself: its ends stay
+ * round, and it bends what really lies behind it instead of a picture pulled out of shape with
+ * the host. Call it once at `1, 1` before the first stretch, then on the engine's own frame,
+ * after writing the host's style. Nothing where there is no glass.
+ */
+const stretchedOf = new WeakMap<Element, { sx: number, sy: number, most: number }>()
+/** Told when a host's stretch changes, so the glass reads it again on the next frame. */
+const stretchOf = new WeakMap<Element, (even: boolean, sx: number, sy: number) => void>()
+/**
+ * `most`：这块玻璃最多被拉到多少（份额，`GlassTabBar` 自己拉是 `0.18`）。画布要按它留够位置，
+ * 否则拉到上限时玻璃会被画布边缘切掉。照上游原样：调用方给，缺省才按 `PULL` 的上限推。
+ */
+export function stretchGlass(host: Element, sx: number, sy: number, most = 0) {
+  const even = Math.abs(sx - 1) < 1e-4 && Math.abs(sy - 1) < 1e-4
+  const was = stretchedOf.get(host)
+  if (was ? was.sx === sx && was.sy === sy && was.most === most : even && !most)
+    return
+  // 不删记录：`1, 1` 也要记住 `most`，画布从头就留好被拉长的位置（上游在挂载时同样先报一次）。
+  stretchedOf.set(host, { sx, sy, most })
+  stretchOf.get(host)?.(even, sx, sy)
+}
 /** The roots whose glass is being followed. */
 const followed = new WeakSet<Element>()
 /**
@@ -544,6 +572,10 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
     let adapting: ReturnType<typeof createAdapting> | null = null
     /** 上一帧用的那套面（`kind:dark`），变了就换一个新的回应器。 */
     let adaptingAs = ''
+    /** 已经读到过背后画面：字色自此听读数的（见 `setTone`）。 */
+    let answered = false
+    /** 玻璃自己的强色（`optics.dye`）：不透明度就是它说话的份量。 */
+    let dyed: { color: Rgb, alpha: number } | undefined
     /** 背后有没有字（`optics.overText`）：采样与画不同步，它比画慢。 */
     let overFound = false
     let overTarget = false
@@ -615,6 +647,10 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       style.setProperty('--glass-drop-out', out.toFixed(3))
     }
     let budPull = 0
+    // One droplet that stands outside the host (`data-glass-drop="above"|"beside"`): how far it is over
+    // the body's top, and out past its side (negative: the left one).
+    let budRise = 0
+    let budSide = 0
     let budClock = 0
     const budSprings: Spring[] = []
     /** How much the droplet is on its way in (0–1), eased: the bridge is held flat then (see the lens). */
@@ -652,6 +688,13 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       else host.style.removeProperty('--glass-bend')
     }
     const maxScale = () => 1 + (2 * MAX_GROW_PX) / Math.max(w, 1)
+    /** 字色看的是什么：玻璃自己的强色先说话，其次是它读到的画面（清透玻璃），再不然是它自己的明暗。 */
+    const setTone = () => {
+      const called = dyed && labelsOn(dyed.color, dyed.alpha)
+      const tone = called ? (called === 'light' ? 'dark' : 'light') : (adapting?.tone() ?? (darkGlass ? 'dark' : 'light'))
+      if (host.dataset.glassTone !== tone)
+        host.dataset.glassTone = tone
+    }
     const view: GlassView = {
       canvas,
       ctx,
@@ -668,8 +711,11 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       step: (dt, still) => {
         // The picture behind it changed (GlassLook.adaptive): it settles towards what it read.
         const answering = adapting ? adapting.step(dt, still) : false
-        if (answering)
+        if (adapting && (answering || answered)) {
+          setTone()
           view.dirty = true
+        }
+        answered = answering
         // 背后有字时加的那点实度（`optics.overText`）：进退都快，慢的是采样。
         const overWanted = overTarget ? 1 : 0
         let thickening = false
@@ -758,8 +804,11 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
           const marked = opts.droplet === 'none' ? [] : ([...host.children].filter(c => c.hasAttribute('data-glass-drop')) as HTMLElement[])
           hasDroplet = marked.length > 0
           // More than one is a row (BUD): each rests where its own element is laid out, the nearest first.
+          // (Or the one that stands outside the host, over it or beside it: a row of one, let out of that end of the body.)
+          const lone = marked.length === 1 ? marked[0]!.dataset.glassDrop : ''
+          const alone = lone === 'above' || lone === 'beside'
           buds
-            = marked.length > 1
+            = marked.length > 1 || alone
               ? marked
                   .map(el => ({ x: el.offsetLeft + host.clientLeft + el.offsetWidth / 2 - w / 2, y: el.offsetTop + host.clientTop + el.offsetHeight / 2 - h / 2, r: el.offsetWidth / 2, el }))
                   .sort((a, b) => a.x - b.x)
@@ -767,12 +816,17 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
               : []
           // The body ends as far before the first droplet as the droplets are from each other.
           rode.length = 0
-          budPull = buds.length ? Math.max(0, w / 2 - (buds[0]!.x - buds[0]!.r - Math.max(0, buds[1]!.x - buds[1]!.r - buds[0]!.x - buds[0]!.r))) : 0
+          budPull = buds.length > 1 ? Math.max(0, w / 2 - (buds[0]!.x - buds[0]!.r - Math.max(0, buds[1]!.x - buds[1]!.r - buds[0]!.x - buds[0]!.r))) : 0
+          budRise = lone === 'above' ? Math.max(0, -h / 2 - (buds[0]!.y - buds[0]!.r)) : 0
+          budSide = lone !== 'beside' ? 0 : buds[0]!.x < 0 ? -Math.max(0, -w / 2 - (buds[0]!.x - buds[0]!.r)) : Math.max(0, buds[0]!.x + buds[0]!.r - w / 2)
           // Springs step before shapes are read: one more frame lets the droplet start moving.
           if (hasDroplet !== had)
             engine.wake()
           const s = engine.resolveColor(surfaceColorOf(host.parentElement))
           surface = [s[0], s[1], s[2]]
+          // 玻璃自己的强色（`optics.dye`）这一次刷新里只读一遍：字色与面的染色都用它。
+          const dyeColor = opts.dye ? engine.resolveColor(opts.dye) : null
+          dyed = dyeColor ? { color: [dyeColor[0], dyeColor[1], dyeColor[2]], alpha: dyeColor[3] } : undefined
           if (clear) {
             const o = opts.optics
             const luminance = 0.2126 * surface[0] + 0.7152 * surface[1] + 0.0722 * surface[2]
@@ -782,8 +836,6 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
             const tc: Rgb = t ? [t[0], t[1], t[2]] : luminance > 0.5 ? [1, 1, 1] : [0, 0, 0]
             // Light or dark glass: lets the host pick a readable text colour (data-[glass-tone=…]:).
             const tone = 0.2126 * tc[0] + 0.7152 * tc[1] + 0.0722 * tc[2] > 0.5 ? 'light' : 'dark'
-            if (host.dataset.glassTone !== tone)
-              host.dataset.glassTone = tone
             darkGlass = tone === 'dark'
             color = [tc, tc]
             // An optional line just inside the rim.
@@ -844,6 +896,11 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         const row = buds.length > 0
         const t = hasDroplet ? clamp(drop.x, 0, row ? 1.2 : 1.06) : 0
         const pull = row ? budPull * t : h * (1 + DROPLET_GAP) * t
+        // A droplet above: the body's top is this far over the host's (under it, as the spring swings past).
+        const rise = budRise * (1 - t)
+        // A droplet beside: the same of the body's side, and which side it is.
+        const aside = Math.abs(budSide) * (1 - t)
+        const sideways = Math.sign(budSide)
         // The glass is shaded for this height: its own, or the one it has at rest (`restHeight`).
         const sh = Math.max(1, opts.restHeight ?? h)
         const hy = (h / 2) * k + grow * growY.x
@@ -859,11 +916,14 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         // A pull stretches the host. That stretch is undone on this canvas and drawn by the glass
         // itself: it stays a pill with round ends, as long and as thin as the pull makes it, and
         // bends what really lies behind it (not a picture of it, pulled out of shape with the host).
-        const px = view.pulled?.sx ?? 1
-        const py = view.pulled?.sy ?? 1
+        // A host its owner stretches by hand (see `stretchGlass`) is undone the same way.
+        const hand = stretchedOf.get(host)
+        const px = hand?.sx ?? view.pulled?.sx ?? 1
+        const py = hand?.sy ?? view.pulled?.sy ?? 1
         // Room for the longest a pull can make it, taken once: a canvas that changed size on
-        // every frame of a pull would be painted from scratch each time.
-        const most = px === 1 && py === 1 ? 0 : Math.max(w, h) <= PULL.smallUntil ? PULL.smallStretchMax : PULL.stretchMax
+        // every frame of a pull would be painted from scratch each time. A host its owner
+        // stretches by hand says how far it goes (`stretchGlass`'s `most`); that wins, as upstream.
+        const most = hand?.most || (px === 1 && py === 1 ? 0 : Math.max(w, h) <= PULL.smallUntil ? PULL.smallStretchMax : PULL.stretchMax)
         // A button also keeps room for its side of a bridge to glass it melts into (COHESION).
         const melt = swell ? Math.ceil(cohesionSoftness(h) / 4) + 3 : 0
         // A drop shadow tuned softer or further than the kit's own (GlassOptics) needs more room
@@ -889,12 +949,14 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         }
         if (face && opts.squircle) {
           face.squircle = true
-          const dyed = opts.dye ? engine.resolveColor(opts.dye) : null
           if (dyed)
-            face.tint = { color: [dyed[0], dyed[1], dyed[2]], alpha: dyed[3] }
+            face.tint = { color: [dyed.color[0], dyed.color[1], dyed.color[2]], alpha: dyed.alpha }
           // 玻璃自身的强色先说话，没有才由背后的画面决定字色。
-          adapting?.apply(face, dyed ? labelsOn([dyed[0], dyed[1], dyed[2]], dyed[3]) : null)
+          adapting?.apply(face, dyed ? labelsOn(dyed.color, dyed.alpha) : null)
         }
+        // 字色在这次刷新里定一次（清透材质才认：其余材质读宿主自己的填充）。
+        if (clear)
+          setTone()
         // 没有面时，浮层可以把边勾成一条线（GlassOptics.frame）而不是靠折射。
         const frame = !face && tuned?.frame ? frameOf(darkGlass) : undefined
         if (frame)
@@ -909,16 +971,23 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         const frosty = face ? (face.frost ?? FROSTED.frost) : 0
         const spill = frosty > 0 ? FACE_ROOM : 0
         const faceRoom = face ? Math.max(Math.ceil(2.5 * Math.max(FROSTED.frost, frosty, face.shadow.sigma)) + 2, spill) : 0
-        // A frame's line sits just inside the rim: the canvas needs a hair of room past it.
-        const frameRoom = frame ? 14 : 0
-        const padX = Math.max(8, Math.ceil(reach * (1 + most) - w / 2 + 2), melt, swing, beside, outward, faceRoom, frameRoom)
-        const above = Math.max(10, Math.ceil(hy * (1 + most) - h / 2 + 2), melt, Math.ceil(beside / 3), outward, faceRoom, frameRoom)
+        // (Its rim takes the colour of what lies this far off. A `fixedWidth` glass may stand 16
+        // px from the edge of the screen, and nothing of it may reach past that.)
+        const frameRoom = !frame ? 0 : fixedWidth ? 14 : 26
+        // A droplet that stands outside the host sways past it: the canvas keeps room for where it can go.
+        const besideFor = (stretch: number) => Math.max(8, faceRoom, frameRoom, Math.ceil(reach * (1 + stretch) - w / 2 + 2), melt, swing, beside, outward, budSide ? Math.ceil(Math.abs(budSide)) + 10 : 0)
+        const aboveFor = (stretch: number) => Math.max(10, faceRoom, frameRoom, Math.ceil(hy * (1 + stretch) - h / 2 + 2), melt, Math.ceil(beside / 3), outward, budRise ? Math.ceil(budRise) + 10 : 0)
+        const padX = besideFor(most)
+        const above = aboveFor(most)
         // Below the glass the canvas keeps room for its drop shadow. Glass that casts none (a card:
         // its shadow is CSS) needs no more there than above it, and a canvas that much smaller is
         // that much less to paint, upload, shade and copy on every frame.
-        const padBottom = Math.max(!cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward, face ? faceRoom + face.shadow.y : 0, frameRoom)
+        const padBottom = Math.max(face ? faceRoom + face.shadow.y : !cast ? above : Math.round(sh * Math.max(0.8, below + 0.08) + 4) + (beside ? 8 : 0), outward)
         // Glass that grows keeps its canvas to steps of GROW: the rest of a step is spare room above it.
         const padTop = above + (roomX > 0 || roomY > 0 ? (GROW - ((Math.ceil(h) + above + padBottom) % GROW)) % GROW : 0)
+        // The room a pull takes is for the glass alone: the shadow ends where it did before the
+        // pull (it fades out before the canvas's edge, and would jump with that edge otherwise).
+        const pullRoom = most ? { x: padX - besideFor(0), top: above - aboveFor(0) } : undefined
         // Glass that grows sideways keeps its canvas's width to steps of GROW_WIDE: the rest of a step is spare room past its right edge.
         const spare = roomX > 0 && !fixedWidth ? (GROW_WIDE - ((Math.ceil(w) + 2 * padX) % GROW_WIDE)) % GROW_WIDE : 0
         const origin = `${padX + w / 2}px ${padTop + h / 2}px`
@@ -950,6 +1019,10 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
         const lift = overLevel
         const tintNow = lift > 0 ? lerp(tint, Math.max(tint, OVER_TEXT.tint), lift) : tint
         const blurNow = lift > 0 ? lerp(blur, Math.max(blur, OVER_TEXT.blur), lift) : blur
+        // How much its own colour covers it. (A face has none; under the kit's light its rim mirrors as much as glass so covered would.)
+        const own = clamp(darkGlass ? (o?.dark?.tint ?? tintNow) : tintNow)
+        if (face?.kitLight !== undefined)
+          face.kitLight = own
         // The engine scales the shadow with the light too; divide it back out, so they tune apart.
         const strength = Math.max(clamp(o?.light ?? 1, 0, 3), 1e-4)
         // The gooey bridge opens as the droplet leaves and closes once it has snapped.
@@ -971,7 +1044,7 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
                 return []
               const soft = sh * BUD.softness * smooth(0, 0.15, d) * (1 - smooth(0.8, 1, d))
               // On its way in a droplet is let go of sooner: its bridge would swell the body's end.
-              return [{ x, y: b.y, r: b.r * size, k: soft * (1 - 0.6 * closing) }]
+              return [{ x, y: b.y + rise / 2, r: b.r * size, k: soft * (1 - 0.6 * closing) }]
             })
         return {
           // The canvas is placed against the padding box; the glass is measured on the border box.
@@ -979,16 +1052,17 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
           top: -padTop - host.clientTop,
           width: w + 2 * padX + spare,
           height: h + padTop + padBottom,
+          room: pullRoom,
           unit,
           cx: padX + w / 2,
-          cy: padTop + h / 2,
-          hx: ((w / 2 - pull / 2) * k + grow * growX.x) * px,
-          hy: hy * py,
+          cy: padTop + h / 2 - rise / 2,
+          hx: ((w / 2 - pull / 2) * k + grow * growX.x) * px + aside / 2,
+          hy: hy * py + rise / 2,
           radius,
           corners: each,
           face,
           frame,
-          bodyX: (-pull / 2) * k * px,
+          bodyX: (-pull / 2) * k * px + (sideways * aside) / 2,
           droplets,
           droplet:
             !row && t > 0.001
@@ -1028,7 +1102,9 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
           surface,
           edgeClear: 0.2,
           cursorLight: o?.cursorLight ?? true,
-          pointerLight: true,
+          // A press lights the glass itself (LIGHT's glow); a long bar opts out, or the whole of it
+          // whitens under the pointer (GlassTabBar's `OPTICS`).
+          pointerLight: o?.pointerLight ?? true,
           // What the rim of clear glass mirrors: the page around it. Tinted glass mirrors nothing.
           reflection: !clear
             ? undefined
@@ -1213,8 +1289,9 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
                 dispersion: Math.max(0, o?.dispersion ?? 0.12),
                 blurCenter: Math.max(0, o?.clearBlur ?? 0.35),
                 blurEdge: Math.max(0, o?.clearBlurEdge ?? 2.2),
-                frost: clamp(darkGlass ? (o?.dark?.tint ?? tintNow) : tintNow),
-                blur: blurNow,
+                // 有面（frosted / hybrid / clear）的玻璃不靠折射里的磨砂：面自己铺底，磨砂的糊用面的 `frost`。
+                frost: face ? 0 : own,
+                blur: face ? (face.frost ?? FROSTED.frost) : blurNow,
                 blurMix: o?.frostMix,
                 radial: o?.bendMode === 'radial' ? 0.065 * Math.max(0, o?.refraction ?? 1) : undefined,
                 bezel,
@@ -1246,8 +1323,11 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
     api.poke = dirty
     // 背后画面的读数（`look.adaptive`）：由 `GlassLayer` 从 watchOnGlass 转过来，最多每 160ms 一次。
     api.levels = (levels) => {
-      if (adapting?.read(levels))
+      if (adapting?.read(levels)) {
+        // 读到新一页：字色从此按读数走（见 `setTone`）。
+        answered = true
         dirty()
+      }
     }
     // The nod: a hover's swell alone, for PULSE seconds. A droplet melting in swells once it is
     // in: pushed while it is still out, its end would stick out past the body's.
@@ -1278,7 +1358,17 @@ export function createGlassSurface(canvasEl: HTMLCanvasElement, initial: GlassSu
       engine.light(view)
       dirty()
     })
-    const unlit = () => lightOf.delete(host)
+    // (See `stretchGlass`.)
+    stretchOf.set(host, () => {
+      view.dirty = true
+      view.repaint = true
+      engine.wake()
+    })
+    const unlit = () => {
+      lightOf.delete(host)
+      stretchOf.delete(host)
+      stretchedOf.delete(host)
+    }
     const onDown = () => {
       if (!swell || isDisabled())
         return

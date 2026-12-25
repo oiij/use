@@ -18,7 +18,7 @@
 单个组件传 `surface`：
 
 ```vue
-<GlassCard surface="frosted" :look="{ amount: 0.7 }" />
+<GlassCard surface="frosted" :tintAmount="0.7" />
 <GlassButton surface="hybrid">继续</GlassButton>
 ```
 
@@ -41,7 +41,7 @@ provideGlassSurface('frosted')
 | `look` | `GlassLook` | — | `frosted` 与 `clear` 的微调 |
 | `floating` | `boolean` | `false` | 浮在页面之上：投影更深 |
 
-`darkSurface` 与 `floating` 在 `GlassLayer` 上直接可用。直接画玻璃的组件都吃 `surface`：`GlassButton`、`GlassButtonGroup`、`GlassCard`、`GlassDialog`、`GlassInput`、`GlassSearch`、`GlassTabBar`、`GlassToast`；其中 `GlassCard` 另外吃 `look`，`GlassTabBar` 另外吃 `floating`。
+`darkSurface` 与 `floating` 在 `GlassLayer` 上直接可用。直接画玻璃的组件都吃 `surface`：`GlassButton`、`GlassButtonGroup`、`GlassCard`、`GlassDialog`、`GlassInput`、`GlassSearch`、`GlassTabBar`、`GlassToast`；其中 `GlassCard` 不单独收 `look`（与上游一致：磨砂与清透玻璃的 `amount` / `color` / `adaptive` 由 `tintAmount` / `tintColor` / `adaptive` 给），`GlassTabBar` 另外吃 `floating`。
 
 ### GlassLook
 
@@ -66,3 +66,4 @@ provideGlassSurface('frosted')
 - 上游 `optics.frame`（没有面时把边勾成一条线）与 `optics.overText`（背后有字时加实度）都已接通，默认都关，需要时在 `optics` 里显式打开。
 - 引擎靠第一个有 `background-color` 的祖先判断「玻璃坐在什么颜色上」。渐变或背景图铺的容器通常没有这个值，会一路穿到页面底色（深色渐变页上玻璃外圈会被按白底补齐）。这类容器上加一行 `--lg-surface: <实际底色>` 就能纠正。
 - 白磨砂在浅色页上亮到接近纯白，指针边光没有余量可加，`hybrid` 的「随指针走」看不出来。本包把背光的那一侧压暗，方向才读得出来。
+- 暗色页上的 `hybrid` 面不自带光：`faceOf` 给它 `kitLight: 0.6`、`hairline: 0`，光与边线交给引擎按 `liquid` 的代码画（与上游一致）。此前这两项漏掉，面会自己打一圈强光，暗色页上的小控件（例如滑块的拇指）整体被照成一块亮色。

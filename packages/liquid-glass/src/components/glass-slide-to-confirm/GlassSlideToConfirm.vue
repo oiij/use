@@ -9,6 +9,7 @@ import { clamp, getGlassEngine, lerp, mixRgb, smooth, SPRINGS, stepSpring, surfa
 import { useReducedMotion } from '../../internal/reduced-motion'
 import { pullPage, sweepFrom, sweepPage } from '../../sweep'
 import { ensureGlassStyles } from '../glass-layer/glass-layer-core'
+import { DEFAULT_SURFACE, faceOf, FROSTED, useGlassSurface } from '../glass-layer/glass-surface'
 import { cName, glassSlideCssr, REST } from './glass-slide-to-confirm.cssr'
 
 defineOptions({ name: 'GlassSlideToConfirm' })
@@ -71,6 +72,9 @@ const slots = useSlots()
 
 useStyle(cName, glassSlideCssr())
 const reduced = useReducedMotion()
+// 拇指静止时是什么玻璃：外面套了 `<GlassSurfaceProvider>` 就是那一套，否则用组件默认的 `hybrid`。
+// 给成 `liquid` 时它静止就是白色的，不需要按下去才变。
+const rests = useGlassSurface(undefined, DEFAULT_SURFACE)
 
 /** 拇指按 80 单位设计，光学参数以其 120 单位的镜片换算。 */
 const OPTION_UNITS = 80
@@ -98,12 +102,16 @@ const MEMBRANE = { omega: 24, zeta: 0.32 }
 const RUBBER_TRACK = 0.78
 /** ……但轨道两端最多再往外这么远（px）。 */
 const OVERFLOW = 16
+/** 动作开始之后，画布再向外扩这么远（px），给成功时那一下「按下」的光晕留地方。 */
+const SPILL = 72
 /** 顶到起点时墙面会让出这个比例的位移（最多让到拇指内边距）。 */
 const WALL_GIVE = 0.75
 /** 落回起点（不是被手指推过去）时拇指改为压扁：每个拇指宽最多压这个比例，最多压这么多。 */
 const SQUASH_RATE = 1.15
 const SQUASH = 0.2
 const SQUASH_TALL = 0.6
+/** 确认后拇指的清透玻璃转成白色（再转回来）走这根弹簧。 */
+const WHITEN = { omega: 24, zeta: 1 }
 /** 填充随轨道一起鼓起，幅度是轨道钟形的这个比例。 */
 const FILL_BULGE = 0.8
 /** 从拇指下方探出这么远（px）时填充完全显示。 */
@@ -152,6 +160,8 @@ type Controller = { unlock: () => void, wake: () => void }
 
 const state = ref<GlassSlideState>('idle')
 const failed = ref(false)
+// 滑动被「送到」哪儿，给读屏用：一次按键的一步、末端 100、回起点 0。不是每一像素的位置
+const sent = ref(0)
 // 只有滑过一次之后才播放入场动画，页面加载时不播
 const touched = ref(false)
 const lastStatus = ref('')
@@ -231,6 +241,8 @@ function run() {
 
 // 状态一变就让弹簧重新读目标，微光也跟着重新判断
 watch([state, shimmers], () => controller?.wake())
+// 拖到一半被禁用时要真的放开那只手
+watch(() => props.disabled, () => controller?.wake())
 
 watch([state, () => props.resetAfter], ([next, after], _prev, onCleanup) => {
   if (next !== 'success' || !after)
@@ -280,6 +292,8 @@ onMounted(() => {
   /** 填充的颜色：成功时玻璃也染成它 */
   let fillColor: Rgb = [0.2, 0.57, 1]
   let surface: Rgb = [1, 1, 1]
+  // 轨道所在页面是暗的：静止的玻璃跟着变暗，图标转白
+  let dark = false
   // 手势。`locked`：拇指的家在末端（动作正在执行或已完成）
   let input: 'none' | 'drag' | 'hold' | 'keys' = 'none'
   let locked = state.value !== 'idle'
@@ -312,6 +326,8 @@ onMounted(() => {
   let homing = false
   let bulged = false
   const press: Spring = { x: 0, v: 0 }
+  /** 拇指静止时是什么：0 = 清透玻璃（空闲），1 = 白色（动作执行中或已确认）。 */
+  const white: Spring = { x: locked || rests === 'liquid' ? 1 : 0, v: 0 }
   const collapse: Spring = { x: locked ? 1 : 0, v: 0 }
   // 拇指上的标记：旋转的占比、圆盘溶进填充的占比、箭头（0）到对勾（1）
   const spin: Spring = { x: 0, v: 0 }
@@ -422,6 +438,9 @@ onMounted(() => {
       fillColor = [f[0], f[1], f[2]]
       const page = engine.resolveColor(surfaceColorOf(el.parentElement))
       surface = [page[0], page[1], page[2]]
+      dark = 0.2126 * page[0] + 0.7152 * page[1] + 0.0722 * page[2] <= 0.5
+      // 暗页上静止的清透玻璃里，图标要转白才看得见；`liquid` 静止就是白的，不需要转
+      el.dataset.glassTone = dark && rests !== 'liquid' ? 'dark' : 'light'
     }
   }
 
@@ -568,9 +587,11 @@ onMounted(() => {
         check.style.filter = leave ? `blur(${+(SWAP_BLUR * (1 - v)).toFixed(2)}px)` : ''
       }
     }
+    // 这一帧拇指走到哪儿（百分比）写在 `data-glass-value` 上：`pullPage` 读它让页面倾身。
+    // `aria-valuenow` 不放这个：那是「滑动被送到了哪儿」（一步、末端、或者又回了起点），不是每一像素
     const now = String(Math.round(p * 100))
     if (now !== valueNow)
-      el.setAttribute('aria-valuenow', (valueNow = now))
+      el.setAttribute('data-glass-value', (valueNow = now))
   }
 
   const stopLens = () => {
@@ -591,6 +612,7 @@ onMounted(() => {
   const commit = () => {
     locked = true
     input = 'none'
+    sent.value = 100
     el.style.cursor = ''
   }
 
@@ -620,6 +642,8 @@ onMounted(() => {
     if (still) {
       x.x = tail.x = goal
       x.v = tail.v = swell.x = swell.v = 0
+      white.x = locked || rests === 'liquid' ? 1 : 0
+      white.v = 0
       stopLens()
     }
     else {
@@ -641,7 +665,9 @@ onMounted(() => {
       }
       const c = stepSpring(tail, x.x, TAIL, dt)
       const e = stepSpring(swell, following ? 1 : 0, MEMBRANE, dt)
-      moving = a || b || c || e
+      // 动作一开跑，拇指的清透玻璃就转成白色（再回到清透时慢慢转回来）
+      const f = stepSpring(white, locked || rests === 'liquid' ? 1 : 0, WHITEN, dt)
+      moving = a || b || c || e || f
     }
     // 拇指到达末端：动作开始，轨道收进拇指。
     // 用单侧比较：掉帧时弹簧可能一步跨过末端的窄窗口，落点已经在外面也算到达
@@ -672,8 +698,8 @@ onMounted(() => {
     if (confirmed && !greeted && !still) {
       popX.v += POP_KICK_X
       popY.v += POP_KICK_Y
-      // 只点亮拇指玻璃本体（不传 `press`）：光停在玻璃里，不会向四外晕出一圈光晕
-      engine?.light(view, { on: disc, brief: true })
+      // 点亮拇指玻璃本体，按「按下」的方式：光会向外晕出一圈（画布已为它多留了 SPILL）
+      engine?.light(view, { on: disc, press: true, brief: true })
     }
     greeted = confirmed
     const spinGoal = now === 'pending' && collapse.x > SPIN_AT ? 1 : 0
@@ -747,9 +773,21 @@ onMounted(() => {
       }
       const p = clamp(press.x, -0.12, 1.15)
       const pc = clamp(press.x)
-      const frost = 1 - pc
-      // 拇指两侧留出阴影的空间：它的远侧软边大约到 0.6 个拇指宽
-      const padX = Math.round(d * 0.75 + 12) + OVERFLOW
+      // 静止时是这套组件自己的清透玻璃（`hybrid`），按住时让位给镜片，只有确认后才变白
+      const pale = clamp(white.x)
+      const frost = (1 - pc) * pale
+      const open = Math.max(pc, 1 - pale)
+      // 这一帧玻璃里还剩多少「面」：清透时才铺满面，越白越少
+      const share = Math.min((1 - pc) * (1 - pale), 0.9999)
+      const face = share > 0.002 && rests !== 'liquid' ? faceOf(rests, d, d, dark) : undefined
+      if (face) {
+        face.share = share
+        face.frost = FROSTED.frost
+      }
+      // 拇指两侧留出阴影的空间：它的远侧软边大约到 0.6 个拇指宽；
+      // 动作开始后（会成功点亮一次）再让出光晕的位置，和上游一样。
+      const spill = state.value !== 'idle' ? SPILL : 0
+      const padX = Math.round(d * 0.75 + 12) + OVERFLOW + spill
       const padTop = Math.round(d * 0.3 + 6)
       const padBottom = Math.round(d * 1.1 + 8)
       const box = early ?? el.getBoundingClientRect()
@@ -773,6 +811,7 @@ onMounted(() => {
         shadowSoftness: 34 * OPTICS * lerp(0.6, 1, pc),
         shadowOffset: 22 * OPTICS * lerp(0.5, 1, pc),
         strength: 1,
+        face,
         color: mixRgb(color, fillColor, clamp(dissolve.x)),
         surface,
         edgeClear: 0,
@@ -790,9 +829,9 @@ onMounted(() => {
             })
             paintBand(back, box)
           },
-          refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
+          refract: lerp(6, 37, open) * OPTICS * lerp(0.06, 1, open),
           magnify: 0.12 * pc,
-          dispersion: 0.12 * pc,
+          dispersion: 0.12 * open,
           blurCenter: lerp(0.35, 4, frost),
           blurEdge: lerp(2.2, 4, frost),
           frost,
@@ -860,10 +899,13 @@ onMounted(() => {
     const first = trail[0]
     const speed = first && e.timeStamp - first.t > 0 && e.timeStamp - first.t <= FLICK.window * 2 ? (dragGoal - first.x) / (e.timeStamp - first.t) : 0
     trail = []
-    if (e.type === 'pointerup' && (way >= props.threshold || (way >= FLICK.from && speed >= FLICK.speed)))
+    if (e.type === 'pointerup' && (way >= props.threshold || (way >= FLICK.from && speed >= FLICK.speed))) {
       commit()
-    else
+    }
+    else {
       input = 'none'
+      sent.value = 0
+    }
     wake()
   }
   const onDown = (e: PointerEvent) => {
@@ -893,7 +935,7 @@ onMounted(() => {
     if (!usable())
       return
     const k = e.key
-    const by = k === 'ArrowRight' || k === 'ArrowUp' ? 0.1 : k === 'ArrowLeft' || k === 'ArrowDown' ? -0.1 : k === 'PageUp' ? 0.25 : k === 'PageDown' ? -0.25 : 0
+    const by = k === 'ArrowRight' || k === 'ArrowUp' ? 0.1 : k === 'ArrowLeft' || k === 'ArrowDown' ? -0.1 : k === 'PageUp' ? 0.2 : k === 'PageDown' ? -0.2 : 0
     const holds = k === ' ' || k === 'Enter'
     if (!by && !holds && k !== 'Home' && k !== 'End')
       return
@@ -908,10 +950,14 @@ onMounted(() => {
     else {
       keyValue = k === 'Home' ? 0 : k === 'End' ? 1 : clamp((input === 'keys' ? keyValue : 0) + by)
       input = 'keys'
-      if (keyValue >= 0.999)
+      if (keyValue >= 0.999) {
         commit()
-      else if (keyValue <= 0.001)
-        input = 'none'
+      }
+      else {
+        if (keyValue <= 0.001)
+          input = 'none'
+        sent.value = Math.round(keyValue * 100)
+      }
     }
     startLens()
     wake()
@@ -935,9 +981,21 @@ onMounted(() => {
       arrived = false
       reopening = true
       input = 'none'
+      sent.value = 0
       wake()
     },
     wake: () => {
+      // 拖到一半被禁用：放开这根手指，滑块回到起点，不留半开的镜片
+      if (props.disabled && !arrived && !reopening) {
+        if (finger !== -1 && el.hasPointerCapture(finger))
+          el.releasePointerCapture(finger)
+        finger = -1
+        trail = []
+        el.style.cursor = ''
+        input = 'none'
+        sent.value = 0
+        locked = false
+      }
       syncShimmer()
       wake()
     },
@@ -980,6 +1038,9 @@ onMounted(() => {
   }, HINT_EVERY)
   measure()
   write()
+  // 静止的玻璃（`hybrid` / `frosted` 面）由引擎的第二个 program 画：在它第一帧之前先备好
+  if (rests !== 'liquid')
+    engine?.prepare()
   engine?.add(view)
 
   // 开启转场时，拖动的过程里页面就已经朝波浪来的方向倾身；sweepPage 会从它停下的位置接着播。
@@ -1035,10 +1096,11 @@ onBeforeUnmount(() => {
     :aria-label="label"
     :aria-valuemin="0"
     :aria-valuemax="100"
-    :aria-valuenow="state === 'idle' ? 0 : 100"
+    :aria-valuenow="sent"
     :aria-valuetext="statusText || undefined"
     :aria-busy="state === 'pending'"
-    :aria-disabled="disabled || state !== 'idle' || undefined"
+    :aria-readonly="state !== 'idle' || undefined"
+    :aria-disabled="disabled || undefined"
     data-glass-host
     :data-state="state"
     :data-disabled="disabled ? '' : undefined"

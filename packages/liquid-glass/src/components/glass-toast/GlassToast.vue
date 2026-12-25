@@ -3,8 +3,14 @@ import type { GlassOptics, GlassSurface } from '../glass-layer/glass-layer-core'
 import type { GlassToastItem } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { followGlass } from '../glass-layer'
 import GlassLayer from '../glass-layer/GlassLayer.vue'
 import { cName, glassToastCssr } from './glass-toast.cssr'
+import GlassToastAction from './GlassToastAction.vue'
+import GlassToastClose from './GlassToastClose.vue'
+import GlassToastDescription from './GlassToastDescription.vue'
+import GlassToastTitle from './GlassToastTitle.vue'
+import { provideToast, useToaster } from './toast-context'
 import { springEasing, TOAST_ARRIVE, TOAST_BLUR, TOAST_DARK, TOAST_LEAVE, TOAST_OPTICS, TOAST_SLACK, TOAST_TINT } from './toast-motion'
 
 defineOptions({ name: 'GlassToast' })
@@ -124,6 +130,7 @@ function onDown(event: PointerEvent) {
   if ((event.target as Element).closest('button, a, input, textarea, select'))
     return
   drag.value = { pointer: event.pointerId, x: event.clientX, y: event.clientY }
+  follow()
 }
 
 function onMove(event: PointerEvent) {
@@ -145,6 +152,7 @@ function onMove(event: PointerEvent) {
     }
   }
   dx.value = mx
+  follow()
 }
 
 function onUp(event: PointerEvent) {
@@ -162,8 +170,43 @@ function onUp(event: PointerEvent) {
 
 const hold = (held: boolean) => emit('hold', props.item.id, held)
 
+/** 动作按钮的活儿还没干完：按钮压暗，计时也停着。 */
+const pending = ref(false)
+
+/** 把自己请走（角落钮、拖走、文字形态的关闭钮）。 */
+function close() {
+  emit('dismiss', props.item.id)
+}
+
+// 部件（标题 / 描述 / 动作 / 关闭）从这儿取这一条与这些动作。
+const roster = useToaster()
+provideToast({
+  item: computed(() => props.item),
+  pending,
+  hold,
+  close,
+  /* 动作开始跑时，把队列配的那句话交给读屏（没配就什么也不说）。 */
+  announcePending: () => {
+    const words = roster?.pendingText()
+    if (words)
+      roster?.announce(words)
+  },
+})
+
+/**
+ * 玻璃跟着宿主走：提示条是 CSS 在动（堆叠的过渡、拖动），没人告诉玻璃。
+ * 引擎每帧量一遍宿主，位置变了就派 `glass-measure`，于是它在这一帧就画在新位置。
+ * 停稳四分之一秒后停表；下一次 `transitionrun` / 按下 / 拖动再叫醒。
+ */
+function follow() {
+  const el = root.value
+  if (el)
+    followGlass(el)
+}
+
 onMounted(() => {
   watchSize()
+  follow()
   // 三帧到位：放开过渡 → 再给终点。中间那帧让浏览器记住起点。
   requestAnimationFrame(() => {
     phase.value = 1
@@ -201,6 +244,7 @@ watch(() => props.item.leaving, (leaving) => {
     @pointerleave="hold(false)"
     @focusin="hold(true)"
     @focusout="hold(false)"
+    @transitionrun="follow"
   >
     <!-- 玻璃层必须是宿主的第一个子元素。 -->
     <GlassLayer
@@ -218,110 +262,89 @@ watch(() => props.item.leaving, (leaving) => {
     <span class="lg-toast__shadow" aria-hidden="true" />
 
     <div class="lg-toast__inner">
-      <slot name="icon">
-        <span v-if="item.type !== 'default'" class="lg-toast__icon">
-          <svg
-            v-if="item.type === 'success'"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" opacity="0.35" />
-            <path d="M8 12.5l2.75 2.75L16 9.5" />
-          </svg>
-          <svg
-            v-else-if="item.type === 'info'"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" opacity="0.35" />
-            <path d="M12 11v5.5M12 7.75v.01" />
-          </svg>
-          <svg
-            v-else-if="item.type === 'warning'"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 4.5l8.5 14.5h-17z" opacity="0.35" />
-            <path d="M12 10.5v3.75M12 16.9v.01" />
-          </svg>
-          <svg
-            v-else-if="item.type === 'error'"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" opacity="0.35" />
-            <path d="M9 9l6 6M15 9l-6 6" />
-          </svg>
-          <svg
-            v-else
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" opacity="0.2" />
-            <path d="M21 12a9 9 0 0 0-9-9">
-              <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite" />
-            </path>
-          </svg>
-        </span>
-      </slot>
+      <!-- 自己的渲染：整块内容交出去（部件仍可用，它们从上下文取这一条）。 -->
+      <slot v-if="$slots.default" />
+      <template v-else>
+        <slot name="icon">
+          <span v-if="item.type !== 'default'" class="lg-toast__icon">
+            <svg
+              v-if="item.type === 'success'"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" opacity="0.35" />
+              <path d="M8 12.5l2.75 2.75L16 9.5" />
+            </svg>
+            <svg
+              v-else-if="item.type === 'info'"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" opacity="0.35" />
+              <path d="M12 11v5.5M12 7.75v.01" />
+            </svg>
+            <svg
+              v-else-if="item.type === 'warning'"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 4.5l8.5 14.5h-17z" opacity="0.35" />
+              <path d="M12 10.5v3.75M12 16.9v.01" />
+            </svg>
+            <svg
+              v-else-if="item.type === 'error'"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" opacity="0.35" />
+              <path d="M9 9l6 6M15 9l-6 6" />
+            </svg>
+            <svg
+              v-else
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" opacity="0.2" />
+              <path d="M21 12a9 9 0 0 0-9-9">
+                <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite" />
+              </path>
+            </svg>
+          </span>
+        </slot>
 
-      <div class="lg-toast__body">
-        <div class="lg-toast__title">
-          {{ item.title }}
+        <div class="lg-toast__body">
+          <GlassToastTitle />
+          <GlassToastDescription />
         </div>
-        <div v-if="item.description" class="lg-toast__desc">
-          {{ item.description }}
-        </div>
-      </div>
 
-      <a
-        v-if="item.action?.href"
-        class="lg-toast__btn"
-        :href="item.action.href"
-        @click="item.action.onClick?.()"
-      >{{ item.action.label }}</a>
-      <button
-        v-else-if="item.action"
-        type="button"
-        class="lg-toast__btn"
-        @click.stop="item.action.onClick?.()"
-      >
-        {{ item.action.label }}
-      </button>
-
-      <button
-        v-if="item.cancel"
-        type="button"
-        class="lg-toast__btn lg-toast__btn--plain"
-        @click.stop="item.cancel.onClick?.()"
-      >
-        {{ item.cancel.label }}
-      </button>
+        <GlassToastClose />
+        <GlassToastAction />
+      </template>
     </div>
 
     <button

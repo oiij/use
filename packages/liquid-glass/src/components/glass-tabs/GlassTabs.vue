@@ -1,7 +1,9 @@
 <script setup lang="ts" generic="T extends string">
+import type { GlassSurface } from '../glass-layer'
 import type { GlassTabOption, GlassTabsOrientation, GlassTabsSize } from './types'
 import { useStyle } from '@oiij/css-render'
 import { computed, nextTick, ref } from 'vue'
+import { DEFAULT_SURFACE, GlassLayer, injectGlassSurface } from '../glass-layer'
 import { GlassLens } from '../glass-lens'
 import { GlassIcon } from '../icon'
 import { cName, glassTabsCssr } from './glass-tabs.cssr'
@@ -23,6 +25,12 @@ const props = withDefaults(defineProps<{
   size?: GlassTabsSize
   /** 追加到选中高亮的类名；高亮背景色就是镜片颜色 */
   highlightClass?: string
+  /**
+   * 哪套玻璃：`liquid` 自己的清透玻璃、`frosted` 磨砂、`hybrid` 磨砂加一道随指针的亮边。
+   * 默认取最近一层 `provideGlassSurface()` 的，没有就是 `hybrid`（`DEFAULT_SURFACE`）；
+   * 自己给了 `highlightClass` 时按 `liquid`——那个颜色是清透镜片的。
+   */
+  surface?: GlassSurface
   /** 镜片是否折射页面背景，默认开启 */
   backdrop?: boolean
 }>(), {
@@ -35,7 +43,16 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ change: [value: T], updateValue: [value: T] }>()
 const model = defineModel<T>('value')
 
+/** 镜片不吃指针光：它拿的是按下那一刻的光，不是轨道上的（上游 `TRACK`）。 */
+const TRACK = { pointerLight: false }
+
 useStyle(cName, glassTabsCssr())
+
+const provided = injectGlassSurface()
+/** 这套分段控件用哪种玻璃。 */
+const glass = computed<GlassSurface>(() => props.surface ?? provided ?? (props.highlightClass ? 'liquid' : DEFAULT_SURFACE))
+/** 轨道自己也是一块玻璃（`GlassLayer`）：`frosted` 与 `hybrid` 是，`liquid` 不是（上游的 `frosted`）。 */
+const onGlass = computed(() => glass.value !== 'liquid')
 
 // 开发期兜底：类型已要求 label 与 ariaLabel 二选一，运行时数据仍可能两个都没给，
 // 那样按钮就是一个「没有可访问名称」的单选按钮，屏幕阅读器只能读出声明的角色。
@@ -101,12 +118,14 @@ function onKeydown(event: KeyboardEvent, index: number) {
   <div
     ref="rootEl"
     class="lg-tabs"
-    :class="[`lg-tabs--${orientation}`, `lg-tabs--${size}`]"
+    :class="[`lg-tabs--${orientation}`, `lg-tabs--${size}`, { 'lg-tabs--frosted': onGlass }]"
     role="radiogroup"
     :aria-orientation="orientation"
     data-glass-host
   >
-    <GlassLens :value="current ?? null" :orientation="orientation" :backdrop="backdrop" />
+    <!-- 玻璃层必须是宿主的第一个子元素：轨道自己也是一块玻璃（上游 `{frosted && <GlassLayer …/>}`）。 -->
+    <GlassLayer v-if="onGlass" :surface="glass" :swell="false" :optics="TRACK" />
+    <GlassLens :value="current ?? null" :orientation="orientation" :surface="glass" :backdrop="backdrop" />
 
     <button
       v-for="(option, index) in options"

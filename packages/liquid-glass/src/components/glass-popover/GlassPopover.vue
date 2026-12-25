@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VNodeChild } from 'vue'
 import type { GlassTempo } from '../../engine/engine'
+import type { GlassSurface } from '../glass-layer'
 import type { GlassPopupFrom } from '../glass-popup/popup-morph'
 import type { GlassPopupAlign, GlassPopupOver, GlassPopupSide } from '../glass-popup/popup-position'
 import { useStyle } from '@oiij/css-render'
@@ -37,6 +38,8 @@ const props = withDefaults(defineProps<{
   closeOnEscape?: boolean
   /** 内容容器的附加类名 */
   contentClass?: string
+  /** 触发器自己是什么玻璃（同 `GlassPopup` 的 `surface`） */
+  surface?: GlassSurface
 }>(), {
   from: 'bottom',
   over: 'center',
@@ -88,6 +91,7 @@ useStyle(cName, glassPopoverCssr())
     haspopup="dialog"
     :close-on-outside-press="closeOnOutsidePress"
     :close-on-escape="closeOnEscape"
+    :surface="surface"
     :content-class="contentClass"
   >
     <template #trigger="{ attrs }">

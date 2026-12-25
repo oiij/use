@@ -1188,11 +1188,9 @@ vec3 faceFinish(vec3 seen, vec2 n, float d, float px, vec2 light, float follow) 
   // The side the pointer is on is the lit one, the far side only answers it.
   shine *= mix(1.0, facing > 0.0 ? 2.8 : 0.6, follow);
   seen += (1.0 - seen) * light.y * shine * max(1.0 - depth / 6.0, 0.0);
-  vec3 lit = min(seen + light.x * shine * faceLine(-d, 1.02, px) / max(faceCover(d, px), 1e-4), vec3(1.0));
-  // 本地补丁：白磨砂本来就在 0.96 上下，指针侧的边光只能加到这儿就饱和，两侧看着一样亮，
-  // 「随指针走的边光」在浅色页上等于没有。所以把背光的那一侧压下去，亮的一侧才读得出来。
-  float far = smoothstep(0.0, 1.0, -facing);
-  return lit * (1.0 - 0.34 * follow * far);
+  // （没有本地补丁：上游就是这一行。曾经在这里把背光侧压暗 34% 来让「随指针走的边光」在浅色页上
+  //   读得出来，但那是一条没有深度衰减的整片压暗，玻璃一大就成了又宽又硬的一道灰带。）
+  return min(seen + light.x * shine * faceLine(-d, 1.02, px) / max(faceCover(d, px), 1e-4), vec3(1.0));
 }
 // The dark line just outside the rim, over what lies there: darkest on the flanks.
 float faceHairline(vec3 page, vec2 n, float d, float px, vec2 dark) {

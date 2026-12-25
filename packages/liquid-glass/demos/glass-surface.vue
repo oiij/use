@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GlassLook, GlassSurface } from '@oiij/liquid-glass'
+import type { GlassSurface } from '@oiij/liquid-glass'
 import { GlassCard } from '@oiij/liquid-glass'
 import { ref } from 'vue'
 
@@ -17,11 +17,9 @@ const faces: { surface: GlassSurface | 'clear', title: string, text: string }[] 
   { surface: 'clear', title: 'clear', text: '无磨砂无色调，只剩弯边与边光。' },
 ]
 
-function lookOf(surface: GlassSurface | 'clear'): GlassLook | undefined {
-  if (surface === 'liquid')
-    return undefined
-  return { amount: amount.value, color: dyed.value ? 'rgb(99 102 241)' : undefined, adaptive: adaptive.value }
-}
+// 面的微调与上游一致：`amount` / `color` / `adaptive` 分别由 tintAmount / tintColor / adaptive 给。
+const tintOf = (surface: GlassSurface | 'clear') => (surface === 'liquid' ? undefined : amount.value)
+const colorOf = (surface: GlassSurface | 'clear') => (surface === 'liquid' || !dyed.value ? undefined : 'rgb(99 102 241)')
 </script>
 
 <template>
@@ -64,7 +62,9 @@ function lookOf(surface: GlassSurface | 'clear'): GlassLook | undefined {
         :key="`${face.surface}-${light}-${dyed}`"
         class="gs-demo__card w-64 p-5" :class="[{ 'gs-demo__card--dyed': dyed && face.surface !== 'liquid' }]"
         :surface="face.surface"
-        :look="lookOf(face.surface)"
+        :tint-amount="tintOf(face.surface)"
+        :tint-color="colorOf(face.surface)"
+        :adaptive="face.surface !== 'liquid' && adaptive"
         :optics="{ frame }"
         :tint="0.28"
         :blur="0"

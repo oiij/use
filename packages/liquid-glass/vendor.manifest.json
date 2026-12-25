@@ -18,7 +18,7 @@
       "upstream": "engine.ts",
       "state": "synced",
       "syncedSha": "c470eba5a4f09ffc06535ce49dc104d194a5d1b5307c0263623e9ab9f59024d0",
-      "note": "已整文件对标上游 v4.0.3（38ed8b9）并重做本地补丁：preventDefault、AbortController signal 覆盖 window/documentElement 监听与 matchMedia、两个 MutationObserver 具名持有、引擎 dispose() 与模块级 disposeGlass()、webglcontextlost 快照 views + webglcontextrestored 换新引擎接管（orphanViews）。同时获得上游的 Face 着色能力与 MENU 四弹簧形状模型；本地唯一反向改动是 popup-morph.ts 的 lead/follow 幂曲线常量化为 LEAD/FOLLOW，不再依赖引擎形状表。另有 2 处 face 呈现的本地补丁：faceFinish 把背光侧压暗（白磨砂在浅色页上会饱和，指针边光否则看不出方向）、surfaceColorOf 支持 --lg-surface（渐变/背景图的容器没有 backgroundColor，会一路穿到页面底色）。"
+      "note": "已整文件对标上游 v4.0.3（38ed8b9）并重做本地补丁：preventDefault、AbortController signal 覆盖 window/documentElement 监听与 matchMedia、两个 MutationObserver 具名持有、引擎 dispose() 与模块级 disposeGlass()、webglcontextlost 快照 views + webglcontextrestored 换新引擎接管（orphanViews）。同时获得上游的 Face 着色能力与 MENU 四弹簧形状模型；本地唯一反向改动是 popup-morph.ts 的 lead/follow 幂曲线常量化为 LEAD/FOLLOW，不再依赖引擎形状表（该校验通过与上游的对照轮已补齐：`popup-morph.ts` 的 `lensFor` 现按上游 `glass-popup.tsx` 出控制柄的 `face` / `frame`，`kind` + `setSurface()` 由 `GlassPopup` 的 `surface` prop 驱动，默认 `hybrid`）。face 呈现只剩 1 处本地补丁：surfaceColorOf 支持 --lg-surface（渐变/背景图的容器没有 backgroundColor，会一路穿到页面底色）。`faceFinish` 曾把背光侧压暗 34% 让「随指针走的边光」在浅色页上读得出来，但那是一条没有深度衰减的整片压暗（玻璃一大就成了又宽又硬的一道灰带，GlassTabs 的 hybrid 轨道上尤其明显），已回退成上游原样；指针边光的方向感交给上游自己的 shine×2.8/0.6。"
     },
     {
       "local": "src/internal/glass-adapt.ts",
@@ -39,7 +39,7 @@
       "upstream": "glass-sweep.ts",
       "state": "forked",
       "syncedSha": null,
-      "note": "本地分叉，不可覆盖：curtail 收尾上一场（转场中再次按下）、guard 到点强制收场（帧被节流时 playing 会永久卡住，之后每次 sweep 都被挡掉）；上游 +113 行的增量主要是 tab profile（给 TabBar 用）与 AT_ONCE 重构，做 TabBar 时再合并"
+      "note": "本地分叉，不可覆盖。已逐 hunk 对齐上游 v4.0.3（onLight/lightStyle 浅色页波浪、plain 与 AT_ONCE 分流、pullPage 认 [data-glass-value] 容器、边光从整条边铺开、canvas 尺寸幂等守卫、warmSweep 图标重拍、focusout）。仅余四项本地补丁：curtail 收尾上一场（转场中再次按下）、guard 到点强制收场（帧被节流时 playing 会永久卡住，之后每次 sweep 都被挡掉）、IDLE_RELEASE/touchWave（闲着 15s 交还 WebGL2）、两处 webglcontextlost 的 preventDefault。"
     },
     {
       "local": "src/sweep/glass-gather.ts",
@@ -73,8 +73,8 @@
       "local": "src/components/glass-tab-bar/glass-tab-bar-motion.ts",
       "upstream": "glass-tab-bar-motion.ts",
       "state": "synced",
-      "syncedSha": "e0ab7776be7456409c8a226513cd2b35eb72864dd114235001fd40ae6ede25d5",
-      "note": "v4.0.3 原文移植。仅两处改动：import 路径指向 ../../engine/engine（上游为同目录相对导入），at.slots[i].off 加可选链以过 noUncheckedIndexedAccess。不依赖 React，可独立承载 tab-bar 的弹簧与透镜数据。"
+      "syncedSha": "abfc58753fbec20a3b1d67f8055810cb1e41dbacba68ef40b2d353c179f14094",
+      "note": "v4.0.3 原文：格式也按上游原样（该文件已在 eslint.config.js 的 ignores 里，像 engine / sweep 一样不参与本地风格）。本地只有两处，且都不是逻辑：import 路径指向 ../../engine/engine、`at.slots[i].off` 加可选链以过 noUncheckedIndexedAccess。曾有的 `TabBarFrame.dragged` 输出已删除，组件侧从未消费。不依赖 React，可独立承载 tab-bar 的弹簧与透镜数据。"
     },
     {
       "local": "src/components/glass-tab-bar/glass-face.ts",
@@ -96,6 +96,20 @@
       "state": "forked",
       "syncedSha": null,
       "note": "取上游 glass-surface.tsx 的全部非 React 部分并 Vue 化：GlassSurface/GlassLook 类型、FROSTED/CLEAR/HYBRID 常量、labelsOn、frameOf、faceOf；Provider 改成 provide/inject（provideGlassSurface/useGlassSurface，默认 liquid）。本地新增 FACE_ROOM=84——与引擎 FACE_REACH 同值，画布留够磨砂面吸色的半径，否则晕会在画布边缘被切成硬边。tab-bar 的 glass-face.ts 已改为转发至此，常量只留一份。"
+    },
+    {
+      "local": "src/components/glass-layer/glass-layer-core.ts",
+      "upstream": "glass-layer.tsx",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "手工移植，非逐行对应：上游是 React 组件（state/ref/useEffect），本地拆成 engine 驱动的纯函数（opts 进、shape 出），组件壳在 GlassLayer.vue。几何、弹簧、留白公式逐条照上游，已知差异：① 本地新增 FACE_ROOM 留白（见 glass-surface.ts 条）；② frameRoom 与上游一致（!frame ? 0 : fixedWidth ? 14 : 26，早前记的「本地恒 14」已更正）；③ faceOf 取当前高度 h，上游取 restHeight（当前无人传 restHeight，等价）；④ 背后压字（overText）本地自采样：textBehind 每 500ms 一次 + overLevel 弹簧收放，且只在 optics.overText 打开时生效；上游是引擎回报 found.text（glass-layer.tsx L1292）并默认对无色 clear 玻璃（covers）生效；⑤ room/pullRoom、单颗 above/beside 液滴（lone/budRise/budSide/rise/aside/sideways）已按上游补齐，改这里前请对照 glass-layer.tsx 的 L896-915、L998-1001、L1036-1060、L1105-1128；⑥ stretchGlass 已补上游第四参 most（GlassTabBar 传 STRETCH=0.18），padBottom 已改回上游分支口径（有面时只取 faceRoom+face.shadow.y，否则 阴影项+beside，再与 outward 取 max）。"
+    },
+    {
+      "local": "src/components/glass-lens/GlassLens.vue",
+      "upstream": "glass-lens.tsx",
+      "state": "forked",
+      "syncedSha": null,
+      "note": "手工移植：上游是 React 组件，本地改成 Vue SFC（props 对应上游 tune，光学参数走 opts）。三处本地适配：① 镜片自己的画布与页面快照分开（page 缓存 + overGlass 时直接复制轨道画布，见 use-tab-bar-lens 条）；② 胶囊底按镜片自身形状 roundRect 清底，而不是整块矩形；③ 有面（frosted/hybrid）时 refraction.frost=0、blur 取 face.frost（与 glass-layer-core 同一套守卫，见 experience/surfaced-glass-refraction-frost-zero.md）。改动前请对照 glass-lens.tsx。"
     }
   ],
   "notVendored": [

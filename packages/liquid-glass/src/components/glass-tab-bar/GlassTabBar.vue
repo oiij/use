@@ -9,7 +9,10 @@ import { useTabBarLens } from './use-tab-bar-lens'
 defineOptions({ name: 'GlassTabBar' })
 
 const props = withDefaults(defineProps<GlassTabBarProps>(), {
-  material: 'tinted',
+  // 上游的条是磨砂玻璃（`hybrid`/`frosted`），不是「照抄宿主 CSS 底色」的那一种：
+  // 宿主底色会被玻璃层清掉，照抄只会得到一块比背景暗 40 的灰底——用户看到的就是「条上压了一层暗」。
+  material: 'clear',
+  surface: 'frosted',
   live: false,
   floating: true,
 })
@@ -29,6 +32,11 @@ const PER_TAB = 86
  * 整条 bar 不该像单个按钮那样鼓起来，但按下去还是得有点光的回应。
  */
 const FLASH = 0.25
+/**
+ * 整排对指针光的口径（上游 `OPTICS`）：条很长，按下时若整条跟着指针发亮，暗底上会整排泛白，
+ * 光的回应交给透镜与 `FLASH`。用户传入的 `optics` 覆盖这里的默认。
+ */
+const OPTICS = { pointerLight: false }
 
 useStyle(cName, glassTabBarCssr())
 
@@ -41,7 +49,10 @@ const tabRefs = useTemplateRef<HTMLElement[]>('tab')
 const inner = ref(props.defaultValue ?? props.items[0]?.value ?? '')
 const current = computed(() => props.modelValue ?? inner.value)
 const index = computed(() => props.items.findIndex(item => item.value === current.value))
-const glassKind = computed<'frosted' | 'liquid'>(() => props.lens ?? (props.material === 'clear' ? 'liquid' : 'frosted'))
+/** 条解析后的玻璃：`clear` 是清透的另一种写法（同上游 `'liquid'`）。 */
+const barSurface = computed(() => (props.surface === 'clear' ? 'liquid' : props.surface))
+const glassKind = computed<'frosted' | 'liquid'>(() => props.lens ?? (barSurface.value === 'liquid' ? 'liquid' : 'frosted'))
+const optics = computed(() => (props.optics ? { ...OPTICS, ...props.optics } : OPTICS))
 
 function choose(value: string) {
   if (value === current.value)
@@ -139,8 +150,8 @@ const panelId = (value: string) => `${uid}-panel-${value}`
         :material="material"
         :surface="surface"
         :floating="floating"
-        :tint="tint"
-        :blur="blur"
+        :tint="tint ?? 0.7"
+        :blur="blur ?? 12"
         :live="live"
         :optics="optics"
         :swell="false"

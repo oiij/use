@@ -49,6 +49,7 @@ const label = ref('提醒我')
 | `align`               | `'start' \| 'center' \| 'end'`           | `'center'` | 沿方位轴的对齐方式               |
 | `sideOffset`          | `number`                                 | `0`        | 表面与触发器的间距（px）         |
 | `tempo`               | `'default' \| 'quick'`                   | -          | 局部快慢，不传时跟随页面         |
+| `surface`             | `'hybrid' \| 'liquid' \| 'frosted'`      | `'hybrid'` | 触发器（控制柄）的玻璃面         |
 | `disabled`            | `boolean`                                | `false`    | 禁用触发器                       |
 | `closeOnOutsidePress` | `boolean`                                | `true`     | 点击浮层外部关闭                 |
 | `closeOnEscape`       | `boolean`                                | `true`     | 按 Esc 关闭                      |

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VNodeChild } from 'vue'
 import type { GlassTempo } from '../../engine/engine'
+import type { GlassSurface } from '../glass-layer'
 import type { GlassPopupFrom } from '../glass-popup/popup-morph'
 import type { GlassPopupAlign, GlassPopupOver, GlassPopupSide } from '../glass-popup/popup-position'
 import { computed, ref } from 'vue'
@@ -28,6 +29,8 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   /** 内容容器的附加类名 */
   contentClass?: string
+  /** 触发器自己是什么玻璃（同 `GlassPopup` 的 `surface`） */
+  surface?: GlassSurface
 }>(), {
   from: 'top',
   placement: 'bottom',
@@ -73,6 +76,7 @@ const offset = computed(() => props.sideOffset ?? (props.over ? 0 : 12))
     :tempo="tempo"
     :disabled="disabled"
     haspopup="menu"
+    :surface="surface"
     :content-class="['lg-dropdown__content', contentClass].filter(Boolean).join(' ')"
   >
     <template #trigger="{ attrs }">

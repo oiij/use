@@ -5,19 +5,25 @@
 // 「页面 + 标签」两张画拍成纹理、把 lens 描述交给引擎。
 //
 // 与上游的差异（本地适配）：
-// - 上游用 `stretchGlass()` 补偿宿主被 CSS 拉伸时玻璃画面不跟着拉。本地玻璃画布挂在宿主里，
-//   只跟着拉伸 ~1.2%（`weigh().scale` 在 344px 的条上是 1.0116），差异在亚像素量级，故不补偿。
-// - 上游用 `paintOptions()` 把标签按强调色重画；本地以 `is-lens-paint` 类临时接管颜色后
+// - 上游用 `paintOptions()` 把标签按强调色重画；本地以 `lg-tab-bar--lens-paint` 类临时接管颜色后
 //   直接拍 DOM 快照，省掉一层导出，效果相同。
+// - 底色与字的分流照上游的规矩：`getComputedStyle` 里背景色看得见的元素进 `back`（不放大），
+//   字与图标进 `front`（放大、按强调色重画）。上游按规则在 `paintOptions()` 里分流，本地按元素
+//   拍两次：一次只取底色，一次把底色临时抹平后只取字。
 // - 键盘与选中语义不在这里：上游来自 `@ui-sdk/react/tabs`，本地由组件自己按 tablist 规范实现。
+//
+// 拉伸补偿的落点不同：上游 `stretchGlass()` 写 `view.pulled`，本地引擎每帧的 `stepPull` 会把
+// `pulled` 收回到 1，所以本地玻璃层另开一条 `stretchedOf`（同样由 `stretchGlass()` 写入），
+// 由它自己撤销宿主被拉长的形变——玻璃本体不跟着变形，背后的画面照旧被拉长。
 
 import type { Ref } from 'vue'
 import type { GlassView, Rgb } from '../../engine/engine'
 import type { TabBarFrame, TabBarSize } from './glass-tab-bar-motion'
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { drawAround, drawDom } from '../../engine/dom-snapshot'
-import { getGlassEngine, rgbCss, surfaceColorOf } from '../../engine/engine'
+import { getGlassEngine } from '../../engine/engine'
 import { prefersReducedMotion } from '../../internal/reduced-motion'
+import { stretchGlass } from '../glass-layer/glass-layer-core'
 import { faceOf } from './glass-face'
 import { createTabBarMotion, TAB_BAR } from './glass-tab-bar-motion'
 
@@ -31,8 +37,8 @@ const PAD = { x: 32, top: 20, bottom: 44 }
 const COVERS = 0.25
 /** 透镜按 GlassLens 打开时的着色来画：为 120 单位高、压在 80 高的选项上的透镜设计。 */
 const SHADE = (80 * 1.35) / 120
-/** 乳白透镜透出条身后画面的份额：只留环境色，不把背后的颜色整块搬进来。 */
-const GLASS_UNDER = 0.3
+/** 条最多被拉到 1.18 倍（上游 `glass-tab-bar.tsx` 的 `STRETCH`）：玻璃按它留画布，拉满也不切边。 */
+const STRETCH = 0.18
 
 /** 组件的形状参数，由 `useTabBarLens` 读。 */
 export type TabBarLensSource = {
@@ -104,10 +110,14 @@ export function useTabBarLens(
     // 透镜要看的：玻璃背后的页面，和这排标签，各自在按下时拍一次。
     const page = { canvas: document.createElement('canvas'), stale: true }
     const labels = { canvas: document.createElement('canvas'), stale: true }
+    // 条里带底色的东西（胶囊之外，比如将来某个 tab 的 hover 底）：它们进 `back`，不跟字一起放大。
+    const tints = { canvas: document.createElement('canvas'), stale: true }
     let surface: Rgb = [1, 1, 1]
     let pillColor = ''
 
     const dprNow = () => Math.min(window.devicePixelRatio || 1, 2)
+    /** 这个背景色算不算「看得见」：`transparent`、全透明的都不算。 */
+    const shows = (c: string) => !!c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c) && !/\/\s*0\)$/.test(c)
     const fit = (c: HTMLCanvasElement, w: number, h: number) => {
       const dpr = dprNow()
       c.width = Math.max(1, Math.round(w * dpr))
@@ -123,14 +133,23 @@ export function useTabBarLens(
     }
     const takePage = () => {
       page.stale = false
-      const s = engine.resolveColor(surfaceColorOf(el.parentElement))
-      surface = [s[0], s[1], s[2]]
+      // 玻璃的基色要取「条看起来的那个颜色」，不能取外面那层没有背景的壳：
+      // demo 的卡片是半透明的 `rgba(250,250,250,.6)`，摊平成实色只有 160 左右，
+      // 透镜整块就比条暗 20 多，看着像按住的那一项底下露出了暗底。
+      // 条本身是白玻璃（暗色页上是近黑的玻璃），所以基色直接按色调给。
+      surface = el.dataset.glassTone === 'dark' ? [0.11, 0.11, 0.12] : [1, 1, 1]
       const x = PAD.x + ROOM
       const y = PAD.bottom + ROOM
       const at = restAt()
       const pc = fit(page.canvas, size.w + 2 * x, size.h + 2 * y)
-      pc.fillStyle = rgbCss(surface)
-      pc.fillRect(0, 0, size.w + 2 * x, size.h + 2 * y)
+      // 页面图里的条被跳过了，条那一片必须是「条玻璃底下的东西」，不能是空的、更不能是黑的：
+      // 透镜把条自己的玻璃再叠到这张图上，空底会让半透明的玻璃叠成一块暗，
+      // 看着就像按住的那一项底下露出了暗底（拖走透镜才消失）。
+      // 底色不能用 `surfaceColorOf()` 取到的那层壳：demo 的卡片是半透明的 `rgba(250,250,250,.6)`，
+      // 摊平成实色只有 160 左右，叠上玻璃反而比条暗 20 多。条自己的玻璃是白的，这里就打白底。
+      pc.clearRect(0, 0, size.w + 2 * x, size.h + 2 * y)
+      pc.fillStyle = `rgb(${Math.round(surface[0] * 255)} ${Math.round(surface[1] * 255)} ${Math.round(surface[2] * 255)})`
+      pc.fillRect(x, y, size.w, size.h)
       drawDom(pc, document.body, {
         origin: { left: at.left - x, top: at.top - y },
         region: { left: at.left - x, top: at.top - y, right: at.left + size.w + x, bottom: at.top + size.h + y },
@@ -140,6 +159,37 @@ export function useTabBarLens(
           again()
         },
       })
+    }
+    /**
+     * 条里带底色的元素，按上游 `paintOptions()` 的规矩分流：
+     * 任何 `getComputedStyle` 里背景色看得见的元素都画进 `back`（不放大），
+     * `front` 只留字与图标（放大、按强调色重画的就是它们）。
+     *
+     * 条自己（宿主）不算：它的底色是「条这块玻璃的基色」，由 `takePage()` 打底。
+     * 胶囊底也不算：它要随透镜开合淡出，由 `lens()` 里那段单独画（上游 `paintTrack` 同款）。
+     */
+    const tinted = (bar: HTMLElement) =>
+      [...bar.querySelectorAll<HTMLElement>('*')].filter((t) => {
+        if (t === canvasEl || t === pillEl || t.tagName === 'CANVAS')
+          return false
+        const st = getComputedStyle(t)
+        return st.display !== 'none' && st.visibility !== 'hidden' && shows(st.backgroundColor)
+      })
+    /** 把这些元素的底色画进 `back`：形状就是它们自己的框与圆角。 */
+    const takeTints = (list: HTMLElement[], bar: DOMRect) => {
+      tints.stale = false
+      const tc = fit(tints.canvas, size.w, size.h)
+      for (const t of list) {
+        const r = t.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1)
+          continue
+        const st = getComputedStyle(t)
+        const radius = Math.min(Number.parseFloat(st.borderTopLeftRadius) || 0, r.width / 2, r.height / 2)
+        tc.beginPath()
+        tc.roundRect(r.left - bar.left, r.top - bar.top, r.width, r.height, radius)
+        tc.fillStyle = st.backgroundColor
+        tc.fill()
+      }
     }
     const takeLabels = () => {
       labels.stale = false
@@ -153,14 +203,34 @@ export function useTabBarLens(
       // 透镜里的字是强调色：临时接管整排的颜色，拍完就还回去。
       el.classList.add('lg-tab-bar--lens-paint')
       const r = el.getBoundingClientRect()
-      drawDom(lc, el, {
-        origin: { left: r.left, top: r.top },
-        skip: target => target === canvasEl || target.tagName === 'CANVAS',
-        onStale: () => {
-          labels.stale = true
-          again()
-        },
-      })
+      // 底色先进 `back`：它们不是字，被放大贴进透镜就是一块暗（胶囊底尤其明显）。
+      const list = tinted(el)
+      takeTints(list, r)
+      // 再让它们自己的底色「消失」一拍：`drawDom` 按计算样式画，所以临时改成透明，
+      // 拍完立刻还原——这样同一个元素底在 `back`、字在 `front`，两不相干。
+      const cleared: [HTMLElement, string][] = []
+      for (const t of [...list, pillEl]) {
+        cleared.push([t, t.style.backgroundColor])
+        t.style.backgroundColor = 'transparent'
+      }
+      try {
+        drawDom(lc, el, {
+          origin: { left: r.left, top: r.top },
+          skip: target => target === canvasEl || target.tagName === 'CANVAS',
+          onStale: () => {
+            labels.stale = true
+            again()
+          },
+        })
+      }
+      finally {
+        for (const [t, was] of cleared) {
+          if (was)
+            t.style.backgroundColor = was
+          else
+            t.style.removeProperty('background-color')
+        }
+      }
       el.classList.remove('lg-tab-bar--lens-paint')
       el.style.translate = translate
       el.style.scale = scale
@@ -181,6 +251,7 @@ export function useTabBarLens(
       now = null
       clearPill()
       el.style.translate = el.style.scale = ''
+      stretchGlass(el, 1, 1, STRETCH)
       delete el.dataset.glassMoving
       canvasEl.style.opacity = '0'
       view.dirty = true
@@ -198,6 +269,8 @@ export function useTabBarLens(
       const { bar, lens, up } = f
       el.style.translate = `${bar.x.toFixed(3)}px ${bar.y.toFixed(3)}px`
       el.style.scale = `${bar.sx.toFixed(5)} ${bar.sy.toFixed(5)}`
+      // 条被拉长时玻璃自己不跟着变形（上游 `stretchGlass`）。
+      stretchGlass(el, bar.sx, bar.sy, STRETCH)
       const h = pillHeight(f)
       pillEl.style.left = `${(lens.x - lens.w / 2).toFixed(2)}px`
       pillEl.style.right = 'auto'
@@ -205,9 +278,9 @@ export function useTabBarLens(
       pillEl.style.bottom = 'auto'
       pillEl.style.width = `${lens.w.toFixed(2)}px`
       pillEl.style.height = `${h.toFixed(2)}px`
-      // 透镜是一块透明的玻璃，它把背后画在下面，所以只有当它真的跟着手指走（拖动过）
-      // 才该显形。单纯按一下就让透镜浮上来，等于把背后那层暗色直接掀给用户看。
-      const covered = f.dragged ? Math.min(1, up / COVERS) : 0
+      // 指针一按下，选中就抬进透镜（上游口径）：透镜是一块玻璃，它把背后画在自己下面，
+      // 抬起来正好是「掀开一层」的样子。`up` 过了 COVERS 由透镜完全接管。
+      const covered = Math.min(1, up / COVERS)
       pillEl.style.opacity = (1 - covered).toFixed(3)
       canvasEl.style.opacity = covered.toFixed(3)
       if (covered >= 1)
@@ -236,8 +309,8 @@ export function useTabBarLens(
       },
       lens: () => {
         const f = now
-        // 没拖动过就没有透镜：画了也只会被 `opacity: 0` 藏起来，白费一次取景。
-        if (!f || f.up < 0.002 || !f.dragged)
+        // 条静止时没有透镜：画了也只会被 `opacity: 0` 藏起来，白费一次取景。
+        if (!f || f.up < 0.002)
           return null
         const { bar, lens, up } = f
         const h = pillHeight(f)
@@ -258,6 +331,7 @@ export function useTabBarLens(
           hy: h / 2,
           radius: 999,
           bodyX: 0,
+          // 与上游同参数：`faceOf('frosted', w, h, dark)` + `bevel: 62 * SHADE`。
           face: source.glass() === 'frosted' ? faceOf('frosted', lens.w, h, dark) : undefined,
           bevel: 62 * SHADE,
           shadow: 0.12,
@@ -273,25 +347,19 @@ export function useTabBarLens(
             paint: (back, front) => {
               if (page.stale || source.live())
                 takePage()
-              if (labels.stale)
+              if (labels.stale || tints.stale)
                 takeLabels()
               back.translate(PAD.x, PAD.top)
               const { w, h: tall } = size
-              // 页面与条自己的玻璃不随宿主拉伸：这里把它撤回去，与条自己的画布一致。
-              back.save()
-              back.translate(w / 2, tall / 2)
-              back.scale(1 / bar.sx, 1 / bar.sy)
-              back.translate(-w / 2, -tall / 2)
-              // 乳白透镜（`frosted`）只借一点环境色：整块搬进来的话，透镜边缘会把条身后的深色
-              // （彩色背景、深色卡片）原样透出来，按下时看着像底下压着一块暗色。清透透镜照旧。
-              const frosted = source.glass() === 'frosted'
-              if (frosted)
-                back.globalAlpha = GLASS_UNDER
+              // 宿主被拉长的形变由玻璃层撤销（`stretchGlass`）：这里的画面照旧按原尺寸铺开，
+              // 所以拉长的条透过透镜看到的是「真的被拉长的那一段」背后的东西。
               back.drawImage(page.canvas, -bar.x - PAD.x - ROOM, -bar.y - PAD.bottom - ROOM, w + 2 * (PAD.x + ROOM), tall + 2 * (PAD.bottom + ROOM))
               const glass = el.querySelector<HTMLCanvasElement>(':scope > canvas')
               if (glass && glass !== canvasEl && glass.width > 1)
                 back.drawImage(glass, Number.parseFloat(glass.style.left), Number.parseFloat(glass.style.top), Number.parseFloat(glass.style.width), Number.parseFloat(glass.style.height))
-              back.restore()
+              // 条里带底色的东西：压在条的玻璃之上、字之下（它们本来就长在条上，不是字）
+              back.drawImage(tints.canvas, 0, 0, w, tall)
+              // 胶囊底：透镜还没把它清空之前一直在玻璃底下，随开合淡出（上游 `paintTrack`）
               if (up < 1) {
                 back.globalAlpha = 1 - up
                 back.fillStyle = pillColor
@@ -447,6 +515,8 @@ export function useTabBarLens(
         motion.rest(motion.selected)
     })
     ro.observe(el)
+    // 第一次拉扯之前先报一次「没拉伸」，玻璃层由此留好被拉长时多出来的那点画布。
+    stretchGlass(el, 1, 1, STRETCH)
     engine.add(view)
     engine.prepare()
 

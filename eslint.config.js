@@ -20,5 +20,8 @@ export default antfu({
     'packages/liquid-glass/src/engine/**',
     'packages/liquid-glass/src/controls/glass/**',
     'packages/liquid-glass/src/sweep/glass-**',
+    // 逐字 vendor 的上游文件：格式按上游原样，交给 `vendor.manifest.json` 与
+    // `scripts/sync-upstream.mjs` 管，不参与本地代码风格
+    'packages/liquid-glass/src/components/glass-tab-bar/glass-tab-bar-motion.ts',
   ],
 })

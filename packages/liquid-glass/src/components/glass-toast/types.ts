@@ -13,13 +13,13 @@ export type GlassToastType = 'default' | 'success' | 'info' | 'warning' | 'error
 /**
  * 提示条上的一个动作按钮（例如「撤销」）。
  */
-export type GlassToastAction = {
+export type GlassToastActionData = {
   /** 按钮上的字 */
   label: string
   /** 给了就当链接用 */
   href?: string
   /**
-   * 按下时执行；返回 Promise 时按钮保持 pending，提示条不超时。
+   * 按下时执行；返回 Promise 时按钮保持 pending（`aria-busy`、透明度 0.6），提示条不超时。
    *
    * @example
    * ```ts
@@ -27,16 +27,20 @@ export type GlassToastAction = {
    * ```
    */
   onClick?: () => void | Promise<void>
+  /** `onClick` 的上游同名写法（`action.onAction`），两个给一个即可 */
+  onAction?: () => void | Promise<void>
 }
 
 /**
  * 关闭按钮（文字形态，与动作并排）。
  */
-export type GlassToastCancel = {
+export type GlassToastCancelData = {
   /** 按钮上的字，如「知道了」 */
   label: string
   /** 按下时执行，返回 Promise 则等它结束再关 */
   onClick?: () => void | Promise<void>
+  /** `onClick` 的上游同名写法（`cancel.onCancel`），两个给一个即可 */
+  onCancel?: () => void | Promise<void>
 }
 
 /**
@@ -63,9 +67,18 @@ export type GlassToastData = {
   /** 次文字，标题下面一行 */
   description?: string
   /** 动作按钮 */
-  action?: GlassToastAction
+  action?: GlassToastActionData
   /** 文字形态的关闭按钮 */
-  cancel?: GlassToastCancel
+  cancel?: GlassToastCancelData
+  /**
+   * 自己的载荷：不参与渲染，只在自定义渲染（`<GlassToaster>` 的 `#toast` 插槽 / `GlassToast` 默认插槽）里取用。
+   *
+   * @example
+   * ```ts
+   * toast({ title: 'Hollis', data: { initials: 'HG', color: '#2563eb' } })
+   * ```
+   */
+  data?: unknown
   /**
    * 自动关掉的毫秒数；`0` 表示不自动关。
    * 不传时用队列的默认值（`createToaster({ duration })`，再缺省 5000）。
@@ -119,12 +132,17 @@ export type GlassToasterProps = {
   align?: 'start' | 'center' | 'end'
   /** 离屏幕边多远（px），默认 16 */
   offset?: number
-  /** 同时最多摆几条，默认 3 */
+  /**
+   * 一摞里同时摆几条，默认 3。
+   * 超出的条目开始离开（走完离场动画才移除），不是被瞬删。
+   */
   maxVisible?: number
   /** 一直保持展开成列表 */
   expanded?: boolean
   /** 展开后列表头左侧的名字 */
   title?: string
+  /** 区域给读屏的名字，默认跟随 `title`，都没有时是「通知」 */
+  ariaLabel?: string
   /** 列表头两个按钮的字，默认「收起」「全部清除」 */
   labels?: { less?: string, clear?: string }
   /** 提示条玻璃的底色覆盖程度，默认 0.6 */
@@ -137,6 +155,20 @@ export type GlassToasterProps = {
   optics?: GlassOptics
   /** 到场时页面朝它倾身、松开时荡开一圈（默认 `true`） */
   gather?: boolean
+  /**
+   * 把键盘焦点送到这一摞的快捷键，默认 `'F6'`；`false` 关掉它。
+   * 焦点落在头部按钮或最新那条角上的叉上，后面被压住的条目这时够得着。
+   */
+  shortcut?: string | false
+  /**
+   * 动作的 Promise 还在跑的那段时间，读屏播报这一句（比如「正在发布」）。
+   * 不传就不播。
+   */
+  pendingAnnouncement?: string
+  /**
+   * 这一摞挂到哪儿：CSS 选择器或元素，默认 `'body'`。
+   */
+  container?: string | HTMLElement
   /** 区域的附加类名 */
   class?: string
 }

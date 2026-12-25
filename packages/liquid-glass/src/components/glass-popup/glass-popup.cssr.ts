@@ -103,10 +103,10 @@ export function glassPopupCssr() {
       outline: 'none',
     }),
     c('.lg-popup__item[data-highlighted]', {
-      backgroundColor: 'rgb(0 0 0 / 8%)',
+      backgroundColor: 'var(--lg-hover, rgb(0 0 0 / 8%))',
     }),
     c('.lg-popup__item:hover', {
-      backgroundColor: 'rgb(0 0 0 / 8%)',
+      backgroundColor: 'var(--lg-hover, rgb(0 0 0 / 8%))',
     }),
     c('.lg-popup__item:focus-visible', {
       outline: '2px solid var(--lg-focus, #3291ff)',

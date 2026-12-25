@@ -110,12 +110,12 @@ export function createToaster(options: GlassToasterOptions = {}): GlassToasterSt
     }
     else {
       items.unshift({ ...data, id, type: data.type ?? 'default', leaving: false })
-      // 超额的从最旧的开始直接请走：挤不下的那些本来也没人看清。
-      while (items.length > max) {
-        const oldest = items[items.length - 1]
+      // 超额的从最旧的开始请走：走完离场动画才移除，不是瞬删（上游 maxVisible 只限显示条数）。
+      while (items.filter(entry => !entry.leaving).length > max) {
+        const oldest = [...items].reverse().find(entry => !entry.leaving)
         if (!oldest)
           break
-        remove(oldest.id)
+        dismiss(oldest.id)
       }
     }
     start(id)
