@@ -13,7 +13,7 @@ import {
   NRadio,
   NRadioGroup,
   NSelect,
-  NTab,
+  NTabPane,
   NTabs,
   NTag,
 } from 'naive-ui'
@@ -170,15 +170,15 @@ onUnmounted(() => {
   <NFlex vertical>
     <NCard title="连接与房间">
       <NFlex align="center" wrap>
-        <NInputGroup style="min-width:320px;">
+        <NInputGroup style="flex:1 1 280px;min-width:0;">
           <NInputGroupLabel>信令地址</NInputGroupLabel>
           <NInput v-model:value="signalingUrl" placeholder="ws://localhost:4200/ws" />
         </NInputGroup>
-        <NInputGroup style="min-width:200px;">
+        <NInputGroup style="flex:1 1 180px;min-width:0;">
           <NInputGroupLabel>房间号</NInputGroupLabel>
           <NInput v-model:value="roomId" placeholder="demo-room" />
         </NInputGroup>
-        <NInputGroup style="min-width:200px;">
+        <NInputGroup style="flex:1 1 180px;min-width:0;">
           <NInputGroupLabel>标题</NInputGroupLabel>
           <NInput v-model:value="roomTitle" placeholder="可选，展示在房间目录里" />
         </NInputGroup>
@@ -195,13 +195,13 @@ onUnmounted(() => {
         </NButton>
       </NFlex>
       <NDivider style="margin:12px 0;" />
-      <NTag type="warning" style="white-space:pre-wrap;">
+      <NTag type="warning" class="demo-hint">
         浏览器要求安全上下文：请用 http://localhost:5173 打开本页，并用 pnpm --filter @oiij/use-live dev:server 起目录服务（默认 4200）
       </NTag>
     </NCard>
 
     <NTabs v-model:value="mode" type="line" animated>
-      <NTab name="broadcast" tab="主播（一端开播）">
+      <NTabPane name="broadcast" tab="主播（一端开播）">
         <NCard title="开播设置">
           <NFlex align="center" wrap>
             <NRadioGroup v-model:value="sourceType" :disabled="isLive">
@@ -212,8 +212,8 @@ onUnmounted(() => {
                 摄像头
               </NRadio>
             </NRadioGroup>
-            <NSelect v-model:value="quality" :options="qualityOptions" style="width:280px;" :disabled="isLive" />
-            <NInputGroup style="width:180px;">
+            <NSelect v-model:value="quality" :options="qualityOptions" style="flex:0 1 280px;min-width:180px;max-width:100%;" :disabled="isLive" />
+            <NInputGroup style="flex:0 1 180px;min-width:0;">
               <NInputGroupLabel>观众上限</NInputGroupLabel>
               <NInputNumber v-model:value="maxViewers" :min="0" :max="20" :disabled="isLive" />
             </NInputGroup>
@@ -238,14 +238,14 @@ onUnmounted(() => {
               观众 {{ broadcast.viewers.value.length }} 人
             </NTag>
           </NFlex>
-          <NTag v-if="broadcast.error.value" type="error" style="margin-top:12px;">
+          <NTag v-if="broadcast.error.value" type="error" class="demo-hint" style="margin-top:12px;">
             {{ broadcast.error.value }}
           </NTag>
         </NCard>
 
         <NCard title="本端画面">
-          <video ref="broadcastVideo" autoplay muted playsinline style="width:100%;max-width:640px;background:#000;" />
-          <NTag v-if="!isLive" type="warning" style="margin-top:8px;">
+          <video ref="broadcastVideo" autoplay muted playsinline style="display:block;width:100%;max-width:640px;background:#000;" />
+          <NTag v-if="!isLive" type="warning" class="demo-hint" style="margin-top:8px;">
             还没开播：点「开始直播」后会采集屏幕或摄像头
           </NTag>
         </NCard>
@@ -259,13 +259,13 @@ onUnmounted(() => {
               </NButton>
             </NFlex>
           </NFlex>
-          <NTag v-else type="warning">
+          <NTag v-else type="warning" class="demo-hint">
             还没有观众：在另一个标签页打开本页并切到「观众」标签加入房间
           </NTag>
         </NCard>
-      </NTab>
+      </NTabPane>
 
-      <NTab name="watch" tab="观众（自动收流）">
+      <NTabPane name="watch" tab="观众（自动收流）">
         <NCard title="在播房间（来自 GET /live）">
           <NFlex vertical>
             <NFlex v-for="info in watcher.rooms.value" :key="info.room" align="center" justify="space-between">
@@ -285,7 +285,7 @@ onUnmounted(() => {
                 进入
               </NButton>
             </NFlex>
-            <NTag v-if="!watcher.rooms.value.length" type="warning">
+            <NTag v-if="!watcher.rooms.value.length" type="warning" class="demo-hint">
               目录为空：先确认 live-server 已启动，再点上方「刷新在播房间」
             </NTag>
           </NFlex>
@@ -293,7 +293,7 @@ onUnmounted(() => {
 
         <NCard title="观看">
           <NFlex align="center" wrap>
-            <NInputGroup style="min-width:220px;">
+            <NInputGroup style="flex:1 1 220px;min-width:0;">
               <NInputGroupLabel>房间号</NInputGroupLabel>
               <NInput v-model:value="watchRoom" placeholder="demo-room" />
             </NInputGroup>
@@ -310,28 +310,71 @@ onUnmounted(() => {
               {{ watcher.title.value }}
             </NTag>
           </NFlex>
-          <NTag v-if="watcher.error.value" type="error" style="margin-top:12px;">
+          <NTag v-if="watcher.error.value" type="error" class="demo-hint" style="margin-top:12px;">
             {{ watcher.error.value }}
           </NTag>
           <NFlex style="margin-top:12px;">
-            <video ref="watchVideo" autoplay playsinline style="width:100%;max-width:720px;background:#000;" />
+            <video ref="watchVideo" autoplay playsinline style="display:block;width:100%;max-width:720px;background:#000;" />
           </NFlex>
-          <NTag v-if="!isWatching" type="warning" style="margin-top:8px;">
+          <NTag v-if="!isWatching" type="warning" class="demo-hint" style="margin-top:8px;">
             未收到画面：进入房间后等主播推流；主播切源会短暂闪断并自动重连
           </NTag>
         </NCard>
-      </NTab>
+      </NTabPane>
     </NTabs>
 
     <NCard title="事件日志">
-      <pre style="max-height:180px;overflow:auto;margin:0;">{{ logs.join('\n') }}</pre>
+      <pre class="demo-log">{{ logs.join('\n') }}</pre>
     </NCard>
 
     <NCard title="工作原理">
-      <pre style="margin:0;white-space:pre-wrap;">信令与媒体完全复用 @oiij/web-rtc：live-server 只是在同一端口上多挂了 /live 房间目录
+      <pre class="demo-pre">信令与媒体完全复用 @oiij/web-rtc：live-server 只是在同一端口上多挂了 /live 房间目录
 观众不采集任何设备，只建数据通道发 { t: 'join' }，主播收到后 rtc.connect(viewerKey, { stream }) 单向推流（只挂轨、不等对端回传）
 切源时主播逐路 close，观众自动重连，重连后按新画面重新推流（约 0.5~0.6 秒闪断）
 一个观众一条连接，因此上行是 N 路；P0 上限建议 6 人，超过要换 SFU 或做 simulcast</pre>
     </NCard>
   </NFlex>
 </template>
+
+<style scoped>
+/* 示例整体不允许横向滚动：卡片内容按容器宽度折行 */
+:deep(.n-card__content),
+:deep(.n-card-content) {
+  min-width: 0;
+  white-space: normal;
+  overflow-x: hidden;
+}
+
+/* 长提示与长地址要换行，否则会把文档内容撑出横向滚动条 */
+.demo-hint {
+  display: inline-flex;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  line-height: 1.6;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.demo-hint :deep(.n-tag__content) {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.demo-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
+/* 日志只做纵向滚动，长行折行而不是横向拖动 */
+.demo-log {
+  margin: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+</style>
