@@ -28,6 +28,8 @@ yarn add @oiij/aora-bot @aora-bot/engine
 
 <demo vue="./use-aora-bot.vue" title="UseAoraBot" />
 
+示例按「组件状态与动作 → 形状 / 颜色 / 脸型 → 画风系列与变体 → 尺寸 / 暂停 / 强调 → HUD → 墨色 → 指针与视线 → 共享外观 → 组合式函数」排布，覆盖 `AoraBot` 的全部 props、实例方法与 `useAoraBot` 的选项和返回值；组合式函数那一节的按钮会实时改 ref 选项，可以直接看到增量同步的结果。
+
 ## 组件
 
 ```vue
@@ -80,7 +82,7 @@ import { AoraBot, AoraBotAppearanceProvider } from '@oiij/aora-bot'
 | `paused`        | `boolean`                          | `false`  | 冻结当前帧                                       |
 | `emphasis`      | `boolean`                          | `false`  | 放大并聚拢眼睛，常用于 hover                     |
 | `gazeTarget`    | `{ x: number, y: number } \| null` | `null`   | 眼睛看向的点，分量范围 `[-1, 1]`                 |
-| `followPointer` | `boolean`                          | `false`  | 自动跟随指针                                     |
+| `followPointer` | `boolean`                          | `false`  | 自动跟随指针（全页面共享一个监听器）             |
 | `hud`           | `HudSpec \| null`                  | `null`   | 角色外圈的进度、计时、波形等表盘                 |
 | `ink`           | `InkPaint \| null`                 | `null`   | 覆盖身体墨色，支持纯色与渐变                     |
 | `lineWeight`    | `number`                           | -        | 线条权重，范围 `0.8 ~ 1.25`                      |
@@ -173,3 +175,5 @@ const { style, state, ready, spin, bounce, burst } = useAoraBot(host, {
 | `settle`      | `() => void`                                   | 立即结束过渡并重绘               |
 
 选项支持普通对象、`ref`、`reactive` 或 getter。运行中修改选项会按字段增量调用引擎的 `update`，不会重建角色。
+
+`followPointer` 开启后，同一页面上的所有角色共用一个 `pointermove` 监听器：Vue 层只记录指针的 viewport 坐标并写入引擎的 `followTarget`，换算成视线的部分由引擎按自身 bbox 每帧完成，因此滚动、缩放或元素尺寸变化都不需要重新注册监听。开启期间以指针为准，显式传入的 `followTarget` 会被忽略。

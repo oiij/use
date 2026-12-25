@@ -1,7 +1,6 @@
 import type { CNode } from '@oiij/css-render'
-import { useBem, useStyle } from '@oiij/css-render'
-
-const { c } = useBem()
+import { useStyle } from '@oiij/css-render'
+import { c } from '../../cssr'
 
 /**
  * Aora Bot 样式挂载 id
@@ -59,6 +58,11 @@ const tokens: Record<string, string | number> = {
   '--aora-radius-md': '10px',
   '--aora-radius-lg': '16px',
   '--aora-radius-pill': '999px',
+  '--aora-space-1': '4px',
+  '--aora-space-2': '8px',
+  '--aora-text-xs': '0.75rem',
+  '--aora-text-sm': '0.875rem',
+  '--aora-weight-semibold': '600',
   '--aora-duration-instant': '80ms',
   '--aora-duration-fast': '.12s',
   '--aora-duration-base': '.18s',
@@ -69,17 +73,26 @@ const tokens: Record<string, string | number> = {
   '--aora-ease-in': 'cubic-bezier(.4, 0, 1, 1)',
   '--aora-ease-in-out': 'cubic-bezier(.65, 0, .35, 1)',
   '--aora-ease-spring': 'cubic-bezier(.22, 1.2, .36, 1)',
+  // 徽标节奏与圆点挖空边：放在 tokens 里，宿主要在深色卡片/图片上叠角标时可以只换 gap 颜色。
+  '--aora-duration-pulse': '1.8s',
+  '--aora-duration-ring': '1.9s',
+  '--aora-badge-gap': '2px',
+  '--aora-badge-gap-color': 'var(--aora-bg-base)',
 }
 
 const aoraBotStyle = c([
+  // tokens 挂在 `:where(:root)`：`--aora-*` 是自有命名空间，只被本包组件读取；
+  // `color-scheme` 是低优先级的默认值，宿主页面自己声明（`:root`、媒体查询、主题类）即可覆盖。
   c(':where(:root)', {
     colorScheme: 'light dark',
     ...tokens,
   }),
-  c(':where(.dark, [data-theme="dark"], .rp-dark)', {
+  // 只用类名切主题的页面（Dark Reader、各类主题库）本身不会声明 `color-scheme`，
+  // 这里补一层；但只认领本包组件，不再顺手改第三方 `.rp-dark` 整棵子树的配色方案。
+  c(':where(.dark, [data-theme="dark"], .rp-dark) :is(.aora-bot, .aora-character, .aora-badge)', {
     colorScheme: 'dark',
   }),
-  c(':where(.light, [data-theme="light"])', {
+  c(':where(.light, [data-theme="light"]) :is(.aora-bot, .aora-character, .aora-badge)', {
     colorScheme: 'light',
   }),
   c('@media (prefers-reduced-motion: reduce)', [

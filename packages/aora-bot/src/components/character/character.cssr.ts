@@ -1,8 +1,7 @@
 import type { CNode } from '@oiij/css-render'
-import { useBem, useStyle } from '@oiij/css-render'
+import { useStyle } from '@oiij/css-render'
+import { c } from '../../cssr'
 import { useAoraBotStyle } from '../aora-bot/aora-bot.cssr'
-
-const { c } = useBem()
 
 /**
  * Aora 角色头像样式挂载 id
@@ -18,8 +17,23 @@ const aoraCharacterStyle = c([
     flexShrink: '0',
     borderRadius: 'var(--aora-radius-pill, 999px)',
   }),
+  // 裁剪层只包住角色本身，角标留在层外，否则右上角外移的部分会被切掉。
+  c('.aora-character__media', {
+    position: 'relative',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: '100%',
+    borderRadius: 'inherit',
+  }),
+  // 只有角色比圆形更大（`fillPx` 超出）时才真的裁剪。
+  // 常态下不裁：形状是方的，猫耳、星星尖角都落在内切圆之外，按圆裁会削掉轮廓。
+  c('.aora-character__media--clip', {
+    overflow: 'hidden',
+  }),
   // `--aora-character-fill` 让角色可以小于它所在的圆形，而圆形尺寸不变，
-  // 这样一行头像里有一张内缩时仍然对齐。
+  // 这样一行头像里有一张内缩时仍然对齐；大于圆形时由裁剪层截断。
   c('.aora-character img', {
     display: 'block',
     width: 'var(--aora-character-fill, 100%)',
@@ -55,17 +69,21 @@ const aoraCharacterStyle = c([
     borderRadius: 'var(--aora-radius-pill, 999px)',
     background: 'var(--aora-fill)',
     color: 'var(--aora-text-muted)',
+    // 字号随圆盘尺寸由内联样式给出，这里的值只在小尺寸下兜底。
     fontSize: 'var(--aora-text-xs, 0.75rem)',
     fontWeight: 'var(--aora-weight-semibold, 600)',
     fontVariantNumeric: 'tabular-nums',
+    lineHeight: '1',
+    padding: '0',
   }),
   // 角标默认落在右上角，并向外偏移半个身位；Badge 的 offset 可进一步微调。
+  // 用独立的 `translate` 而不是 `transform`，避免和 Badge 的 offset 互相覆盖。
   c('.aora-character-badge', {
     position: 'absolute',
     top: '0',
     right: '0',
     zIndex: '1',
-    transform: 'translate(35%, -35%)',
+    translate: '35% -35%',
   }),
 ])
 

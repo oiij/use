@@ -121,8 +121,9 @@ export type UseAoraBotOptions = {
   /**
    * 自动跟随指针
    *
-   * 开启后会在 window 上监听 `pointermove` 并写入 `gazeTarget`。
-   * 与 `followTarget` 同时存在时，引擎侧 `gazeTarget` 优先。
+   * 开启后全页面共享一个 `pointermove` 监听器，把指针的 viewport 坐标写入引擎的
+   * `followTarget`，由引擎按自身 bbox 每帧换算成视线，滚动与缩放不需要宿主重算。
+   * 开启时以指针为准，显式传入的 `followTarget` 会被忽略。
    * @default false
    */
   followPointer?: boolean

@@ -3,7 +3,7 @@ import type { CSSProperties } from 'vue'
 import type { BadgeProps, StatusTone } from './types'
 import { computed } from 'vue'
 import { useAoraBadgeStyle } from './badge.cssr'
-import { BADGE_MAX } from './types'
+import { BADGE_MAX, TONE_LABELS } from './types'
 
 defineOptions({
   name: 'Badge',
@@ -48,10 +48,22 @@ const display = computed(() => {
   return !Number.isNaN(parsed) && parsed > max ? `${max}+` : String(value)
 })
 
+const overMax = computed(() => {
+  if (!hasValue.value)
+    return false
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return !Number.isNaN(parsed) && parsed > max
+})
+
 const ariaLabel = computed(() => {
   if (label)
     return label
-  return hasValue.value ? `${value} 条未读消息` : undefined
+  if (hasValue.value) {
+    // 与可见文字保持一致：显示 `99+` 时不要读成具体的 120。
+    return overMax.value ? `超过 ${max} 条未读消息` : `${display.value} 条未读消息`
+  }
+  // 没有 `tone` 的裸圆点没有确定含义，交给调用方用 `label` 说明，否则当作装饰。
+  return tone ? `状态：${TONE_LABELS[tone]}` : undefined
 })
 
 const classes = computed(() => [

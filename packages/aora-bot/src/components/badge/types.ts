@@ -13,6 +13,27 @@ export const BADGE_MAX = 99
 export type StatusTone = 'online' | 'busy' | 'away' | 'offline' | 'working' | 'attention' | 'error' | 'info'
 
 /**
+ * 色调的中文说法
+ *
+ * 色调只是颜色，辅助技术读不到，因此状态圆点的可访问名称取自这张表。
+ *
+ * @example
+ * ```ts
+ * TONE_LABELS.online // '在线'
+ * ```
+ */
+export const TONE_LABELS: Record<StatusTone, string> = {
+  online: '在线',
+  busy: '忙碌',
+  away: '离开',
+  offline: '离线',
+  working: '处理中',
+  attention: '需关注',
+  error: '出错',
+  info: '提示',
+}
+
+/**
  * `Badge` 的 props
  *
  * 合并了未读计数与状态圆点：传入 `value` 显示数字，传入 `tone` 或 `dot`
@@ -66,6 +87,12 @@ export type BadgeProps = {
   ring?: boolean
   /** 相对默认位置的偏移，数字按像素处理 */
   offset?: [string | number, string | number]
-  /** 可访问名称；计数模式默认为 `${value} 条未读消息` */
+  /**
+   * 可访问名称
+   *
+   * 计数模式默认为 `${display} 条未读消息`（超过 `max` 时读作「超过 99 条未读消息」），
+   * 状态圆点默认为「状态：在线」这类说法；无 `tone` 的裸圆点没有确定含义，
+   * 需要用它自己说明，否则按装饰隐藏。
+   */
   label?: string
 }

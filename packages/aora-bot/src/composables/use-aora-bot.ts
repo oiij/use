@@ -14,7 +14,6 @@ import {
   hasStyle,
   isThemeInstalled,
   loadThemes,
-  mapPointerToGaze,
   stateForEmotion,
   themesNeeded,
 } from '@aora-bot/engine'
@@ -27,33 +26,13 @@ const isClient = typeof window !== 'undefined' && typeof document !== 'undefined
 const EMPTY_OPTIONS: UseAoraBotOptions = {}
 
 /**
- * 运行中会增量同步到引擎的选项
+ * 只在挂载时读取的选项
  *
- * `autoPause`、`reducedMotion`、`seed`、`sourceId` 只在挂载时读取，不在此列。
+ * 参与运行时同步的是引擎选项表里**除这些之外**的全部字段。原先列的是"允许同步"的
+ * 白名单，一旦引擎升级新增选项，它就会静默不同步；改成黑名单后新字段默认能同步，
+ * 只有确实需要重建实例的才写在这里。
  */
-const UPDATE_KEYS = [
-  'shape',
-  'state',
-  'variant',
-  'style',
-  'styleOptions',
-  'face',
-  'nose',
-  'pose',
-  'poseHome',
-  'faceTune',
-  'gazeTarget',
-  'followTarget',
-  'ink',
-  'eyeScale',
-  'lineWeight',
-  'hud',
-  'emphasis',
-  'paused',
-  'badgeColor',
-  'entryEffects',
-  'antics',
-] as const
+const STATIC_KEYS: ReadonlySet<string> = new Set(['sourceId', 'seed', 'reducedMotion', 'autoPause'])
 
 type ResolvedAoraBotOptions = {
   color: ColorId
@@ -66,16 +45,116 @@ type ResolvedAoraBotOptions = {
   engine: CharacterOptions
 }
 
-function isEqualValue(a: unknown, b: unknown): boolean {
+/** `sameValue` 的递归深度上限 */
+const SAME_VALUE_MAX_DEPTH = 4
+
+/**
+ * 结构相等，替代 `JSON.stringify` 比较
+ *
+ * 序列化比较有两个坑：键顺序不同会把相等的对象判成不同，`undefined` 值会被丢掉，
+ * `{ a: undefined }` 与 `{}` 又会被判成相等。这里按自有键逐个比，键顺序无关，
+ * 缺失与 `undefined` 区分开。
+ *
+ * @param a - 左值
+ * @param b - 右值
+ * @param depth - 当前递归深度
+ * @returns 两个值是否结构相等
+ */
+function sameValue(a: unknown, b: unknown, depth = 0): boolean {
   if (Object.is(a, b))
     return true
+  if (depth >= SAME_VALUE_MAX_DEPTH)
+    return false
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null)
     return false
-  try {
-    return JSON.stringify(a) === JSON.stringify(b)
+
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+      return false
+    return a.every((item, index) => sameValue(item, b[index], depth + 1))
   }
-  catch {
+
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length)
     return false
+  return keys.every(key => Object.hasOwn(right, key) && sameValue(left[key], right[key], depth + 1))
+}
+
+/**
+ * 全页面共享的指针位置
+ *
+ * 每个实例各挂一个 `pointermove` 并在事件里读 `getBoundingClientRect`，同时有几十个
+ * 角色就是几十个监听器和几十次布局读取。这里只留一个监听器记录 viewport 坐标，
+ * 换算交给引擎：`followTarget` 接受 viewport 像素，引擎自己按 SVG 的 bbox 每帧换算，
+ * 滚动、缩放、尺寸变化都不需要宿主再算一次。
+ */
+const pointerPoint = shallowRef<{ x: number, y: number } | null>(null)
+
+let pointerHolders = 0
+
+/** 待写入的指针位置，按帧合并 */
+let pendingPoint: { x: number, y: number } | null = null
+
+/** 已排队的动画帧句柄，`0` 表示空闲 */
+let pointerFrame = 0
+
+function flushPointer(): void {
+  pointerFrame = 0
+  pointerPoint.value = pendingPoint
+}
+
+function stopPointerFrame(): void {
+  if (pointerFrame) {
+    cancelAnimationFrame(pointerFrame)
+    pointerFrame = 0
+  }
+  pendingPoint = null
+}
+
+function handlePointerMove(event: PointerEvent): void {
+  pendingPoint = { x: event.clientX, y: event.clientY }
+  // `pointermove` 一帧内可能触发多次，逐次下发会让每个跟随中的角色各收一份补丁。
+  if (!pointerFrame)
+    pointerFrame = requestAnimationFrame(flushPointer)
+}
+
+function handlePointerOut(event: PointerEvent): void {
+  // 只有离开文档才清空；元素之间移动的 pointerout 带着 relatedTarget。
+  if (event.relatedTarget)
+    return
+  stopPointerFrame()
+  pointerPoint.value = null
+}
+
+/**
+ * 取一个共享指针监听的持有权
+ *
+ * @returns 释放函数；重复调用幂等
+ */
+function holdPointer(): () => void {
+  if (!isClient)
+    return () => {}
+
+  if (pointerHolders === 0) {
+    window.addEventListener('pointermove', handlePointerMove, { passive: true })
+    document.addEventListener('pointerout', handlePointerOut)
+  }
+  pointerHolders += 1
+
+  let released = false
+  return () => {
+    if (released)
+      return
+    released = true
+    pointerHolders -= 1
+    if (pointerHolders > 0)
+      return
+    window.removeEventListener('pointermove', handlePointerMove)
+    document.removeEventListener('pointerout', handlePointerOut)
+    stopPointerFrame()
+    pointerPoint.value = null
   }
 }
 
@@ -154,7 +233,10 @@ export function useAoraBot(
 
   const themeVersion = shallowRef(0)
 
-  const resolved = computed<ResolvedAoraBotOptions>(() => {
+  // 解析选项里昂贵的那一半：预置、画风、变体协商与主题清单。
+  // 跟随指针时每帧都会变的是 `followTarget`，它留在下面的 `resolved` 里，
+  // 这样指针移动只重建一个选项对象，不会连带重算主题。
+  const base = computed<ResolvedAoraBotOptions>(() => {
     void themeVersion.value
     const source = options ? toValue(options) : EMPTY_OPTIONS
     const ambient = appearance.value
@@ -219,13 +301,32 @@ export function useAoraBot(
         hud: source.hud ?? null,
         emphasis: source.emphasis ?? false,
         paused: source.paused ?? false,
-        badgeColor: source.badgeColor === undefined ? 'var(--aora-accent)' : source.badgeColor,
+        // 默认为空，与引擎保持一致（`badgeColor` 为 null 时不画角标）。
+        // 组件层已有 `Badge`，两者同时出现会在右上角叠在一起。
+        badgeColor: source.badgeColor ?? null,
         seed,
         reducedMotion: source.reducedMotion,
         entryEffects: source.entryEffects ?? true,
         antics: source.antics ?? false,
         autoPause: source.autoPause ?? false,
         sourceId: source.sourceId,
+      },
+    }
+  })
+
+  const resolved = computed<ResolvedAoraBotOptions>(() => {
+    const current = base.value
+    const source = options ? toValue(options) : EMPTY_OPTIONS
+    return {
+      ...current,
+      engine: {
+        ...current.engine,
+        gazeTarget: source.gazeTarget ?? null,
+        // 跟随指针时由共享指针驱动，引擎按自身 bbox 每帧把 viewport 像素换算成视线；
+        // 未开启时才使用调用方显式给的 `followTarget`。
+        followTarget: current.followPointer
+          ? pointerPoint.value
+          : (source.followTarget ?? null),
       },
     }
   })
@@ -258,36 +359,26 @@ export function useAoraBot(
 
   let currentHost: HTMLElement | null = null
   let appliedEngine: CharacterOptions | undefined
-  let unbindFollow: (() => void) | undefined
+  let releasePointer: (() => void) | undefined
 
-  function bindFollow(): void {
-    if (!isClient || unbindFollow)
-      return
-
-    const handleMove = (event: PointerEvent): void => {
-      const instance = controller.value
-      if (!instance || !currentHost)
-        return
-      const rect = currentHost.getBoundingClientRect()
-      if (!rect.width)
-        return
-      instance.update({ gazeTarget: mapPointerToGaze(event, rect) })
+  /**
+   * 让引擎只收到真正变化过的字段
+   *
+   * 比对的是整个引擎选项表减去 `STATIC_KEYS`，因此引擎新增选项无需改动这里。
+   *
+   * @param previous - 上一次同步给引擎的选项
+   * @param next - 本次解析出的选项
+   * @returns 需要下发的补丁；没有任何变化时为 `undefined`
+   */
+  function diffOptions(previous: CharacterOptions, next: CharacterOptions): Partial<CharacterOptions> | undefined {
+    const patch: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(next)) {
+      if (STATIC_KEYS.has(key))
+        continue
+      if (!sameValue((previous as Record<string, unknown>)[key], value))
+        patch[key] = value
     }
-    const handleLeave = (): void => {
-      controller.value?.update({ gazeTarget: null })
-    }
-
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerleave', handleLeave)
-    unbindFollow = () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerleave', handleLeave)
-      unbindFollow = undefined
-    }
-  }
-
-  function unbindFollowPointer(): void {
-    unbindFollow?.()
+    return Object.keys(patch).length > 0 ? patch as Partial<CharacterOptions> : undefined
   }
 
   function sync(): void {
@@ -303,13 +394,9 @@ export function useAoraBot(
     if (!previous)
       return
 
-    const patch: Record<string, unknown> = {}
-    for (const key of UPDATE_KEYS) {
-      if (!isEqualValue(previous[key], next[key]))
-        patch[key] = next[key]
-    }
-    if (Object.keys(patch).length > 0)
-      instance.update(patch as Partial<CharacterOptions>)
+    const patch = diffOptions(previous, next)
+    if (patch)
+      instance.update(patch)
   }
 
   function mount(hostElement: HTMLElement): void {
@@ -325,12 +412,9 @@ export function useAoraBot(
 
     controller.value = instance
     appliedEngine = next
-    if (resolved.value.followPointer)
-      bindFollow()
   }
 
   function teardown(): void {
-    unbindFollowPointer()
     controller.value?.destroy()
     controller.value = undefined
     appliedEngine = undefined
@@ -376,16 +460,24 @@ export function useAoraBot(
     mountIfReady()
   }, { immediate: true, flush: 'post' })
 
-  watch(() => (options ? toValue(options) : EMPTY_OPTIONS), sync, { deep: true })
+  // `deep` 仍然必要：选项可能是 `reactive` 对象，原地改嵌套字段不会换对象身份。
+  // 监听的是解析后的引擎选项，所以只关心真正会下发给引擎的那些字段。
+  watch(() => resolved.value.engine, sync, { deep: true })
 
   watch(() => resolved.value.followPointer, (enabled) => {
-    if (enabled)
-      bindFollow()
-    else
-      unbindFollowPointer()
-  })
+    if (enabled) {
+      releasePointer ??= holdPointer()
+      return
+    }
+    releasePointer?.()
+    releasePointer = undefined
+  }, { immediate: true })
 
-  onScopeDispose(teardown)
+  onScopeDispose(() => {
+    releasePointer?.()
+    releasePointer = undefined
+    teardown()
+  })
 
   function spin(turns = 1): void {
     controller.value?.spin(turns)

@@ -67,6 +67,13 @@ export type CharacterProps = {
    * ```
    */
   badge?: BadgeProps
+  /**
+   * 可访问名称
+   *
+   * 单角色默认取 `agent.name`，群组默认拼成「名字，N 位成员」；都没有时角色
+   * 会被当作纯装饰隐藏，传入本字段即可让它重新被朗读。
+   */
+  label?: string
 }
 
 /**
@@ -80,6 +87,12 @@ export type CharacterProps = {
 export type CharacterGroupProps = {
   /** 群组成员 */
   members: AgentLike[]
+  /**
+   * 可访问名称
+   *
+   * 默认为「N 位成员」，有成员被折叠成 `+N` 时补充「另有 M 位未显示」。
+   */
+  label?: string
   /**
    * 单张圆盘的像素尺寸
    * @default 32

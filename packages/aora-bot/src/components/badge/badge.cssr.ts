@@ -1,8 +1,7 @@
 import type { CNode } from '@oiij/css-render'
-import { useBem, useStyle } from '@oiij/css-render'
+import { useStyle } from '@oiij/css-render'
+import { c } from '../../cssr'
 import { useAoraBotStyle } from '../aora-bot/aora-bot.cssr'
-
-const { c } = useBem()
 
 /**
  * Aora 徽标样式挂载 id
@@ -26,6 +25,7 @@ const aoraBadgeStyle = c([
     fontVariantNumeric: 'tabular-nums',
     lineHeight: '1',
   }),
+  // 未指定 tone 的圆点不表达“错误”，默认用强调色；计数徽标仍保持未读红。
   c('.aora-badge-dot', {
     position: 'relative',
     isolation: 'isolate',
@@ -33,8 +33,9 @@ const aoraBadgeStyle = c([
     width: '0.5625rem',
     height: '0.5625rem',
     padding: '0',
-    boxShadow: '0 0 0 2px var(--aora-bg-base)',
-    background: 'var(--aora-badge-ink, var(--aora-status-error))',
+    // 圆点靠一圈底色“挖空”和底层分开，深浅两套底色由 token 给，宿主可换。
+    boxShadow: '0 0 0 var(--aora-badge-gap, 2px) var(--aora-badge-gap-color, var(--aora-bg-base))',
+    background: 'var(--aora-badge-ink, var(--aora-accent))',
   }),
   c('.aora-badge[data-tone="online"]', {
     '--aora-badge-ink': 'var(--aora-status-online)',
@@ -61,7 +62,7 @@ const aoraBadgeStyle = c([
     '--aora-badge-ink': 'var(--aora-status-info)',
   }),
   c('.aora-badge-pulse', {
-    animation: 'aora-badge-pulse 1.8s ease-in-out infinite',
+    animation: 'aora-badge-pulse var(--aora-duration-pulse, 1.8s) ease-in-out infinite',
   }),
   // 扩散光环随缩放淡出，让注意力落在运动上，而不是第二个实心圆环上。
   c('.aora-badge-ring::after', {
@@ -70,8 +71,8 @@ const aoraBadgeStyle = c([
     inset: '0',
     zIndex: '-1',
     borderRadius: 'inherit',
-    background: 'var(--aora-badge-ink, var(--aora-status-error))',
-    animation: 'aora-badge-ring 1900ms ease-out infinite',
+    background: 'var(--aora-badge-ink, var(--aora-accent))',
+    animation: 'aora-badge-ring var(--aora-duration-ring, 1.9s) ease-out infinite',
   }),
   c('@keyframes aora-badge-pulse', {
     '0%, 100%': {
