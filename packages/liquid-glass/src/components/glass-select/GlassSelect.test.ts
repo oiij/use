@@ -200,6 +200,30 @@ describe('glassSelect —— 键盘', () => {
     wrapper.unmount()
   })
 
+  it('指针在列表里动过，键盘高亮就让位给 hover；键盘一动、或指针移出又回来', async () => {
+    const wrapper = await open()
+    expect(highlighted()).toBe(0)
+    expect(listbox().hasAttribute('data-pointer')).toBe(false)
+    listbox().dispatchEvent(new Event('pointermove', { bubbles: true }))
+    await settle()
+    // 高亮撤掉，交给 :hover（列表带 data-pointer 才认 hover，见 cssr）
+    expect(highlighted()).toBe(-1)
+    expect(listbox().hasAttribute('data-pointer')).toBe(true)
+    listbox().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await settle()
+    expect(highlighted()).toBe(1)
+    expect(listbox().hasAttribute('data-pointer')).toBe(false)
+    // 再晃一下指针，然后移出列表：高亮回到刚才那条，不留一个全灭的列表
+    listbox().dispatchEvent(new Event('pointermove', { bubbles: true }))
+    await settle()
+    expect(highlighted()).toBe(-1)
+    listbox().dispatchEvent(new Event('pointerleave', { bubbles: false }))
+    await settle()
+    expect(highlighted()).toBe(1)
+    expect(listbox().hasAttribute('data-pointer')).toBe(false)
+    wrapper.unmount()
+  })
+
   it('tab 收起列表', async () => {
     const wrapper = await open()
     listbox().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))

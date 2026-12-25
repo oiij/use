@@ -102,15 +102,19 @@ describe('faceOf —— hybrid', () => {
   it('浅色页让光跟着指针走，并整体更亮', () => {
     const face = faceOf('hybrid', 320, 44, false)
     expect(face.follow).toBe(HYBRID.follow)
+    expect(face.kitLight).toBeUndefined()
     expect(face.shine).toBe(FROSTED.light.shine * HYBRID.shine)
   })
 
-  it('深色页压暗主体，光仍然跟着指针走', () => {
+  it('深色页压暗主体，光交给 kit 自己画（同上游 hybrid && !dark）', () => {
     const face = faceOf('hybrid', 320, 44, true)
     expect(face.gain).toBe(HYBRID.dark.gain)
     expect(face.curve).toBe(HYBRID.dark.curve)
-    // 暗色页也保留 follow：不保留时暗色下指针边光完全不动（上游是 hybrid && !dark）
-    expect(face.follow).toBe(HYBRID.follow)
+    // 暗色页不保留 follow：`kitLight` 一给，引擎就走「光由 kit 画」的那条路（uFaceAim = -1），
+    // 面本身不再自己打光、也不在自己周围画线（hairline 归零）。照上游做，否则整个拇指会被面打成亮块。
+    expect(face.follow).toBeUndefined()
+    expect(face.kitLight).toBe(0.6)
+    expect(face.hairline).toBe(0)
     expect(face.shine).toBe(FROSTED.dark.shine * HYBRID.shine)
   })
 })

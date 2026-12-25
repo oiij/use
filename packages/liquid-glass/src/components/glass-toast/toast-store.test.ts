@@ -27,11 +27,17 @@ describe('createToaster', () => {
     expect(store.items[0]?.type).toBe('success')
   })
 
-  it('超过上限时把最旧的移走', () => {
+  it('超过上限时最旧的那条开始离开，不是被瞬删', () => {
     const store = createToaster({ duration: 0, max: 2 })
     store.push({ title: '一' })
     store.push({ title: '二' })
     store.push({ title: '三' })
+    // 三条都还在：最旧的是「离开中」，toaster 得把它画完离场动画再交给 remove 收走。
+    expect(store.items.map(item => item.title)).toEqual(['三', '二', '一'])
+    expect(store.items.map(item => item.leaving)).toEqual([false, false, true])
+    const oldest = store.items[2]
+    if (oldest)
+      store.remove(oldest.id)
     expect(store.items.map(item => item.title)).toEqual(['三', '二'])
   })
 

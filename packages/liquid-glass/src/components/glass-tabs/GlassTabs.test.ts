@@ -2,6 +2,8 @@
 import type { Component } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { provideGlassSurface } from '../glass-layer'
 import GlassTabs from './GlassTabs.vue'
 
 const options = [
@@ -84,6 +86,46 @@ describe('glassTabs 键盘映射', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(wrapper.findAll('[role="radio"]')[1]!.attributes('aria-label')).toBe('已命名')
     warn.mockRestore()
+    wrapper.unmount()
+  })
+})
+
+describe('glassTabs 表面', () => {
+  /** 轨道自己有玻璃时，容器里会有两块 canvas：`GlassLayer` 的与镜片的。 */
+  const panes = (wrapper: ReturnType<typeof mountTabs>) => wrapper.findAll('canvas').length
+
+  it('默认是 hybrid：轨道自己也是一块玻璃', () => {
+    const wrapper = mountTabs()
+    expect(wrapper.classes()).toContain('lg-tabs--frosted')
+    expect(panes(wrapper)).toBe(2)
+    // 玻璃层必须是宿主的第一个子元素
+    expect(wrapper.element.firstElementChild?.tagName).toBe('CANVAS')
+    wrapper.unmount()
+  })
+
+  it('surface="liquid" 时轨道不是玻璃，只有镜片', () => {
+    const wrapper = mountTabs({ surface: 'liquid' })
+    expect(wrapper.classes()).not.toContain('lg-tabs--frosted')
+    expect(panes(wrapper)).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('给了 highlightClass 就按 liquid：那个颜色属于清透镜片', () => {
+    const wrapper = mountTabs({ highlightClass: 'my-pill' })
+    expect(wrapper.classes()).not.toContain('lg-tabs--frosted')
+    expect(wrapper.find('.lg-tabs__highlight').classes()).toContain('my-pill')
+    wrapper.unmount()
+  })
+
+  it('外面 provide 的表面说得算', () => {
+    const Host = defineComponent({
+      setup() {
+        provideGlassSurface('frosted')
+        return () => h(Tabs, { options, defaultValue: 'a' })
+      },
+    })
+    const wrapper = mount(Host, { attachTo: document.body })
+    expect(wrapper.find('.lg-tabs').classes()).toContain('lg-tabs--frosted')
     wrapper.unmount()
   })
 })
