@@ -253,9 +253,9 @@ async function handleVerify() {
 
 | 能力           | 适用 API                      | 说明                                                                 |
 | -------------- | ----------------------------- | -------------------------------------------------------------------- |
-| 唤醒检测       | `useWebSocket`、`useEventSource` | 监听 `visibilitychange` / `online` / `pageshow`，并结合定时器跨越度识别挂起，恢复后自动重建连接 |
+| 唤醒检测       | `useWebSocket`、`useEventSource` | 监听 `visibilitychange` / `online` / `pageshow`，并结合定时器跨越度识别挂起；所有信号走同一恢复入口，连接仍存活只探活、确认断开才重建，短时间内的多条信号合并为一次 |
 | 指数退避重连   | `useWebSocket`、`useEventSource` | `min(delay * 2^n, maxDelay)` 加随机抖动，`retries: Infinity` 表示不限次数 |
-| 业务心跳       | `useWebSocket`                | 周期发送心跳帧，存活超时内未收到任意消息即判定断链；页面隐藏期间不做存活判定，避免后台节流误判 |
+| 业务心跳       | `useWebSocket`                | 周期发送心跳帧，存活超时内未收到任意消息即判定断链；页面隐藏期间心跳与存活判定一并暂停，避免后台节流误判 |
 | 发送队列       | `useWebSocket`                | `queue` 开启后断线期间的消息按序缓存，重连后补发，可按 `ttl` 丢弃过期消息 |
 | 流式断流重试   | `useLLM`、`useChat`           | `stallTimeout` 内无增量即中断并按 `retry` 重发；4xx 不重试，主动 `abort()` 不重试 |
 

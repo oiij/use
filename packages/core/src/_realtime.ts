@@ -8,6 +8,9 @@ import { pushLimited, watchRefOrGetter } from './_utils'
 
 export { computeRetryDelay } from './_realtime-retry'
 
+/** 唤醒重连合并窗口（毫秒）：一次恢复过程中的多个信号只重建一次 */
+const RECONNECT_MERGE = 400
+
 /**
  * 消息处理器类型映射
  * 键为消息类型，值为该类型消息的负载结构
@@ -245,6 +248,8 @@ export function createRealtimeConnection<
 
   let retryCount = 0
   let manuallyClosed = false
+  /** 唤醒重连合并窗口截止时间：一次恢复过程中的多个信号只重建一次 */
+  let mergeUntil = 0
 
   const wakeEnabled = wake && typeof window !== 'undefined'
   const heartbeatEnabled = !!heartbeat && typeof window !== 'undefined' && !!probeConn
@@ -257,11 +262,7 @@ export function createRealtimeConnection<
   // 挂起检测与心跳各自封装在独立模块中，这里只注入运行条件与回调
   const wakeWatcher = createWakeWatcher({
     canWake: () => !manuallyClosed && !!connRef.value,
-    onWake: () => {
-      retryCount = 0
-      stopRetryTimer()
-      connect()
-    },
+    onWake: () => reconnect(),
   })
   const heartbeatProbe = createHeartbeatProbe<Conn>({
     enabled: heartbeatEnabled,
@@ -303,23 +304,41 @@ export function createRealtimeConnection<
   const onErrorEvent = createEventHook<[Event]>()
   const onFailedEvent = createEventHook<[Event]>()
 
-  function recoverIfBroken() {
-    if (!manuallyClosed && connRef.value && connRef.value.readyState >= 2) {
-      wakeWatcher.wake()
-    }
-  }
-
   /**
-   * 网络恢复或页面重新可见时恢复链路
-   * 连接仍是 OPEN 时先发心跳探活（中间设备可能已静默断链），其余状态直接重建连接
+   * 统一的链路恢复入口
+   *
+   * 页面可见性变化、系统唤醒、网络恢复与挂起检测都只调用这里，由它决定「是否需要重建」，
+   * 避免多条信号各自调用 `connect()` 把刚建好的连接反复拆掉。
+   * - 连接仍处于 CONNECTING/OPEN：视为没断，只发一次心跳探活（`readyState === 1` 的连接
+   *   可能已被中间设备静默掐断，靠心跳超时兜底重建，不能仅凭 readyState 判定已死）
+   * - 连接已断开或不存在：重建，并在合并窗口内只重建一次
+   * @param force 为 true 时跳过存活检查直接重建（长时间隐藏、休眠恢复等链路大概率已失效的场景）
+   * @example
+   * reconnect()
+   * @example
+   * reconnect(true)
    */
-  function resumeLink() {
-    if (heartbeatEnabled && connRef.value?.readyState === 1) {
-      heartbeatProbe.probe()
+  function reconnect(force = false) {
+    if (manuallyClosed) {
+      return
     }
-    else {
-      recoverIfBroken()
+    const conn = connRef.value
+    if (!force && conn && conn.readyState <= 1) {
+      retryCount = 0
+      stopRetryTimer()
+      if (heartbeatEnabled && conn.readyState === 1) {
+        heartbeatProbe.probe()
+      }
+      return
     }
+    const now = Date.now()
+    if (now < mergeUntil) {
+      return
+    }
+    mergeUntil = now + RECONNECT_MERGE
+    retryCount = 0
+    stopRetryTimer()
+    connect()
   }
 
   function setStatus() {
@@ -351,31 +370,28 @@ export function createRealtimeConnection<
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now()
         wakeWatcher.stop()
+        // 隐藏期间后台定时器会被节流：继续心跳容易被服务端判超时，继续退避重试则会在后台空转
+        heartbeatProbe.stop()
+        stopRetryTimer()
         return
       }
       const hiddenDuration = hiddenAt ? Date.now() - hiddenAt : 0
       hiddenAt = 0
       wakeWatcher.start()
       heartbeatProbe.start()
-      if (wakeWatcher.isLongHidden(hiddenDuration)) {
-        wakeWatcher.wake()
-      }
-      else {
-        resumeLink()
-      }
+      // 长时间隐藏后链路大概率已被中间设备断开，跳过探活直接重建
+      reconnect(wakeWatcher.isLongHidden(hiddenDuration))
     })
   }
 
   if (wakeEnabled) {
     useEventListener(window, 'online', () => {
-      retryCount = 0
-      stopRetryTimer()
-      resumeLink()
+      reconnect()
     })
 
     useEventListener(window, 'pageshow', (ev) => {
       if (ev.persisted) {
-        wakeWatcher.wake()
+        reconnect()
       }
     })
   }
@@ -440,6 +456,8 @@ export function createRealtimeConnection<
    */
   function close() {
     manuallyClosed = true
+    // 主动关闭必须取消挂起的退避重试，否则定时器到点会调用 connect() 把已关闭的连接重新建起来
+    stopRetryTimer()
     wakeWatcher.stop()
     heartbeatProbe.stop()
     const conn = connRef.value
