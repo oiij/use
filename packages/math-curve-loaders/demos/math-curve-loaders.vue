@@ -169,7 +169,7 @@ const loaders = [
 
 <template>
   <div class="grid grid-cols-4 gap-3">
-    <div v-for="(loader, index) in loaders" :key="index" class="flex-col-center border bg-gray-50 rounded-xl p-3">
+    <div v-for="(loader, index) in loaders" :key="index" class="flex-col-center border rounded-xl bg-gray-50 p-3">
       <component :is="loader.component" v-bind="loader.props" />
       <div class="text-sm text-gray-500">
         {{ loader.description }}

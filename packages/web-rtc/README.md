@@ -334,6 +334,35 @@ closeAll()
 
 注意这是 mesh：N 路对端就是 N 条上行，同一路摄像头会被编码 N 次，规模建议 `N ≤ 4`；再大需要 SFU（服务端混流）或 simulcast 分层，`RtcHub` 目前是纯信令转发，不做媒体处理。
 
+## 原地换轨与码率
+
+换摄像头/屏幕、切画质时想做到「对端不闪断」，用 `replaceStream` / `replaceStreamAll`：按 kind 复用 sender 调 `replaceTrack`，不重新协商；只有新流带了对端没有的 kind 才 `addTrack`。
+
+```ts
+const rtc = useWebRTC('ws://localhost:4100/ws', { maxBitrate: 1_500_000 })
+
+const screen = await navigator.mediaDevices.getDisplayMedia({ video: true })
+const { failed } = await rtc.replaceStreamAll(['peer-1', 'peer-2'], screen)
+failed.forEach(key => rtc.close(key)) // 换轨失败的对端退回断开重连
+
+rtc.setMaxBitrate(600_000, ['peer-1']) // 动态调码率，省略 keys 时对全部连接生效
+```
+
+## 运行统计
+
+`stats(key)` 读单条连接，`stats()` 聚合全部连接：码率来自两次采样的字节差（首次为 `undefined`），RTT 取生效的 candidate-pair，丢包与抖动取 inbound-rtp，帧率上行优先取 `outbound-rtp.framesPerSecond`（缺失时用 `framesEncoded` 差值）、纯收流一侧用 `inbound-rtp.framesDecoded` 差值折算。
+
+```ts
+const one = await rtc.stats('peer-1')
+console.log(one.outboundBitrate, one.inboundBitrate, one.rtt, one.packetsLost, one.framesPerSecond)
+
+const total = await rtc.stats() // 多路时 bytesSent/packetsLost 累加，rtt/jitter 取最大值
+console.log(total?.outboundBitrate, total?.frameWidth, total?.frameHeight)
+
+// 连续加轨被吞掉协商时，可手动补一次协商
+rtc.requestRenegotiation('peer-1')
+```
+
 ## API
 
 ### `useWebRTC(url, options?)`
@@ -359,6 +388,7 @@ closeAll()
 | `heartbeatTimeout`  | `number`            | `8000`   | 信令存活超时（毫秒），期间收到任意信令即视为存活             |
 | `streamTimeout`     | `number`            | `15000`  | 等待对端首个媒体轨的超时（毫秒），传 `0` 不超时             |
 | `RTCConfiguration`  | `RTCConfiguration`  | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers），未传 `iceServers` 时默认使用公共 STUN |
+| `maxBitrate`        | `number`            | -        | 推流码率上限（bps），建连时记住该值，连接 establish 后写入每个 sender |
 
 #### 返回值
 
@@ -373,6 +403,11 @@ closeAll()
 | `connectStream(key, stream, options?)` | `Function`             | 建立媒体流连接，`options.timeout` 覆盖 `streamTimeout`，超时/关闭时 reject；远端流已到达时补挂本地流并立即返回该流 |
 | `connectStreamAll(keys, stream, options?)` | `Function`          | 一对多接通：同一条本地流挂到多条连接，返回 `{ streams, failed }`，单路失败不影响其它路且不会 reject |
 | `connectAll(keys, options?)`    | `Function`                    | 一对多建数据通道，返回以对端标识为键的 `Map<string, RTCDataChannel>` |
+| `replaceStream(key, stream)`    | `Function`                    | 原地换轨：复用同 kind 的 sender 调 `replaceTrack`，不重新协商；连接不存在时抛错 |
+| `replaceStreamAll(keys, stream)` | `Function`                   | 一对多原地换轨，返回 `{ failed }`，失败项进 `onError` 但不 reject |
+| `setMaxBitrate(bitrate, keys?)` | `Function`                    | 给指定或全部连接下发码率上限，未 establish 时等协商完成补发 |
+| `stats(key?)`                   | `Function`                    | 运行统计：传 `key` 读单路，省略时聚合全部连接（码率按字节差算，首次 `undefined`） |
+| `requestRenegotiation(key)`     | `Function`                    | 对指定连接补一次 offer，兜底连续加轨被吞掉的协商 |
 | `send(key, data)`               | `Function`                    | 向指定对端发送数据                   |
 | `broadcast(data)`               | `Function`                    | 向所有对端广播数据                   |
 | `close(key)`                    | `Function`                    | 先发 `bye` 再关闭指定对端             |
@@ -426,6 +461,8 @@ type UseWebRTCOptions = RTCConfiguration & {
   heartbeatInterval?: number
   heartbeatTimeout?: number
   streamTimeout?: number
+  /** 推流码率上限（bps），连接 establish 后自动下发到每个 sender */
+  maxBitrate?: number
 }
 
 type RtcStatus = 'pending' | 'ready' | 'connected' | 'closed'
@@ -436,6 +473,19 @@ type RtcPeerState = {
   key: string
   status: RtcPeerStatus
   polite: boolean
+}
+
+type RtcStats = {
+  outboundBitrate?: number
+  inboundBitrate?: number
+  bytesSent?: number
+  bytesReceived?: number
+  packetsLost?: number
+  jitter?: number
+  rtt?: number
+  framesPerSecond?: number
+  frameWidth?: number
+  frameHeight?: number
 }
 
 type RtcSignaling = {

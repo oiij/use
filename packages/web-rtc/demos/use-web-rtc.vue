@@ -22,11 +22,18 @@ const remoteVideo = ref<HTMLVideoElement>()
 const mode = ref<'single' | 'mesh'>('single')
 const meshTargets = ref('')
 const meshState = ref<'idle' | 'connecting' | 'in-call'>('idle')
+/** mesh 当前画面来源：摄像头 / 屏幕共享，用于演示原地换轨 */
+const meshSource = ref<'camera' | 'screen'>('camera')
+/** 推流码率上限（Mbps），演示 setMaxBitrate；用字符串与 NInput 绑定 */
+const maxBitrateMbps = ref('1.5')
 const MESH_NOTES = [
   '同一份本地流会挂到每一条连接：N 路就是 N 条上行，属于 mesh 拓扑，没有服务端混流',
   '一路失败不影响其它路：失败原因走 onError 事件，也在 connectStreamAll 的 failed 里',
   '所有对端共用一个信令连接；「挂断全部」等价于 closeAll()，只关点对点连接',
   '规模建议 N ≤ 4，再往上要换 SFU 或做 simulcast 码率分层',
+  '「换源」用 replaceStreamAll：同 kind 复用 sender 调 replaceTrack，不重新协商，对端画面不断流',
+  '「码率上限」用 setMaxBitrate：写进每条 sender 的 encodings.maxBitrate，未 establish 的连接会等协商稳定后补发',
+  '「运行统计」用 stats(key) 读单路、stats() 聚合全部：码率按两次采样的字节差算，RTT 取 candidate-pair，丢包取 inbound-rtp',
 ].join('\n')
 
 // 信令地址做成响应式：改地址会重建连接，本端 ID 由服务端重新下发
@@ -42,6 +49,9 @@ const {
   send,
   close,
   closeAll,
+  replaceStreamAll,
+  setMaxBitrate,
+  stats,
   destroy,
   onReady,
   onChannel,
@@ -297,6 +307,97 @@ function hangUpAll() {
   log('一对多：已挂断全部')
 }
 
+/** 采一路纯画面（摄像头或屏幕共享），音频继续用已有本地流 */
+async function captureScreenOrCamera(kind: 'camera' | 'screen'): Promise<MediaStream> {
+  if (kind === 'screen') {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      throw new Error('当前环境不支持屏幕共享（需要 https 或 localhost）')
+    }
+    return navigator.mediaDevices.getDisplayMedia({ video: true })
+  }
+  return navigator.mediaDevices.getUserMedia({ video: true })
+}
+
+/** 原地换轨：不重新协商，对端画面不断流 */
+async function switchMeshSource() {
+  if (meshState.value !== 'in-call' || !meshKeys.value.length) {
+    log('先接通至少一路对端，再演示原地换轨')
+    return
+  }
+  const next: 'camera' | 'screen' = meshSource.value === 'camera' ? 'screen' : 'camera'
+  try {
+    const video = await captureScreenOrCamera(next)
+    const audio = localStream?.getAudioTracks() ?? []
+    const merged = new MediaStream([...video.getVideoTracks(), ...audio])
+    localStream?.getVideoTracks().forEach(track => track.stop())
+    localStream = merged
+    if (localVideo.value) {
+      localVideo.value.srcObject = merged
+    }
+    const { failed } = await replaceStreamAll(meshKeys.value, merged)
+    meshSource.value = next
+    log(`已原地换轨到${next === 'screen' ? '屏幕共享' : '摄像头'}：${meshKeys.value.length - failed.length} 路成功${failed.length ? `，${failed.length} 路失败已断开` : ''}`)
+    failed.forEach(item => close(item.key))
+  }
+  catch (error) {
+    log(`换轨失败：${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/** 把码率上限下发到全部连接（未建立完成的会等协商完成补发） */
+async function applyMaxBitrate() {
+  const mbps = Number(maxBitrateMbps.value)
+  if (!Number.isFinite(mbps) || mbps <= 0) {
+    log('码率上限要填正数（单位 Mbps），例如 1.5')
+    return
+  }
+  await setMaxBitrate(Math.round(mbps * 1_000_000))
+  log(`已对 ${meshKeys.value.length} 路连接下发码率上限 ${mbps} Mbps`)
+}
+
+/** 每条连接的运行统计：码率来自两次 getStats 的字节差，首次没有差值 */
+const peerStats = ref<Record<string, Awaited<ReturnType<typeof stats>>>>({})
+const totalStats = ref<Awaited<ReturnType<typeof stats>>>()
+
+async function refreshStats() {
+  const keys = [...remoteStreams.value.keys()]
+  if (!keys.length) {
+    peerStats.value = {}
+    totalStats.value = undefined
+    return
+  }
+  const entries = await Promise.all(keys.map(async key => [key, await stats(key)] as const))
+  peerStats.value = Object.fromEntries(entries)
+  totalStats.value = await stats()
+}
+
+let statsTimer: number | undefined
+watch(meshKeys, (keys) => {
+  window.clearInterval(statsTimer)
+  if (!keys.length) {
+    peerStats.value = {}
+    totalStats.value = undefined
+    return
+  }
+  void refreshStats()
+  statsTimer = window.setInterval(() => void refreshStats(), 2_000)
+}, { immediate: true })
+
+/** 码率转文案：低于 1 Mbps 用 kbps，避免小流量一律显示 0.00 */
+function mbps(value?: number) {
+  if (value === undefined) {
+    return '—'
+  }
+  return value < 1_000_000
+    ? `${(value / 1_000).toFixed(1)} kbps`
+    : `${(value / 1_000_000).toFixed(2)} Mbps`
+}
+
+/** 秒转毫秒文案 */
+function ms(value?: number) {
+  return value === undefined ? '—' : `${Math.round(value * 1000)} ms`
+}
+
 function toggleMic() {
   micOn.value = !micOn.value
   syncTrackState()
@@ -380,6 +481,7 @@ watch([remoteVideo, remoteKey], () => {
 })
 
 onUnmounted(() => {
+  window.clearInterval(statsTimer)
   hangUp()
   destroy()
 })
@@ -508,6 +610,60 @@ onUnmounted(() => {
           <NFlex style="margin-top:12px;">
             <video ref="localVideo" autoplay muted playsinline style="width:240px;background:#000;" />
             <span style="align-self:flex-end;">本端画面</span>
+          </NFlex>
+        </NCard>
+        <NCard title="原地换轨与码率上限">
+          <NFlex align="center" wrap>
+            <NTag type="info">
+              当前来源：{{ meshSource === 'screen' ? '屏幕共享' : '摄像头' }}
+            </NTag>
+            <NButton :disabled="meshState !== 'in-call'" @click="switchMeshSource">
+              换成{{ meshSource === 'screen' ? '摄像头' : '屏幕共享' }}
+            </NButton>
+            <NInputGroup style="flex:0 1 220px;min-width:0;">
+              <NInputGroupLabel>码率上限</NInputGroupLabel>
+              <NInput v-model:value="maxBitrateMbps" placeholder="1.5" />
+              <NButton @click="applyMaxBitrate">
+                下发
+              </NButton>
+            </NInputGroup>
+          </NFlex>
+          <NTag type="warning" class="demo-hint" style="margin-top:12px;">
+            「换源」走 replaceStreamAll：只换 sender 上的轨，不重新协商，对端画面不会断；码率按 Mbps 换算成 bps 后写入每条连接的 sender
+          </NTag>
+        </NCard>
+        <NCard title="运行统计（每 2 秒采样，单路用 stats(key)，全部用 stats()）">
+          <NFlex vertical>
+            <NFlex v-for="key in meshKeys" :key="key" align="center" wrap>
+              <NTag size="small" type="success">
+                {{ key }}
+              </NTag>
+              <span>上行 {{ mbps(peerStats[key]?.outboundBitrate) }}</span>
+              <span>下行 {{ mbps(peerStats[key]?.inboundBitrate) }}</span>
+              <span>RTT {{ ms(peerStats[key]?.rtt) }}</span>
+              <span>丢包 {{ peerStats[key]?.packetsLost ?? 0 }}</span>
+              <span>帧率 {{ peerStats[key]?.framesPerSecond ?? '—' }} fps</span>
+            </NFlex>
+            <NTag v-if="!meshKeys.length" type="warning" class="demo-hint">
+              还没有连接：接通任意一路后这里会按连接列出码率、丢包与 RTT
+            </NTag>
+            <NFlex v-else align="center" wrap>
+              <NTag size="small" type="info">
+                全部聚合
+              </NTag>
+              <span>上行 {{ mbps(totalStats?.outboundBitrate) }}</span>
+              <span>下行 {{ mbps(totalStats?.inboundBitrate) }}</span>
+              <span>RTT {{ ms(totalStats?.rtt) }}</span>
+              <span>丢包 {{ totalStats?.packetsLost ?? 0 }}</span>
+            </NFlex>
+          </NFlex>
+          <NFlex align="center" wrap style="margin-top:12px;">
+            <NButton size="small" @click="refreshStats">
+              立即采样
+            </NButton>
+            <NTag type="warning" class="demo-hint">
+              码率来自两次 getStats 的字节差，首次采样显示 —
+            </NTag>
           </NFlex>
         </NCard>
         <NCard title="一对多说明">

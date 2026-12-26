@@ -1,10 +1,47 @@
 import type { EventHookOn } from '@vueuse/core'
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
-import type { RtcPeerState, RtcPeerStatus, RtcSignaling, RtcSignalMessage, RtcStatus } from './types'
+import type { RtcEncodingConstraints, RtcPeerState, RtcPeerStatus, RtcSignaling, RtcSignalMessage, RtcStats, RtcStatus } from './types'
 import { createEventHook, tryOnScopeDispose } from '@vueuse/core'
 import { computed, markRaw, ref } from 'vue'
 import { createPeerSession } from './_internal/rtc-peer'
 import { createWebSocketSignaling } from './_internal/rtc-signaling'
+
+/**
+ * 把多路统计里同一项数值相加，任意一路缺失时保留另一路
+ * @param left 累计值
+ * @param right 新增值
+ * @returns 相加结果，两侧都缺失时为 undefined
+ * @example
+ * sumOf(1200, 800) // 2000
+ */
+function sumOf(left?: number, right?: number): number | undefined {
+  if (left === undefined) {
+    return right
+  }
+  if (right === undefined) {
+    return left
+  }
+  return left + right
+}
+
+/**
+ * 把多路统计里同一项取较大值，任意一路缺失时保留另一路
+ * `0` 是有效样本（例如本机回环 RTT 与 0 抖动），不能被当成缺失吞掉
+ * @param left 累计值
+ * @param right 新增值
+ * @returns 较大值，两侧都缺失时为 undefined
+ * @example
+ * maxOf(0, 0.032) // 0.032
+ */
+function maxOf(left?: number, right?: number): number | undefined {
+  if (left === undefined) {
+    return right
+  }
+  if (right === undefined) {
+    return left
+  }
+  return Math.max(left, right)
+}
 
 /**
  * {@link useWebRTC} 的配置选项
@@ -30,6 +67,8 @@ export type UseWebRTCOptions = RTCConfiguration & {
   heartbeatTimeout?: number
   /** 等待对端首个媒体轨的超时（毫秒），默认为 15000，传 0 表示不超时 */
   streamTimeout?: number
+  /** 上行码率上限（bps），默认为 undefined（不限制）；协商完成后下发到每个 sender */
+  maxBitrate?: number
 }
 
 /**
@@ -108,7 +147,7 @@ const DEFAULT_STREAM_TIMEOUT = 15_000
  * ```
  */
 export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebRTCOptions): UseWebRTCReturns {
-  const { protocols = [], transport, autoConnect = true, polite = 'auto', heartbeatInterval, heartbeatTimeout, streamTimeout = DEFAULT_STREAM_TIMEOUT, ...restConfig } = options ?? {}
+  const { protocols = [], transport, autoConnect = true, polite = 'auto', heartbeatInterval, heartbeatTimeout, streamTimeout = DEFAULT_STREAM_TIMEOUT, maxBitrate, ...restConfig } = options ?? {}
   const rtcConfig: RTCConfiguration = {
     ...restConfig,
     // 未显式配置时给出公共 STUN，避免「只在本机/内网能连」的默认行为
@@ -207,6 +246,10 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     })
     sessions.set(key, session)
     peerMap.value.set(key, { key, status: 'new', polite: isPolite(key) })
+    // 配置了码率上限就跟着会话一起生效，会话内部会等协商完成再真正 setParameters
+    if (maxBitrate) {
+      void session.setMaxBitrate(maxBitrate)
+    }
     return session
   }
 
@@ -445,6 +488,113 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
   }
 
   /**
+   * 原地换轨：把对端连接上正在推送的轨换成新流里的同 kind 轨
+   *
+   * 走 `RTCRtpSender.replaceTrack`，不重新协商，对端画面不会中断；
+   * 新流缺少某个 kind 时该 kind 停推，多出的 kind 会补挂并重新协商。
+   * @param key 对端标识
+   * @param stream 新的本地媒体流
+   * @example
+   * await replaceStream('peer-1', cameraStream)
+   */
+  async function replaceStream(key: string, stream: MediaStream): Promise<void> {
+    const session = sessions.get(key)
+    if (!session) {
+      throw new Error(`与对端 ${key} 的连接不存在，无法换轨`)
+    }
+    await session.replaceStream(stream)
+  }
+
+  /**
+   * 一对多原地换轨：同一条新流换到多条连接上
+   * 单路失败不影响其它路，失败项收集在 `failed` 里并触发 `onError`
+   * @param keys 对端标识列表，空值与重复项会被忽略
+   * @param stream 新的本地媒体流
+   * @returns 失败明细
+   * @example
+   * const { failed } = await replaceStreamAll(['peer-1', 'peer-2'], screenStream)
+   */
+  async function replaceStreamAll(keys: string[], stream: MediaStream): Promise<{ failed: Array<{ key: string, error: unknown }> }> {
+    const failed: Array<{ key: string, error: unknown }> = []
+    await Promise.all([...new Set(keys.filter(Boolean))].map(async (key) => {
+      try {
+        await replaceStream(key, stream)
+      }
+      catch (error) {
+        failed.push({ key, error })
+        onErrorEvent.trigger({ error, key })
+      }
+    }))
+    return { failed }
+  }
+
+  /**
+   * 设置上行码率上限
+   * 协商未完成时会先记住，等连接就绪或协商回到 stable 自动补发
+   * @param bitrate 码率上限（bps）
+   * @param keys 目标对端，省略时作用于全部会话
+   * @example
+   * await setMaxBitrate(1_200_000)
+   */
+  async function setMaxBitrate(bitrate: number, keys?: string[]): Promise<void> {
+    await setEncodingConstraints({ maxBitrate: bitrate }, keys)
+  }
+
+  /**
+   * 设置逐路编码约束（码率上限、降采样倍数、帧率上限）
+   *
+   * 只作用于这一路的 `RTCRtpSender`，不重新协商；协商未完成时会先记住，等连接就绪或
+   * 协商回到 stable 自动补发。未传的字段保持上一次的值。
+   * @param constraints 编码约束
+   * @param keys 目标对端，省略时作用于全部会话
+   * @example
+   * // 给弱网观众降到一半分辨率、15fps、300kbps
+   * await setEncodingConstraints({ maxBitrate: 300_000, scaleResolutionDownBy: 2, maxFramerate: 15 }, ['p2'])
+   */
+  async function setEncodingConstraints(constraints: RtcEncodingConstraints, keys?: string[]): Promise<void> {
+    const targets = keys ? [...new Set(keys.filter(Boolean))] : [...sessions.keys()]
+    await Promise.all(targets.map(async (key) => {
+      const session = sessions.get(key)
+      if (session) {
+        await session.setEncodingConstraints(constraints)
+      }
+    }))
+  }
+
+  /**
+   * 读取运行统计（码率、丢包、抖动、RTT、帧率）
+   *
+   * 码率按两次调用之间的字节差计算，所以第一次调用只有累计量；
+   * 想拿到实时码率就按固定间隔（如 2 秒）轮询。
+   * @param key 对端标识，省略时聚合全部会话
+   * @returns 统计对象，连接不存在或环境不支持时为空对象
+   * @example
+   * setInterval(async () => console.log(await stats('peer-1')), 2000)
+   */
+  async function stats(key?: string): Promise<RtcStats> {
+    if (key) {
+      const session = sessions.get(key)
+      return session ? session.getStats() : {}
+    }
+    const samples = await Promise.all([...sessions.values()].map(session => session.getStats()))
+    return samples.reduce<RtcStats>((total, sample) => ({
+      outboundBitrate: sumOf(total.outboundBitrate, sample.outboundBitrate),
+      inboundBitrate: sumOf(total.inboundBitrate, sample.inboundBitrate),
+      bytesSent: sumOf(total.bytesSent, sample.bytesSent),
+      bytesReceived: sumOf(total.bytesReceived, sample.bytesReceived),
+      packetsLost: sumOf(total.packetsLost, sample.packetsLost),
+      // 抖动与 RTT 取较大值，代表整场里最差的那一路
+      jitter: maxOf(total.jitter, sample.jitter),
+      rtt: maxOf(total.rtt, sample.rtt),
+      framesPerSecond: sumOf(total.framesPerSecond, sample.framesPerSecond),
+      frameWidth: sample.frameWidth ?? total.frameWidth,
+      frameHeight: sample.frameHeight ?? total.frameHeight,
+      packetsSent: sumOf(total.packetsSent, sample.packetsSent),
+      remotePacketsLost: sumOf(total.remotePacketsLost, sample.remotePacketsLost),
+    }), {})
+  }
+
+  /**
    * 手动建立（或重建）信令连接
    * 仅在 `autoConnect: false` 时需要调用；自定义 `transport` 未实现 `connect` 时为空操作
    * @example
@@ -494,6 +644,11 @@ export function useWebRTC(url: MaybeRefOrGetter<string | URL>, options?: UseWebR
     broadcast,
     close,
     closeAll,
+    replaceStream,
+    replaceStreamAll,
+    setMaxBitrate,
+    setEncodingConstraints,
+    stats,
     connectSignaling,
     destroy,
     onReady: onReadyEvent.on,
@@ -537,6 +692,16 @@ export type UseWebRTCReturns = {
   close: (key: string) => void
   /** 批量关闭对端连接，省略参数时关闭全部（保留信令连接） */
   closeAll: (keys?: string[]) => void
+  /** 原地换轨：用 `replaceTrack` 换掉指定对端正在推的轨，不重新协商 */
+  replaceStream: (key: string, stream: MediaStream) => Promise<void>
+  /** 一对多原地换轨，单路失败不影响其它路 */
+  replaceStreamAll: (keys: string[], stream: MediaStream) => Promise<{ failed: Array<{ key: string, error: unknown }> }>
+  /** 设置上行码率上限（bps），省略 keys 时作用于全部会话 */
+  setMaxBitrate: (bitrate: number, keys?: string[]) => Promise<void>
+  /** 设置逐路编码约束（码率/降采样/帧率），省略 keys 时作用于全部会话 */
+  setEncodingConstraints: (constraints: RtcEncodingConstraints, keys?: string[]) => Promise<void>
+  /** 读取运行统计（码率/丢包/抖动/RTT/帧率），省略 key 时聚合全部会话 */
+  stats: (key?: string) => Promise<RtcStats>
   /** 手动建立（或重建）信令连接，`autoConnect: false` 时使用 */
   connectSignaling: () => void
   /** 销毁全部连接并关闭信令通道 */

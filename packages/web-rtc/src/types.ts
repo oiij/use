@@ -152,3 +152,54 @@ export type RtcPeerState = {
   /** 该端是否为协商中的退让方，默认为 false */
   polite: boolean
 }
+
+/**
+ * 单条连接的运行统计
+ * 码率由两次采样之间的字节差算出，因此首次采样只有累计量、没有码率
+ * @example
+ * const stats: RtcStats = { outboundBitrate: 812000, rtt: 0.03, packetsLost: 0 }
+ */
+export type RtcStats = {
+  /** 上行码率（bps），首次采样或对端未推流时为 undefined */
+  outboundBitrate?: number
+  /** 下行码率（bps），首次采样或对端未推流时为 undefined */
+  inboundBitrate?: number
+  /** 已发送字节数 */
+  bytesSent?: number
+  /** 已接收字节数 */
+  bytesReceived?: number
+  /** 累计丢包数（下行） */
+  packetsLost?: number
+  /** 抖动（秒，下行） */
+  jitter?: number
+  /** 往返时延 RTT（秒），取自选中的候选对 */
+  rtt?: number
+  /** 发送端帧率（fps） */
+  framesPerSecond?: number
+  /** 接收端画面宽度 */
+  frameWidth?: number
+  /** 接收端画面高度 */
+  frameHeight?: number
+  /** 已发送的 RTP 包数（上行），用于配合 `remotePacketsLost` 算上行丢包率 */
+  packetsSent?: number
+  /** 对端通过 RTCP 报告的丢包数（上行方向），观望者网络差时它会增长 */
+  remotePacketsLost?: number
+}
+
+/**
+ * 单路编码约束
+ * 只影响该对端这一路的上行编码，不重新协商；未传的字段保持上一次的值
+ * @example
+ * const constraints: RtcEncodingConstraints = { maxBitrate: 300_000, scaleResolutionDownBy: 2, maxFramerate: 15 }
+ */
+export type RtcEncodingConstraints = {
+  /** 上行码率上限（bps），默认为 undefined（不限制） */
+  maxBitrate?: number
+  /**
+   * 分辨率降采样倍数（大于等于 1），默认为 undefined
+   * 2 表示宽高各减半，浏览器会按这个倍数重编码这一路
+   */
+  scaleResolutionDownBy?: number
+  /** 帧率上限（fps），默认为 undefined */
+  maxFramerate?: number
+}
