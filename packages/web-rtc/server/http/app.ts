@@ -17,19 +17,44 @@ import { createWsHooks } from './ws'
  * await listen(toNodeHandler(app), { port: 4100 })
  */
 export function createRtcServer(options: RtcServerOptions = {}): { app: H3, hub: RtcHub } {
-  const { path = '/ws' } = options
+  const { path = '/ws', cors = '*' } = options
   const hub = new RtcHub(options)
   const app = new H3()
 
-  app.get('/', defineEventHandler(() => ({
+  /**
+   * 查询接口统一带跨域头
+   * 文档站与示例页通常和信令服务不同源（如 5173 访问 4100），
+   * 少一个 `Access-Control-Allow-Origin` 浏览器就只会报「请求失败」
+   */
+  function corsHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      'access-control-allow-origin': cors,
+      'access-control-allow-methods': 'GET, OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      ...extra,
+    }
+  }
+
+  function json(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      headers: corsHeaders({ 'content-type': 'application/json; charset=utf-8' }),
+    })
+  }
+
+  const queryPaths = ['/', '/health', '/peers']
+  for (const queryPath of queryPaths) {
+    app.options(queryPath, defineEventHandler(() => new Response(null, { status: 204, headers: corsHeaders() })))
+  }
+
+  app.get('/', defineEventHandler(() => json({
     name: '@oiij/web-rtc',
     path,
     peers: hub.size,
   })))
 
-  app.get('/health', defineEventHandler(() => ({ ok: true, peers: hub.size })))
+  app.get('/health', defineEventHandler(() => json({ ok: true, peers: hub.size })))
 
-  app.get('/peers', defineEventHandler(() => hub.keys()))
+  app.get('/peers', defineEventHandler(() => json(hub.keys())))
 
   app.all(path, defineWebSocketHandler(createWsHooks(hub)))
 

@@ -8,7 +8,7 @@ const port = Number(process.env.RTC_PORT ?? process.env.PORT ?? 4100)
 const hostname = process.env.RTC_HOST ?? '0.0.0.0'
 const path = process.env.RTC_PATH ?? '/ws'
 
-const { app, hub } = createRtcServer({ path })
+const { app, hub } = createRtcServer({ path, cors: process.env.RTC_CORS ?? '*' })
 
 const listener = await listen(toNodeHandler(app), {
   port,

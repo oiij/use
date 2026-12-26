@@ -14,7 +14,7 @@ const shortcuts = [
 <template>
   <NFlex vertical :size="16">
     <NCard title="line-clamp-2 多行截断" size="small">
-      <div class="line-clamp-2 max-w-md border border-solid border-gray-200 rounded p-3 text-sm leading-relaxed">
+      <div class="max-w-md border border-gray-200 rounded border-solid p-3 text-sm leading-relaxed line-clamp-2">
         这是一段用于演示多行文本截断的示例内容。超过两行的部分会被隐藏，并在末尾自动追加省略号，适合卡片摘要、列表描述等场景。
         通过 line-clamp-N 规则，可以按任意行数进行截断，无需额外编写样式。
       </div>
@@ -25,7 +25,7 @@ const shortcuts = [
         <div
           v-for="item in shortcuts"
           :key="item.name"
-          class="flex-center transition-base h-16 w-44 border border-solid border-gray-200 rounded px-3"
+          class="h-16 w-44 flex-center border border-gray-200 rounded border-solid px-3 transition-base"
         >
           <NFlex vertical align="center" :size="2">
             <NText code>

@@ -69,13 +69,15 @@ npx web-rtc-server
 # 默认监听 http://localhost:4100，WebSocket 路径 /ws
 ```
 
-支持环境变量 `RTC_PORT`、`RTC_HOST`、`RTC_PATH`，并提供 `GET /health`、`GET /peers` 两个查询接口。`GET /peers` 返回在线标识数组，可直接用来做拨号列表：
+支持环境变量 `RTC_PORT`、`RTC_HOST`、`RTC_PATH`、`RTC_CORS`，并提供 `GET /health`、`GET /peers` 两个查询接口。`GET /peers` 返回在线标识数组，可直接用来做拨号列表：
 
 ```ts
 // ws://localhost:4100/ws -> http://localhost:4100/peers
 const keys: string[] = await (await fetch('http://localhost:4100/peers')).json()
 const others = keys.filter(key => key !== id.value)
 ```
+
+查询接口默认带 `Access-Control-Allow-Origin: *`（含 `OPTIONS` 预检），因此文档站、示例页与信令服务不同源也能直接 `fetch`；需要收紧到指定来源时传 `cors: 'https://your-site.com'` 或设置环境变量 `RTC_CORS`。
 
 ```ts
 // 由服务端自动分配标识
@@ -307,6 +309,60 @@ const { connect } = useWebRTC('ws://localhost:4100/ws', {
 connect('peer-1')
 ```
 
+## 一对多（mesh）
+
+每个对端一条独立的 `RTCPeerConnection`，所以一对多是「一次采集、多条连接」的 mesh 拓扑：
+
+```ts
+const { id, remoteStreams, connectStreamAll, connectAll, closeAll, onTrack } = useWebRTC(
+  'ws://localhost:4100/ws',
+)
+
+// 一次采集
+const local = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+
+// 同时接通多路：单路超时不抛错，只进 failed
+const { streams, failed } = await connectStreamAll(['peer-1', 'peer-2'], local)
+const channels = connectAll([...streams.keys()], { label: 'chat' })
+
+// 渲染：remoteStreams 是按对端标识索引的远端流 Map，对端关闭后自动移除
+onTrack(({ key }) => console.log(key, remoteStreams.value.get(key)))
+
+// 挂断整场
+closeAll()
+```
+
+注意这是 mesh：N 路对端就是 N 条上行，同一路摄像头会被编码 N 次，规模建议 `N ≤ 4`；再大需要 SFU（服务端混流）或 simulcast 分层，`RtcHub` 目前是纯信令转发，不做媒体处理。
+
+## 原地换轨与码率
+
+换摄像头/屏幕、切画质时想做到「对端不闪断」，用 `replaceStream` / `replaceStreamAll`：按 kind 复用 sender 调 `replaceTrack`，不重新协商；只有新流带了对端没有的 kind 才 `addTrack`。
+
+```ts
+const rtc = useWebRTC('ws://localhost:4100/ws', { maxBitrate: 1_500_000 })
+
+const screen = await navigator.mediaDevices.getDisplayMedia({ video: true })
+const { failed } = await rtc.replaceStreamAll(['peer-1', 'peer-2'], screen)
+failed.forEach(key => rtc.close(key)) // 换轨失败的对端退回断开重连
+
+rtc.setMaxBitrate(600_000, ['peer-1']) // 动态调码率，省略 keys 时对全部连接生效
+```
+
+## 运行统计
+
+`stats(key)` 读单条连接，`stats()` 聚合全部连接：码率来自两次采样的字节差（首次为 `undefined`），RTT 取生效的 candidate-pair，丢包与抖动取 inbound-rtp，帧率上行优先取 `outbound-rtp.framesPerSecond`（缺失时用 `framesEncoded` 差值）、纯收流一侧用 `inbound-rtp.framesDecoded` 差值折算。
+
+```ts
+const one = await rtc.stats('peer-1')
+console.log(one.outboundBitrate, one.inboundBitrate, one.rtt, one.packetsLost, one.framesPerSecond)
+
+const total = await rtc.stats() // 多路时 bytesSent/packetsLost 累加，rtt/jitter 取最大值
+console.log(total?.outboundBitrate, total?.frameWidth, total?.frameHeight)
+
+// 连续加轨被吞掉协商时，可手动补一次协商
+rtc.requestRenegotiation('peer-1')
+```
+
 ## API
 
 ### `useWebRTC(url, options?)`
@@ -332,6 +388,7 @@ connect('peer-1')
 | `heartbeatTimeout`  | `number`            | `8000`   | 信令存活超时（毫秒），期间收到任意信令即视为存活             |
 | `streamTimeout`     | `number`            | `15000`  | 等待对端首个媒体轨的超时（毫秒），传 `0` 不超时             |
 | `RTCConfiguration`  | `RTCConfiguration`  | -        | 透传给 `RTCPeerConnection` 的原生配置（如 iceServers），未传 `iceServers` 时默认使用公共 STUN |
+| `maxBitrate`        | `number`            | -        | 推流码率上限（bps），建连时记住该值，连接 establish 后写入每个 sender |
 
 #### 返回值
 
@@ -341,11 +398,20 @@ connect('peer-1')
 | `status`                        | `ComputedRef<RtcStatus>`      | 整体状态                             |
 | `peers`                         | `ComputedRef<RtcPeerState[]>` | 全部对端状态                         |
 | `connected`                     | `ComputedRef<string[]>`       | 已连通的对端标识列表                 |
+| `remoteStreams`                 | `ComputedRef<Map<string, MediaStream>>` | 各对端远端流，对端关闭后自动移除 |
 | `connect(key, options?)`        | `Function`                    | 建立数据通道                         |
 | `connectStream(key, stream, options?)` | `Function`             | 建立媒体流连接，`options.timeout` 覆盖 `streamTimeout`，超时/关闭时 reject；远端流已到达时补挂本地流并立即返回该流 |
+| `connectStreamAll(keys, stream, options?)` | `Function`          | 一对多接通：同一条本地流挂到多条连接，返回 `{ streams, failed }`，单路失败不影响其它路且不会 reject |
+| `connectAll(keys, options?)`    | `Function`                    | 一对多建数据通道，返回以对端标识为键的 `Map<string, RTCDataChannel>` |
+| `replaceStream(key, stream)`    | `Function`                    | 原地换轨：复用同 kind 的 sender 调 `replaceTrack`，不重新协商；连接不存在时抛错 |
+| `replaceStreamAll(keys, stream)` | `Function`                   | 一对多原地换轨，返回 `{ failed }`，失败项进 `onError` 但不 reject |
+| `setMaxBitrate(bitrate, keys?)` | `Function`                    | 给指定或全部连接下发码率上限，未 establish 时等协商完成补发 |
+| `stats(key?)`                   | `Function`                    | 运行统计：传 `key` 读单路，省略时聚合全部连接（码率按字节差算，首次 `undefined`） |
+| `requestRenegotiation(key)`     | `Function`                    | 对指定连接补一次 offer，兜底连续加轨被吞掉的协商 |
 | `send(key, data)`               | `Function`                    | 向指定对端发送数据                   |
 | `broadcast(data)`               | `Function`                    | 向所有对端广播数据                   |
-| `close(key)`                    | `Function`                    | 关闭指定对端                         |
+| `close(key)`                    | `Function`                    | 先发 `bye` 再关闭指定对端             |
+| `closeAll(keys?)`               | `Function`                    | 批量关闭对端，省略参数时关闭全部（保留信令连接） |
 | `connectSignaling()`            | `Function`                    | 手动建立（或重建）信令连接，`autoConnect: false` 时使用 |
 | `destroy()`                     | `Function`                    | 销毁全部连接并关闭信令通道           |
 | `onReady(callback)`             | `Function`                    | 信令注册完成                         |
@@ -361,6 +427,7 @@ connect('peer-1')
 | 选项                    | 类型                                      | 默认值    | 说明                                       |
 | ----------------------- | ----------------------------------------- | --------- | ------------------------------------------ |
 | `path`                  | `string`                                  | `'/ws'`   | WebSocket 挂载路径                         |
+| `cors`                  | `string`                                  | `'*'`     | 查询接口允许的跨域来源（同源限制时改）      |
 | `keyGenerator`          | `() => string`                            | 8 位短 id | 自定义标识生成函数                         |
 | `maxPayloadSize`        | `number`                                  | `65536`   | 单条信令消息最大字节数（按 UTF-8 字节计）  |
 | `maxMessagesPerSecond`  | `number`                                  | `50`      | 单连接每秒最多信令条数，传 `0` 关闭限流    |
@@ -394,6 +461,8 @@ type UseWebRTCOptions = RTCConfiguration & {
   heartbeatInterval?: number
   heartbeatTimeout?: number
   streamTimeout?: number
+  /** 推流码率上限（bps），连接 establish 后自动下发到每个 sender */
+  maxBitrate?: number
 }
 
 type RtcStatus = 'pending' | 'ready' | 'connected' | 'closed'
@@ -404,6 +473,19 @@ type RtcPeerState = {
   key: string
   status: RtcPeerStatus
   polite: boolean
+}
+
+type RtcStats = {
+  outboundBitrate?: number
+  inboundBitrate?: number
+  bytesSent?: number
+  bytesReceived?: number
+  packetsLost?: number
+  jitter?: number
+  rtt?: number
+  framesPerSecond?: number
+  frameWidth?: number
+  frameHeight?: number
 }
 
 type RtcSignaling = {
